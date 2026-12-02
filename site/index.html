@@ -354,6 +354,25 @@ fieldset.otlock:disabled{opacity:.55}
 #techview .uvbody{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px}
 #techview img{display:block;width:100%;height:auto;cursor:zoom-in}
 #techview img.z{width:250%;max-width:none;cursor:zoom-out}
+/* 13.64: the photo behind a message, beside it */
+.tthumb{position:relative;display:inline-flex;flex:0 0 auto;width:64px;height:64px;padding:0;margin:2px 6px 2px 0;border:1px solid var(--hair);border-radius:8px;overflow:hidden;background:#eef1f4;cursor:zoom-in;vertical-align:middle}
+.tthumb img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
+.tthumb img:not([src]){visibility:hidden}
+.tthumb::before{content:"📷";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;opacity:.45}
+.tthumb.big{width:92px;height:92px}
+.tthumb .tt{position:absolute;z-index:2;left:0;right:0;bottom:0;font:600 10px/1.25 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:2px 3px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tthumbs{display:flex;flex-wrap:wrap;align-items:center;margin:4px 0}
+.ups{margin-top:10px;border-top:1px solid var(--hair);padding-top:8px}
+.ups .strip{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:4px 0 6px}
+.ups .up1{flex:0 0 auto;width:96px;scroll-snap-align:start;font-size:11px;line-height:1.3}
+.ups .up1 .tthumb{width:96px;height:96px;margin:0 0 3px}
+.ups .up1 .st{display:inline-block;border-radius:6px;padding:0 5px;font-weight:600}
+.ups .st.w{background:#fde68a;color:#7a4b00}.ups .st.ok{background:#d1fae5;color:#065f46}.ups .st.bad{background:#fee2e2;color:#991b1b}
+.ups .dayh{font-size:12px;font-weight:700;margin:6px 0 0}
+.techaddr .last{display:block;font-size:11.5px;margin-top:3px;color:#065f46;font-weight:600}
+.techaddr .last.none{color:var(--steel);font-weight:400}
+.ns1{display:flex;gap:8px;align-items:center;margin:4px 0}
+@media (max-width:700px){.tthumb{width:56px;height:56px}.tthumb.big{width:80px;height:80px}}
 /* ---- in-app camera: several sheets in one go ---- */
 #cam{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;display:flex;flex-direction:column;
   background:#000;color:#fff}
@@ -14931,7 +14950,8 @@ async function techLoad(force) {
 }
 async function techLoadTab(force) {
   const T = S.tech;
-  if ((T.tab === "inv" || !T.inv) && (force || !T.inv || !techFresh(T.invAt))) {
+  if ((T.tab === "inv" || !T.inv || T.invStale) && (force || !T.inv || T.invStale || !techFresh(T.invAt))) {
+    T.invStale = false;   // 13.64: set by an upload, so "Already uploaded" is up to date on every tab
     const j = await sheetApi("invGet", T.hist ? { item: T.hist.item } : {}, 40000);
     techInvTake(j);
   }
@@ -15011,6 +15031,7 @@ function viewTech() {
   else if (T.tab === "search") h += techSearchHtml();
   else h += techPhotosHtml();
   h += techBoxShowHtml();
+  setTimeout(techThumbsLoad, 0);   // 13.64
   return h;
 }
 
@@ -15028,20 +15049,53 @@ function techAddPhotosHtml() {
   return `<div class="card techadd"><b>Add photos</b>
     <div class="techaddg">${TECH_ADD.map(function (a) {
       const id = "qa_" + (a[0] || "used"), arg = a[0] ? `,'${a[0]}'` : "";
-      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span></div>
+      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span>${techLastUpHtml(a[0] || "used")}</div>
         <input type="file" accept="image/*" capture="environment" id="${id}c" hidden onchange="techUpload(this${arg})">
         <input type="file" accept="image/*${a[0] === "stock" || !a[0] ? ",application/pdf,.pdf" : ""}" multiple id="${id}f" hidden onchange="techUpload(this${arg})">
         <div class="btns" style="margin:0"><button class="b primary" onclick="document.getElementById('${id}c').click()" ${busy}>Take a photo</button>
           <button class="b" onclick="document.getElementById('${id}f').click()" ${busy}>Upload</button></div></div>`;
     }).join("")}</div>
-    ${said ? `<p class="hint" style="color:var(--live)">${esc2(said)}</p>` : (T.invSaid || T.upSaid) ? `<p class="hint" style="color:var(--live)">${esc2(T.invSaid || T.upSaid)}</p>` : ""}</div>`;
+    ${said ? `<p class="hint" style="color:var(--live)">${esc2(said)}</p>` : (T.invSaid || T.upSaid) ? `<p class="hint" style="color:var(--live)">${esc2(T.invSaid || T.upSaid)}</p>` : ""}
+    ${techRecentUpsHtml()}</div>`;
+}
+/* 13.64: so nobody uploads twice — each kind's last upload on its card, and every photo of the last 3 days below */
+const UP_KIND_NAME = { stock: "Stock in", day: "Stock out", used: "Stickers", weekly: "Weekly shelf" };
+function techUpTime(u) { const t = String(u.uploaded || ""); return (t.slice(0, 10) === techTodayIso() ? "today" : techDate(t.slice(0, 10)).replace(/ \d{4}$/, "")) + (t.length > 11 ? " " + t.slice(11, 16) : ""); }
+function techUpState(u) {
+  if (u.status === "scanned") return ["ok", "✓ read"];
+  if (u.status === "failed") return ["bad", "✗ failed"];
+  return ["w", u.inQueue ? "⏳ in queue" : "⏳ read tonight"];
+}
+function techLastUpHtml(kind) {
+  const ups = (S.tech.inv && S.tech.inv.recentUps) || null;
+  if (!ups) return "";
+  const mine = ups.filter(function (u) { return u.purpose === kind; });
+  if (!mine.length) return `<span class="last none">Nothing uploaded in the last 3 days</span>`;
+  const day = String(mine[0].uploaded).slice(0, 10), same = mine.filter(function (u) { return String(u.uploaded).slice(0, 10) === day; });
+  return `<span class="last">✓ Last uploaded ${esc2(techUpTime(mine[0]))}${same.length > 1 ? " · " + same.length + " photos that day" : ""}${mine[0].by ? " · by " + esc2(mine[0].by) : ""}</span>`;
+}
+function techRecentUpsHtml() {
+  const ups = (S.tech.inv && S.tech.inv.recentUps) || null;
+  if (!ups || !ups.length) return "";
+  const days = [];
+  ups.forEach(function (u) { const d = String(u.uploaded).slice(0, 10); let g = days.filter(function (x) { return x.d === d; })[0]; if (!g) { g = { d: d, list: [] }; days.push(g); } g.list.push(u); });
+  return `<details class="ups"${S.tech.upsOpen !== false ? " open" : ""} ontoggle="S.tech.upsOpen=this.open"><summary><b>Already uploaded — last 3 days (${ups.length})</b> <span class="hint">check here before photographing again; tap a photo to see it</span></summary>
+    ${days.map(function (g) {
+      return `<div class="dayh">${g.d === techTodayIso() ? "Today" : esc2(techDate(g.d))} · ${g.list.length} photo${g.list.length === 1 ? "" : "s"}</div><div class="strip">${g.list.map(function (u) {
+        const st = techUpState(u), who = [u.number ? "PTCA " + u.number : "", u.patient].filter(Boolean).join(" ");
+        const title = (UP_KIND_NAME[u.purpose] || "Photo") + " · " + techUpTime(u) + (who ? " · " + who : "") + (u.by ? " · by " + u.by : "");
+        return `<div class="up1">${u.photoGone ? `<div class="tthumb"></div>` : techThumb(u.fileId, title, { cap: UP_KIND_NAME[u.purpose] || "" })}
+          <div><b>${esc2(String(u.uploaded).slice(11, 16))}</b> <span class="st ${st[0]}">${st[1]}</span></div>
+          ${who ? `<div class="hint">${esc2(who)}</div>` : ""}${u.by ? `<div class="hint">by ${esc2(u.by)}</div>` : ""}${u.status === "failed" && u.error ? `<div class="hint" style="color:#991b1b">${esc2(u.error)}</div>` : ""}</div>`;
+      }).join("")}</div>`;
+    }).join("")}</details>`;
 }
 /* ---------------- inventory ---------------- */
 function techInvTake(j) {
   const T = S.tech;
   T.inv = { items: j.items || [], start: j.start || "", moves: j.moves || [], moveCount: j.moveCount || 0, pending: j.pending || [],
     review: j.review || [], noSheet: j.noSheet || [], boxes: j.boxes || [], catalog: j.catalog || {}, boxNoMatch: j.boxNoMatch || [], boxFix: j.boxFix || null, stockPhotos: j.stockPhotos || [],
-    dayLast: j.dayLast || "", weeklyLast: j.weeklyLast || "", dayPhotos: j.dayPhotos || [], weeklyResult: j.weeklyResult || null, ptcaToday: !!j.ptcaToday };
+    dayLast: j.dayLast || "", weeklyLast: j.weeklyLast || "", dayPhotos: j.dayPhotos || [], weeklyResult: j.weeklyResult || null, ptcaToday: !!j.ptcaToday, recentUps: j.recentUps || null };
   T.invAt = Date.now();
   // 13.45: new stent stickers (or the first opening) — the sheet brings the inventory in line
   if (j.needSync && !T.saving && (!T.syncAt || Date.now() - T.syncAt > 60000)) {
@@ -15186,7 +15240,8 @@ function techBoxSize(b) {
 function techBoxRowHtml(b, btns) {
   const usedIn = b.usedIn ? `<span class="bxused">used in · ${esc2(b.usedIn)}</span>` : "";
   const used = b.usedBy ? `<span class="bxused">used · ${esc2([b.usedBy.ptcaNo ? "PTCA " + b.usedBy.ptcaNo : "", b.usedBy.patient, b.usedBy.date ? techDate(b.usedBy.date) : "", b.usedBy.how === "size" ? "taken as any box of this size" : b.usedBy.how === "barcode" ? "by its barcode" : ""].filter(Boolean).join(" · "))}</span>` : "";
-  return `<div class="bxrow" data-bx="${esc2(b.id || "")}"><div class="bxmain"><b>${esc2(b.status === "background" ? (b.brand || "?") : (b.brand || "?") + " " + techBoxSize(b))}</b>
+  const th = b.id && b.fileId ? techThumb(b.fileId, (b.brand || "?") + " " + techBoxSize(b), { click: `techBoxShow('${esc2(b.id)}')` }) : "";
+  return `<div class="bxrow" data-bx="${esc2(b.id || "")}">${th}<div class="bxmain"><b>${esc2(b.status === "background" ? (b.brand || "?") : (b.brand || "?") + " " + techBoxSize(b))}</b>
       <span>${b.status === "background" ? esc2(techKindOne(b.kind || "stent")) : esc2([b.kind && b.kind !== "stent" ? techKindOne(b.kind) : "", b.lot ? "LOT " + b.lot : b.serial ? "No. " + b.serial : "LOT ?", b.ref ? "REF " + b.ref : "", b.expiry ? "exp " + b.expiry : "", techBoxUnit(b), b.scan ? "\u2713 barcode" : ""].filter(Boolean).join(" · "))}</span>
       <span class="m">${b.id && b.fileId ? `<button type="button" class="linkbtn" onclick="techBoxShow('${esc2(b.id)}')">Show in photo</button> · ` : ""}${b.url ? `<a href="${esc2(b.url)}" target="_blank" rel="noopener">${esc2(b.photo || "photo")}</a>` : esc2(b.photo || "")}${b.place ? " · " + esc2(b.place) : ""}</span>
       ${b.why ? `<span class="why">${esc2(b.why)}</span>` : ""}${used}${usedIn}</div>${btns ? `<div class="btns" style="margin:0">${btns}</div>` : ""}</div>`;
@@ -15524,8 +15579,9 @@ function techReviewHtml() {
   }
   if (ns.length) h += `<div class="hint rvns"><b>${ns.length} PTCA${ns.length === 1 ? "" : "s"} waiting for the utilization sheet</b> — the stent stickers are in, but the PTCA report with its utilization sheet (the one-page hardware sheet) has not been saved yet.
     Their <b>stents are already taken off</b> the stock from the stickers; their <b>balloons, wires, guides and other devices are not</b>, until the sheet is saved. <b>To fix:</b> scan and save each case's PTCA report.
-    <ul style="margin:4px 0 0 18px;padding:0">${ns.map(function (x) {
-    return `<li>${esc2([x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient, x.date ? techDate(x.date) : "", x.n + " stent" + (x.n === 1 ? "" : "s")].filter(Boolean).join(" · "))}</li>`; }).join("")}</ul></div>`;
+    <ul style="margin:4px 0 0 0;padding:0;list-style:none">${ns.map(function (x) {
+    const t = [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient, x.date ? techDate(x.date) : "", x.n + " stent" + (x.n === 1 ? "" : "s")].filter(Boolean).join(" · ");
+    return `<li><div class="ns1">${(x.photos || []).map(function (ph) { return techThumb(ph.fileId, "Sticker photo · " + t); }).join("")}<span>${esc2(t)}</span></div></li>`; }).join("")}</ul></div>`;
   // 13.52: the diagram stent sheet's stickers against the technicians' sticker photo (the photo is the one counted)
   if (dd.length) h += `<div class="rvdiag"><b>Diagram stent sheet and technicians' stickers differ</b> <span class="hint">The technicians' sticker photo is the one counted. Check the sticker pages.</span>${dd.map(function (x) {
     return `<p class="hint" style="margin:4px 0"><b>${esc2([x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" · "))}</b>: ${esc2(x.diffs.join("; "))}</p>`; }).join("")}</div>`;
@@ -15764,7 +15820,7 @@ function techDayResultHtml(p) {
   const diffs = r.differs || [], noBox = r.noBox || [], wait = r.waiting || [];
   const noSheets = r.sheetCases === 0 || (r.sheetCases == null && diffs.length && diffs.every(function (d) { return !Number(d.sheets); }));
   const plural = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
-  let h = `<div class="boxlist"><b>${esc2(dayTxt)}</b> <span class="hint">${p.url ? `<a href="${esc2(p.url)}" target="_blank" rel="noopener">${esc2(p.file)}</a>` : esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span>`;
+  let h = `<div class="boxlist"><div class="ns1">${techThumb(p.fileId, "Stock out photo · " + dayTxt, { big: true, cap: "tap to see" })}<div><b>${esc2(dayTxt)}</b><br><span class="hint">${esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span></div></div>`;
   if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
   else if (noSheets) {
     h += `<div class="daydiff"><b>⏳ No utilization sheet saved for ${esc2(dayTxt)} yet</b>
@@ -16971,6 +17027,14 @@ function techUploadsListHtml() {
       </div></div>`;
   }).join("");
 }
+/* 13.64: the photo's fingerprint as taken (SHA-256 of the file) — the same photo picked again gives the same one */
+async function techFileHash(f) {
+  try {
+    if (!(window.crypto && crypto.subtle)) return "";
+    const d = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
+    return Array.from(new Uint8Array(d)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  } catch (e) { return ""; }
+}
 async function techUpload(input, purpose) {
   const files = Array.from(input.files || []);
   input.value = "";
@@ -16983,6 +17047,33 @@ async function techUpload(input, purpose) {
   const stick = !purpose;
   let ok = 0, bad = "", codes = 0, noReader = "", byCodeN = 0;
   const say = function (t) { if (boxes) T.invSaid = t; else T.upSaid = t; render(); };
+  // 13.64: a photo uploaded before (on any phone) is caught here, before anything is read or sent
+  say("Checking whether " + (files.length === 1 ? "this photo was" : "these photos were") + " uploaded before…");
+  const hashes = [];
+  for (let i = 0; i < files.length; i++) hashes.push(await techFileHash(files[i]));
+  try {
+    const sj = await sheetApi("photoSeen", { hashes: hashes.filter(Boolean) }, 30000);
+    const seen = sj.seen || {};
+    const rep = [];
+    files.forEach(function (f, i) { if (hashes[i] && seen[hashes[i]]) rep.push({ i: i, s: seen[hashes[i]] }); });
+    if (rep.length) {
+      render();
+      const lines = rep.slice(0, 8).map(function (x) {
+        const s = x.s;
+        return "• " + (files.length > 1 ? "Photo " + (x.i + 1) + ": " : "") + "uploaded " + techUpTime(s) + " as " + (UP_KIND_NAME[s.purpose] || "a photo") + (s.by ? " by " + s.by : "") +
+          (s.number || s.patient ? " (" + [s.number ? "PTCA " + s.number : "", s.patient].filter(Boolean).join(" ") + ")" : "") +
+          (s.status === "scanned" ? " — already read" : s.status === "failed" ? " — reading failed" : " — waiting to be read");
+      });
+      const again = confirm((rep.length === files.length ? (files.length === 1 ? "This photo was" : "All " + files.length + " photos were") : rep.length + " of these " + files.length + " photos were") +
+        " uploaded before:\n\n" + lines.join("\n") + (rep.length > 8 ? "\n…" : "") +
+        "\n\nUploading again would count the same boxes twice.\n\nOK = upload " + (rep.length === 1 ? "it" : "them") + " again anyway\nCancel = skip " + (rep.length === 1 ? "it" : "those") + (rep.length < files.length ? " and upload the rest" : ""));
+      if (!again) {
+        const skip = {}; rep.forEach(function (x) { skip[x.i] = 1; });
+        for (let i = files.length - 1; i >= 0; i--) if (skip[i]) { files.splice(i, 1); hashes.splice(i, 1); }
+        if (!files.length) { T.uploading = false; say("Nothing uploaded — " + (rep.length === 1 ? "that photo is" : "those photos are") + " already in. See \u201cAlready uploaded\u201d below."); return; }
+      }
+    }
+  } catch (e) { /* the check could not run: upload as before */ }
   for (let i = 0; i < files.length; i++) {
     const of = files.length > 1 ? " " + (i + 1) + " of " + files.length : "";
     let scan = [];
@@ -17013,12 +17104,13 @@ async function techUpload(input, purpose) {
     try {
       const im = await techImageFrom(files[i], 2400);
       const up = await sheetApi("stentUpload", { b64: im.b64, mime: im.mime, by: S.cfg.userName || "", label: "", purpose: purpose || "", kind: purpose === "stock" ? (S.tech.upKind || "") : "",
-        scan: scan.map(function (c) { return { t: c.t, x: c.x, y: c.y }; }), allByCode: allByCode }, 120000);
+        scan: scan.map(function (c) { return { t: c.t, x: c.x, y: c.y }; }), allByCode: allByCode, hash: hashes[i] || "" }, 120000);
       if (up && up.byCode && up.byCode.read) byCodeN++;
       ok++;
     } catch (e) { bad = e.message || String(e); break; }
   }
   T.uploading = false;
+  if (ok) T.invStale = true;
   const bc = !boxes || !ok ? "" : noReader ? " (" + noReader + ", so no barcodes were read on the phone — the boxes are read from the photo alone)"
     : " · " + (codes ? codes + " barcode" + (codes === 1 ? "" : "s") + " read on the phone" : "no barcodes readable on the phone — for a barcode to count, photograph a few boxes at a time with their barcodes in view") +
       (byCodeN ? " · " + byCodeN + " photo" + (byCodeN === 1 ? "" : "s") + " done from the barcodes alone, no Gemini" : "");
@@ -17075,27 +17167,68 @@ async function techUpDismiss(id) {
   catch (e) { techSay(e.message || String(e), true); }
 }
 /* a sticker photo, full screen (the sheet sends it — no Drive sharing needed) */
-const TV = { el: null, bodyOverflow: null };
-async function techPhoto(fileId) {
+const TV = { el: null, bodyOverflow: null, hist: false };
+const PHOTO_FULL = {}, PHOTO_FULL_ORDER = [];
+/* 13.64: opened from any message's thumbnail — the small copy shows at once, the full photo
+   replaces it; tap to zoom; the phone's Back button closes it */
+async function techPhoto(fileId, title) {
   techPhotoClose();
   const el = document.createElement("div");
   el.id = "techview";
-  el.innerHTML = `<div class="uvbar"><div class="uvtitle">Sticker photo<span>Loading…</span></div><button class="b" onclick="techPhotoClose()">Back</button></div><div class="uvbody"></div>`;
+  const tt = title || PHOTO_TITLE[fileId] || "Photo";
+  el.innerHTML = `<div class="uvbar"><div class="uvtitle">${esc2(tt)}<span>Loading the full photo…</span></div>
+    <a class="b" href="https://drive.google.com/file/d/${esc2(fileId)}/view" target="_blank" rel="noopener">Drive</a><button class="b primary" onclick="techPhotoClose()">Close</button></div>
+    <div class="uvbody">${THUMB[fileId] && THUMB[fileId].src ? `<img src="${THUMB[fileId].src}" alt="" style="filter:blur(1px)">` : ""}</div>`;
   document.body.appendChild(el);
   TV.el = el; TV.bodyOverflow = document.body.style.overflow; document.body.style.overflow = "hidden";
+  try { history.pushState({ techview: 1 }, ""); TV.hist = true; } catch (e) {}
   try {
-    const r = await sheetApi("stentPhoto", { fileId: fileId }, 60000);
+    let r = PHOTO_FULL[fileId];
+    if (!r) {
+      r = await sheetApi("stentPhoto", { fileId: fileId }, 60000);
+      PHOTO_FULL[fileId] = r; PHOTO_FULL_ORDER.push(fileId);
+      while (PHOTO_FULL_ORDER.length > 6) delete PHOTO_FULL[PHOTO_FULL_ORDER.shift()];
+    }
     if (TV.el !== el) return;
     const url = "data:" + (r.mime || "image/jpeg") + ";base64," + r.b64;
-    el.querySelector(".uvtitle span").textContent = r.name || "";
+    el.querySelector(".uvtitle span").textContent = (r.name || "") + " · tap the photo to zoom";
     if (/pdf/i.test(r.mime || "")) el.querySelector(".uvbody").innerHTML = `<p class="hint">A PDF — <a href="${url}" download="${esc2(r.name || "stickers.pdf")}">download it</a> to look at it.</p>`;
     else el.querySelector(".uvbody").innerHTML = `<img src="${url}" alt="sticker photo" onclick="this.classList.toggle('z')">`;
   } catch (e) {
     if (TV.el === el) el.querySelector(".uvtitle span").textContent = e.message || String(e);
   }
 }
-function techPhotoClose() {
+function techPhotoClose(fromBack) {
   if (TV.el) { try { TV.el.remove(); } catch (e) {} TV.el = null; document.body.style.overflow = TV.bodyOverflow || ""; }
+  if (TV.hist) { TV.hist = false; if (!fromBack) try { history.back(); } catch (e) {} }
+}
+window.addEventListener("popstate", function () { if (TV.el) techPhotoClose(true); });
+/* 13.64: thumbnails — Drive's small copies, fetched 12 at a time after each render and kept for the session */
+const THUMB = {}, PHOTO_TITLE = {};
+let THUMB_BUSY = false;
+function techThumb(fid, title, opts) {
+  if (!fid) return "";
+  opts = opts || {};
+  if (title) PHOTO_TITLE[fid] = title;
+  const t = THUMB[fid];
+  const click = opts.click || `techPhoto('${esc2(fid)}')`;
+  return `<button type="button" class="tthumb${opts.big ? " big" : ""}" onclick="${click}" title="${esc2(title || "Open the photo")}"><img data-fid="${esc2(fid)}" alt=""${t && t.src ? ` src="${t.src}"` : ""}>${opts.cap ? `<span class="tt">${esc2(opts.cap)}</span>` : ""}</button>`;
+}
+async function techThumbsLoad() {
+  // only the ones in view on the page (not inside a folded list)
+  const imgs = Array.from(document.querySelectorAll("img[data-fid]")).filter(function (i) { return i.parentElement && i.parentElement.offsetParent !== null; });
+  imgs.forEach(function (im) { const t = THUMB[im.dataset.fid]; if (t && t.src && !im.getAttribute("src")) im.src = t.src; });
+  if (THUMB_BUSY || !imgs.length) return;
+  const stale = function (f) { const t = THUMB[f]; return !t || (t.err && Date.now() - t.at > 60000); };
+  const need = imgs.map(function (i) { return i.dataset.fid; }).filter(function (f, i, a) { return a.indexOf(f) === i && stale(f); }).slice(0, 12);
+  if (!need.length) return;
+  THUMB_BUSY = true;
+  try {
+    const j = await sheetApi("photoThumbs", { fileIds: need }, 60000);
+    need.forEach(function (f) { const t = (j.thumbs || {})[f]; THUMB[f] = t && t.b64 ? { src: "data:" + (t.mime || "image/jpeg") + ";base64," + t.b64 } : { err: (t && t.err) || "no preview", at: Date.now() }; });
+  } catch (e) { need.forEach(function (f) { THUMB[f] = { err: "x", at: Date.now() }; }); }
+  THUMB_BUSY = false;
+  techThumbsLoad();
 }
 document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && TV.el) techPhotoClose(); });
 
