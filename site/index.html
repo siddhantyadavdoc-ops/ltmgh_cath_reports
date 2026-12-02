@@ -4682,6 +4682,17 @@ function invSheaths(text) {
   });
   return out;
 }
+/* 13.66: an arrow drawn from one vessel's column into another's ("→", "←", "-->"), or ditto marks
+   ("—||—", "-11-", "do", "same", "same as LAD"), means the same device was used in that vessel too.
+   The device is copied from the column it points from and is NOT taken off the stock again. */
+const SAME_MARK_RE = /^\s*(?:(?:[-–—=~]*\s*[→←⇒⇐➝➔⟶⟵↗↘↙↖>]+\s*[-–—=~]*)|(?:[<]+\s*[-–—=~]*)|(?:[-–—=~]*\s*(?:\|\||11|ll|″|"|''|do|ditto)\s*[-–—=~]*)|(?:[→←]?\s*same(?:\s+(?:as|in)\s+[a-z0-9]+)?))\s*\.?\s*$/i;
+function invSameMark(text) {
+  const t = String(text == null ? "" : text).trim();
+  if (!t || !SAME_MARK_RE.test(t)) return null;
+  const m = /same\s+(?:as|in)\s+([a-z0-9]+)/i.exec(t);
+  const named = m ? UTIL_VESSELS.filter(function (v) { return v.toLowerCase() === m[1].toLowerCase(); })[0] || "" : "";
+  return { named: named, left: /←|⇐|⟵|</.test(t) && !/→|⇒|⟶|>/.test(t) };
+}
 /* everything a PTCA's utilization sheet used — what the inventory is charged */
 function invUseOf(P) {
   const u = (P && P.util) || null;
@@ -4690,10 +4701,28 @@ function invUseOf(P) {
   const opt = { fr: hwSheathFr(u.accessSheath) };
   const out = [];
   const grid = u.grid && typeof u.grid === "object" ? u.grid : {};
-  UTIL_VESSELS.forEach(function (v) {
+  const cellOf = function (v, row) { const c = grid[v]; return c && typeof c === "object" ? c[row] : ""; };
+  UTIL_VESSELS.forEach(function (v, vi) {
     const c = grid[v];
     if (!c || typeof c !== "object") return;
     INV_GRID_ROWS.forEach(function (r) {
+      const mark = invSameMark(c[r[0]]);
+      if (mark) {
+        // the column it points from: the one named, else the nearest filled column (left first; right first for ←)
+        const order = UTIL_VESSELS.map(function (w, i) { return { w: w, d: i - vi }; }).filter(function (o) { return o.d !== 0; })
+          .sort(function (a, b) { return Math.abs(a.d) - Math.abs(b.d) || (mark.left ? b.d - a.d : a.d - b.d); });
+        const src = mark.named ? [{ w: mark.named }] : order;
+        for (let i = 0; i < src.length; i++) {
+          const t = cellOf(src[i].w, r[0]);
+          if (!has(t) || invSameMark(t)) continue;
+          invSplitCell(t).forEach(function (d) {
+            const x = invDevice(d, HW_GRID_KIND[r[0]], v + " · " + r[1], list, opt);
+            if (x) { x.reused = true; x.sameAs = src[i].w; x.raw = String(c[r[0]]).trim() + " (same as " + src[i].w + ")"; out.push(x); }
+          });
+          break;
+        }
+        return;
+      }
       invSplitCell(c[r[0]]).forEach(function (d) {
         const x = invDevice(d, HW_GRID_KIND[r[0]], v + " · " + r[1], list, opt);
         if (x) out.push(x);
@@ -4707,7 +4736,7 @@ function invUseOf(P) {
   return out;
 }
 /* "6F XB 3.0", "2 × 2.5×12 NC Rockstar" — one line of the list */
-function invUseText(x) { return (x.units > 1 ? x.units + " × " : "") + j([x.size, x.brand], " "); }
+function invUseText(x) { return (x.units > 1 ? x.units + " × " : "") + j([x.size, x.brand], " ") + (x.sameAs ? " (same as " + x.sameAs + ", arrow on the sheet)" : ""); }
 /* the review screen's line: what saving this PTCA takes from the inventory */
 function invUseHintHtml(P) {
   if (!S.cfg.sheetUrl || (P && P.planned)) return "";
@@ -7259,6 +7288,7 @@ VESSEL GRID — the big table. Its header row reads "Vessel →" then the column
 - A balloon may carry a note of what it was used for: "Pre", "PrD", "Post", "PoD", "Dottering" / "Dot", or both together such as "Pre-dottering" or "PrD/Dot" (one balloon used to dotter the thrombus and to predilate). Copy such a note exactly, in the same cell beside its balloon.
 - Some devices have "ox" or "oxy" written beside them (sometimes in brackets): it marks a re-sterilised, reused device. Copy it exactly where it is written, in the same cell right after that device — never drop it and never move it to another device.
 - Be careful to keep each device in ITS OWN column: the column says which vessel the device was used in.
+- An ARROW drawn from a device in one column into another column (or ditto marks such as "—||—", "-11-", "do" written in a cell) means the same device was used in that vessel too. Write that cell as "same as <the column the arrow comes from>", e.g. "same as LAD" — never copy the device again and never leave the cell empty.
 
 BOTTOM TABLE (adjunct hardware & dose)
 - "Cutting balloon" → util.cutting; "Microcatheter (MC)" → util.microcatheter; "Guide extension (GE)" → util.guideExtension.
@@ -10209,7 +10239,7 @@ function invPayload(rec) {
     const P = JSON.parse(rec.caseJson || "null");
     if (!P || typeof P !== "object" || P.planned) return {};
     const g = P.pdiag && P.pdiag.present ? P.pdiag : null;
-    return { invUse: invUseOf(P).map(function (x) { return { kind: x.kind, type: x.type, brand: x.brand, size: x.size, units: x.units, reused: !!x.reused, raw: x.raw, where: x.where }; }),
+    return { invUse: invUseOf(P).map(function (x) { return { kind: x.kind, type: x.type, brand: x.brand, size: x.size, units: x.units, reused: !!x.reused, sameAs: x.sameAs || "", raw: x.raw, where: x.where }; }),
       // 13.52: the PTCA's own date is the utilization sheet's, else the diagram stent sheet's
       invDate: isoFromLoose((P.util || {}).date) || isoFromLoose(g && g.date) || isoFromLoose(P.date) || "",
       // 13.52: the stickers on the diagram stent sheet (the sheet takes the technicians' sticker photo instead once it is read)
@@ -12966,7 +12996,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.65", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.66", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
