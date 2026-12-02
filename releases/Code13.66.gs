@@ -501,22 +501,25 @@ function dataStamp_() {
 }
 function dataGenBump_() { try { PropertiesService.getScriptProperties().setProperty("DATA_GEN", String(Date.now())); } catch (e) {} }
 function respCached_(name, fn) {
-  var c = CacheService.getScriptCache(), base = "R13_" + name + "_" + dataStamp_();
+  var c = CacheService.getScriptCache(), base = "R13_" + name + "_" + dataStamp_(), why = "";
   try {
     var n = Number(c.get(base) || 0);
     if (n > 0) {
       var keys = []; for (var i = 0; i < n; i++) keys.push(base + "_" + i);
       var got = c.getAll(keys), str = "";
       for (var j = 0; j < n && str != null; j++) str = got[keys[j]] == null ? null : str + got[keys[j]];
-      if (str != null) { var hit = JSON.parse(str); hit.cachedAt = c.get(base + "_at") || ""; return hit; }
-    }
-  } catch (e) {}
+      if (str != null) { var hit = JSON.parse(str); hit.cachedAt = c.get(base + "_at") || "?"; hit._c = { key: base, hit: true }; return hit; }
+      why = "pieces missing";
+    } else why = "no entry";
+  } catch (e) { why = "read error: " + (e && e.message || e); }
   var o = fn(), s = JSON.stringify(o);
   try {
     var parts = {}, k = 0;
-    for (var p = 0; p < s.length; p += 40000) parts[base + "_" + (k++)] = s.slice(p, p + 40000);
-    if (k <= 60) { c.putAll(parts, RESP_TTL); c.put(base + "_at", cathNow_(), RESP_TTL); c.put(base, String(k), RESP_TTL); }
-  } catch (e) {}
+    for (var p = 0; p < s.length; p += 25000) parts[base + "_" + (k++)] = s.slice(p, p + 25000);
+    if (k <= 90) { c.putAll(parts, RESP_TTL); c.put(base + "_at", cathNow_(), RESP_TTL); c.put(base, String(k), RESP_TTL); }
+    else why += "; too big (" + k + " pieces)";
+  } catch (e) { why += "; write error: " + (e && e.message || e); }
+  o._c = { key: base, hit: false, why: why, size: s.length };
   return o;
 }
 function out(o) {
