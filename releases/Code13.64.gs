@@ -313,7 +313,7 @@
  * "OT lists", and now "Batch scans", "Batch log", "Batch prompts".
  */
 
-var SCRIPT_VERSION = 13;   // 13.64: the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
+var SCRIPT_VERSION = 13;   // 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
 var LEGACY_REG = "Registry", LES = "Lesions", OT = "OT lists";
 var OT_HEAD = ["Date", "Order", "Case id", "CAG No", "Name", "IPD/OPD No", "Age", "Sex",
                "Clinical Diagnosis", "Vessel disease", "Type", "Status", "Note", "Updated",
@@ -1515,7 +1515,7 @@ function batchTick(opts) {
   try { fixing = invAutoFix_(runId); headFill_();
     // 13.50: the one-time imports, ONE per run (in this order), so no run comes near Google's 6-minute limit
     invImport20Nov_(runId) || invFix21Nov_(runId) || invImport23Nov_(runId) || invImport23NovB_(runId) || invImport23NovC_(runId) ||
-      invReturn23Nov_(runId) || invUsed23Nov_(runId) || invStickers23Nov_(runId) || invFix24Nov_(runId) || invShelf24Nov_(runId) || cagYears1352_(runId) || ptcaSorte25Nov_(runId) || boxUltima25Nov_(runId) || boxRockstar25Nov_(runId) || boxPhoto20Nov9_(runId) || stickers25Nov_(runId) || ptcaDiagResort_(runId) || boxX12Fix25Nov_(runId) || boxUltShelf26Nov_(runId);
+      invReturn23Nov_(runId) || invUsed23Nov_(runId) || invStickers23Nov_(runId) || invFix24Nov_(runId) || invShelf24Nov_(runId) || cagYears1352_(runId) || ptcaSorte25Nov_(runId) || boxUltima25Nov_(runId) || boxRockstar25Nov_(runId) || boxPhoto20Nov9_(runId) || stickers25Nov_(runId) || ptcaDiagResort_(runId) || boxX12Fix25Nov_(runId) || boxUltShelf26Nov_(runId) || invMerge2Dec_(runId);
     try { devRegSync_(false); } catch (eD) { batchLogRow_(runId, "", "", "devices used register", "error", String(eD && eD.message || eD)); } } catch (eF) { batchLogRow_(runId, "", "", "stock correction", "error", String(eF && eF.message || eF)); }
   if (!opts.fromApp && fixing && batchPlan_().mode === "closed") { opts.only = "inventory"; opts.fromApp = true; BATCH_QUEUE_MODE_ = ""; PHOTO_MODE_ = "now"; }
   if (!opts.fromApp) {
@@ -3740,7 +3740,16 @@ function invSizeKey_(s) {
     .replace(/(\d+\.\d*?)0+(?=\D|$)/g, "$1").replace(/\.(?=\D|$)/g, "")
     .replace(/[^0-9a-z.]/g, "");
 }
-function invKey_(kind, brand, size) { return invKindOf_(kind) + "|" + invNorm_(brand) + "|" + invSizeKey_(size); }
+function invKey_(kind, brand, size) { return invKindOf_(kind) + "|" + invBrandCanon_(kind, brand) + "|" + invSizeKey_(size); }
+/* 13.64: one balloon, one name. Names written on the utilization sheets that are the same
+   product as a box on the shelf (checked 2 Dec against the shelf boxes' REF codes: the only
+   Tanzor is Tanzor NC (Veiva VSTZN…), the only Lineage is Lineage NC (Meril LNC…), "NC RS"
+   is NC Rockstar, "sequo" is Seguro). Only balloons; anything unsure is left as written. */
+var BALLOON_SAME = { tanzor: "tanzornc", lineage: "lineagenc", ncrs: "ncrockstar", nctrck: "nctrek", sequo: "seguro", ncsequo: "seguro" };
+function invBrandCanon_(kind, brand) {
+  var n = invNorm_(brand);
+  return invKindOf_(kind) === "balloon" && BALLOON_SAME[n] ? BALLOON_SAME[n] : n;
+}
 function invItemKey_(it) { return invKey_(it.kind, it.brand, it.size); }
 
 function invTab_() { var sh = sheet(INV_TAB, INV_HEAD); ensureCols(sh, INV_HEAD.length); return sh; }
@@ -7416,6 +7425,70 @@ function cagYears1352_(runId) {
   pr.setProperty("CAG_YEARS_1352", JSON.stringify({ at: cathNow_(), cases: n }));
   batchLogRow_(runId, "", "", "CAG numbers", "ok", n + " inbox case(s) given the year of their CAG (number/year)");
   return n > 0;
+}
+/* 13.64: the one-time merge of balloon names (2 Dec 2026, asked by Dr Yadav). [from item, into item, why];
+   into "" = renamed in place (no item of that name and size yet). Every record moves with its item. */
+var MERGE_2DEC = [
+  ["IMWVRACW37", "IMWT495OA8", "\"NC 3×12\" boxes are Seguro (REF SLS/NC/…)"],
+  ["IMWVRACTL5", "IMWOLISZ76", "\"NC 3.5×12\" boxes are Seguro (REF SLS/NC/…)"],
+  ["IMWOL59DK7", "IMWT37CTB65", "NC RS = NC Rockstar"],
+  ["IMWOLG35Z4", "IMWT37DJ76D", "NC RS = NC Rockstar"],
+  ["IMWOM134TD", "IMWT373WT3O", "NC Trck = NC Trek"],
+  ["IMWOLJQ3T3", "IMWT371GG2V", "Tanzor = Tanzor NC"],
+  ["IMWOLF69H3", "IMWT371YT2Z", "Tanzor = Tanzor NC"],
+  ["IMWOLF69J5", "IMWT3JNT425", "Tanzor = Tanzor NC"],
+  ["IMWW1USNT4", "IMWT372US3A", "Tanzor = Tanzor NC"],
+  ["IMWXHIX8M3", "IMWVRADZ59", "Lineage = Lineage NC"],
+  ["IMWOM134SB", "IMWOM134O3", "\"25×13\" is 2.5×13"],
+  ["IMX5O7RU35", "IMWX7VLVZ3", "\"Lineage Nc\" with no size: the sheet says 3.25×10"],
+  ["IMX5O7RUID", "IMWT9JG804", "sequo = Seguro"],
+  ["IMX5O7RTU3", "IMWT9JG804", "sequo = Seguro"]
+];
+var RENAME_2DEC = [["IMWOM1KN04", "Tanzor NC"], ["IMWLRIV7G9", "Tanzor NC"], ["IMWPZGBJ27", "Lineage NC"], ["IMWOM134O3", "Lineage NC"], ["IMWLRIV7E7", "Lineage NC"], ["IMX4VXSVH7", "NC Trek"]];
+function invMerge2Dec_(runId) {
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty("INV_MERGE_2DEC")) return false;
+  pr.setProperty("INV_MERGE_2DEC", "started " + cathNow_());
+  var who = "Claude (balloon names merged, 2 Dec)", items = invItems_(), byId = {}, done = [], missed = [];
+  items.forEach(function (it) { byId[it.id] = it; });
+  // the merges first (an item renamed below may be the target of one)
+  var repoint = {};
+  MERGE_2DEC.forEach(function (m) {
+    var it = byId[m[0]], into = byId[m[1]];
+    if (!it || !into || it === into) { missed.push(m[0] + "→" + m[1]); return; }
+    repoint[it.id] = into.id;
+    into.keys = (into.keys || []).concat([invItemKey_(it)], it.keys || []).filter(function (k, i, a) { return k && a.indexOf(k) === i; });
+    into.notes = cathStr_((into.notes ? into.notes + "; " : "") + "merged in: " + it.brand + " " + it.size + " (" + m[2] + ")", 500);
+    into.updated = cathNow_(); into.by = who;
+    items.splice(items.indexOf(it), 1); delete byId[it.id];
+    done.push(it.brand + " " + it.size + " → " + into.brand + " " + into.size);
+  });
+  RENAME_2DEC.forEach(function (r) {
+    var it = byId[r[0]];
+    if (!it) { missed.push(r[0]); return; }
+    if (it.brand === r[1]) return;
+    var old = invItemKey_(it);
+    it.brand = r[1]; it.updated = cathNow_(); it.by = who;
+    it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+    done.push(old + " renamed " + r[1]);
+  });
+  // a chain (A into B, B into C) ends at C
+  Object.keys(repoint).forEach(function (k) { var t = repoint[k], n = 0; while (repoint[t] && n++ < 5) t = repoint[t]; repoint[k] = t; });
+  var sh = invMovesSheet_(), n = 0;
+  if (sh.getLastRow() >= 2) {
+    var col = sh.getRange(2, 3, sh.getLastRow() - 1, 1).getValues();
+    col.forEach(function (r) { var t = repoint[String(r[0])]; if (t) { r[0] = t; n++; } });
+    if (n) sh.getRange(2, 3, col.length, 1).setValues(col);
+  }
+  // the shelf boxes that point at a merged item follow it
+  var bn = 0;
+  try {
+    boxRowsAll_().forEach(function (b) { var t = repoint[b.item]; if (t) { b.item = t; boxWrite_(b); bn++; } });
+  } catch (eB) {}
+  invWriteTab_(items);
+  pr.setProperty("INV_MERGE_2DEC", JSON.stringify({ at: cathNow_(), merged: done, moves: n, boxes: bn, missed: missed }));
+  batchLogRow_(runId, "", "", "balloon names merged", "ok", done.length + " items, " + n + " records, " + bn + " boxes" + (missed.length ? "; not found: " + missed.join(", ") : ""));
+  return true;
 }
 function invFix24Nov_(runId) {
   var pr = PropertiesService.getScriptProperties();
