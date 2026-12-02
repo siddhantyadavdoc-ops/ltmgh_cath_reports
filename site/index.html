@@ -3112,6 +3112,14 @@ function parseLooseDate(v) {
   let y = parseInt(m[3], 10);
   if (y < 100) y += 2000;                                    // 2-digit year, as written on this form
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  // 13.64: "25/11/20" or "25/11/2020" is this year's date written short — four PTCA/CAG
+  // cases were filed under 2020 and their devices were not taken off the stock. A year
+  // two or more back whose day and month fall within the last six months is taken as this year.
+  const nowY = new Date().getFullYear();
+  if (y <= nowY - 2) {
+    const c = new Date(nowY, mo - 1, d).getTime(), now = Date.now();
+    if (c <= now + 2 * 864e5 && c >= now - 183 * 864e5) y = nowY;
+  }
   const dt = new Date(y, mo - 1, d);
   // catches calendar-invalid dates (31 Apr, 30 Feb, ...) that Date() would
   // otherwise silently roll over into the following month
@@ -15049,7 +15057,7 @@ function techAddPhotosHtml() {
   return `<div class="card techadd"><b>Add photos</b>
     <div class="techaddg">${TECH_ADD.map(function (a) {
       const id = "qa_" + (a[0] || "used"), arg = a[0] ? `,'${a[0]}'` : "";
-      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span>${techLastUpHtml(a[0] || "used")}</div>
+      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span>${techLastUpHtml(a[0] || "used")}${a[0] === "day" ? techDayForHtml() : ""}</div>
         <input type="file" accept="image/*" capture="environment" id="${id}c" hidden onchange="techUpload(this${arg})">
         <input type="file" accept="image/*${a[0] === "stock" || !a[0] ? ",application/pdf,.pdf" : ""}" multiple id="${id}f" hidden onchange="techUpload(this${arg})">
         <div class="btns" style="margin:0"><button class="b primary" onclick="document.getElementById('${id}c').click()" ${busy}>Take a photo</button>
@@ -15057,6 +15065,19 @@ function techAddPhotosHtml() {
     }).join("")}</div>
     ${said ? `<p class="hint" style="color:var(--live)">${esc2(said)}</p>` : (T.invSaid || T.upSaid) ? `<p class="hint" style="color:var(--live)">${esc2(T.invSaid || T.upSaid)}</p>` : ""}
     ${techRecentUpsHtml()}</div>`;
+}
+/* 13.64: which day's devices the stock-out photo shows — it is often taken the next morning.
+   Before 1 pm the app assumes yesterday; the technician can change it. */
+function techDayForDefault() { return new Date().getHours() < 13 ? techIsoAdd(techTodayIso(), -1) : techTodayIso(); }
+function techIsoAdd(iso, n) { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function techDayFor() { const T = S.tech; if (!T.dayFor || T.dayForSet !== techTodayIso()) { T.dayFor = techDayForDefault(); T.dayForSet = techTodayIso(); } return T.dayFor; }
+function techDayForHtml() {
+  const v = techDayFor(), t = techTodayIso(), y = techIsoAdd(t, -1);
+  const chip = function (d, lab) { return `<button type="button" class="b${v === d ? " primary" : ""}" style="padding:3px 10px;font-size:12px" onclick="S.tech.dayFor='${d}';render()">${lab}</button>`; };
+  return `<div style="margin-top:6px;font-size:12px"><b>Devices used on:</b>
+    <div class="btns" style="margin:3px 0 0;gap:4px">${chip(t, "Today")}${chip(y, "Yesterday")}
+    <input type="date" value="${v}" max="${t}" onchange="if(this.value){S.tech.dayFor=this.value;render()}" style="font-size:12px;padding:2px 4px"></div>
+    <span class="hint">This photo will be checked against the PTCAs of <b>${esc2(techDate(v))}</b></span></div>`;
 }
 /* 13.64: so nobody uploads twice — each kind's last upload on its card, and every photo of the last 3 days below */
 const UP_KIND_NAME = { stock: "Stock in", day: "Stock out", used: "Stickers", weekly: "Weekly shelf" };
@@ -15217,10 +15238,17 @@ function techInvPhotosHtml() {
     if (u && v) return u === v && String(b.lot || "") === String(o.lot || "");
     return !!(b.serial && o.serial && String(b.serial).toUpperCase() === String(o.serial).toUpperCase());
   };
-  const repOk = rep.filter(repProved), repAsk = rep.filter(function (b) { return !repProved(b); });
+  // 13.64: a repeat someone has confirmed as the same box ("Same box — OK") leaves the list
+  const repSeen = function (b) { return /confirmed by/.test(b.why || ""); };
+  const repOk = rep.filter(repProved), repHand = rep.filter(function (b) { return !repProved(b) && repSeen(b); }),
+    repAsk = rep.filter(function (b) { return !repProved(b) && !repSeen(b); });
   if (repAsk.length) h += `<details class="boxlist rep"${T.repOpen ? " open" : ""} ontoggle="S.tech.repOpen=this.open"><summary><b>Repeats to look at (${repAsk.length})</b> <span class="hint">taken as a box already counted from another photo — not proved by a barcode</span></summary>
-      <p class="hint">Photos of one shelf overlap, so a box seen again is counted once. These have no barcode number to prove it; if it really is another box (more of that LOT came in), press <b>Another box — count it</b>.</p>
-      ${repAsk.map(function (b) { return techBoxRowHtml(b, `<button class="b" onclick="techBoxSave('${esc2(b.id)}','in stock')" ${T.saving ? "disabled" : ""}>Another box — count it</button>`); }).join("")}</details>`;
+      <p class="hint">Photos of one shelf overlap, so a box seen on two photos is counted only once. The app thinks each box below is the same box as one already counted, but has no barcode number to prove it.
+        Tap the photo to look, then choose: <b>Same box — OK</b> if it is the box already counted (the alert goes away, nothing changes in the stock), or <b>Another box — count it</b> if it is a second box (stock goes up by one).</p>
+      ${repAsk.map(function (b) { return techBoxRowHtml(b, `<button class="b primary" onclick="techRepSame('${esc2(b.id)}')" ${T.saving ? "disabled" : ""}>Same box — OK</button>
+        <button class="b" onclick="techBoxSave('${esc2(b.id)}','in stock')" ${T.saving ? "disabled" : ""}>Another box — count it</button>`); }).join("")}</details>`;
+  if (repHand.length) h += `<details class="boxlist"><summary><b style="color:#1a7f37">✓ Same box, checked by hand (${repHand.length})</b> <span class="hint">confirmed as a box already counted — counted once. Wrong? Press Another box.</span></summary>
+      ${repHand.map(function (b) { return techBoxRowHtml(b, `<button class="b" onclick="techBoxSave('${esc2(b.id)}','in stock')" ${T.saving ? "disabled" : ""}>Another box — count it</button>`); }).join("")}</details>`;
   if (repOk.length) h += `<details class="boxlist"><summary><b style="color:#1a7f37">✓ Same box, proved by barcode (${repOk.length})</b> <span class="hint">seen on two overlapping photos; its own barcode number matches the box counted — counted once</span></summary>
       ${repOk.map(function (b) { return techBoxRowHtml(b, ""); }).join("")}</details>`;
   if (bgs.length) h += `<details class="boxlist"><summary><b>In the background, not counted (${bgs.length})</b> <span class="hint">boxes behind the ones photographed — photograph them on their own to count them</span></summary>
@@ -15259,6 +15287,15 @@ function techBoxCheckHtml(b) {
     <div class="btns"><button class="b live" onclick="techBoxSave('${esc2(b.id)}','in stock',true)" ${T.saving ? "disabled" : ""}>Add to stock</button>
       <button class="b" onclick="S.tech.boxEdit='';render()">Cancel</button>
       <button class="b danger" onclick="techBoxSave('${esc2(b.id)}','discarded')" ${T.saving ? "disabled" : ""}>Not a box — discard</button></div></div>`;
+}
+/* 13.64: dismiss a repeat — it is the box already counted; the stock does not change */
+async function techRepSame(id) {
+  const T = S.tech;
+  T.saving = true; render();
+  try { await sheetApi("boxSave", { id: id, status: "same", by: S.cfg.userName || "" }, 60000); T.invSaid = "Marked as the same box — no change to the stock."; }
+  catch (e) { T.invSaid = "Not saved: " + (e.message || e); }
+  T.saving = false; T.invAt = 0;
+  await techLoad(true);
 }
 async function techBoxSave(id, status, withFields) {
   const T = S.tech;
@@ -15821,6 +15858,7 @@ function techDayResultHtml(p) {
   const noSheets = r.sheetCases === 0 || (r.sheetCases == null && diffs.length && diffs.every(function (d) { return !Number(d.sheets); }));
   const plural = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
   let h = `<div class="boxlist"><div class="ns1">${techThumb(p.fileId, "Stock out photo · " + dayTxt, { big: true, cap: "tap to see" })}<div><b>${esc2(dayTxt)}</b><br><span class="hint">${esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span></div></div>`;
+  if (r.dayGuessed) h += `<div class="hint">Uploaded on ${esc2(techDate(r.dayUploaded))} in the morning, so taken as <b>${esc2(dayTxt)}</b>'s devices (that day's sheets match it better).</div>`;
   if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
   else if (noSheets) {
     h += `<div class="daydiff"><b>⏳ No utilization sheet saved for ${esc2(dayTxt)} yet</b>
@@ -15830,6 +15868,7 @@ function techDayResultHtml(p) {
   } else {
     const more = diffs.filter(function (d) { return Number(d.photo) > Number(d.sheets); }), less = diffs.filter(function (d) { return Number(d.photo) < Number(d.sheets); });
     h += `<div class="daydiff"><b>The photo and the utilization sheets of ${esc2(dayTxt)} don't agree</b>`;
+    if (wait.length) h += `<div class="hint" style="margin:2px 0">⏳ Some of this day's PTCAs have no sheet saved yet (${esc2(wait.map(function (x) { return [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" "); }).join("; "))}) — save them first; the lines below may then clear.</div>`;
     if (more.length) h += `<div class="hint" style="margin:4px 0 2px"><b>Used (on the photo) but missing from the sheets</b> — not taken off the stock, so the stock count is too high. <b>To fix:</b> open that day's PTCA report and add the device to its utilization sheet; if the photo is wrong, ignore.</div>` +
       more.map(function (d) { return `<div>${esc2(d.what)} — photo ${d.photo}, sheets ${d.sheets}</div>`; }).join("");
     if (less.length) h += `<div class="hint" style="margin:6px 0 2px"><b>On the sheets but not on the photo</b> — its box flap was probably left out of the photo. <b>To fix:</b> nothing if it really was used; if it was not, correct the utilization sheet.</div>` +
@@ -17104,7 +17143,7 @@ async function techUpload(input, purpose) {
     try {
       const im = await techImageFrom(files[i], 2400);
       const up = await sheetApi("stentUpload", { b64: im.b64, mime: im.mime, by: S.cfg.userName || "", label: "", purpose: purpose || "", kind: purpose === "stock" ? (S.tech.upKind || "") : "",
-        scan: scan.map(function (c) { return { t: c.t, x: c.x, y: c.y }; }), allByCode: allByCode, hash: hashes[i] || "" }, 120000);
+        scan: scan.map(function (c) { return { t: c.t, x: c.x, y: c.y }; }), allByCode: allByCode, hash: hashes[i] || "", forDay: purpose === "day" ? techDayFor() : "" }, 120000);
       if (up && up.byCode && up.byCode.read) byCodeN++;
       ok++;
     } catch (e) { bad = e.message || String(e); break; }

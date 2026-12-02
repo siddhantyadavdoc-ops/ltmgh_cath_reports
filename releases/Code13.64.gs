@@ -4281,7 +4281,17 @@ function invGet_(req) {
       if (res && res.day && i < 3 && r.status === "scanned") {
         try {
           var lv = dayCheckLive_(res, items, moves);
-          res = JSON.parse(JSON.stringify(res)); res.differs = lv.differs; res.sheetCases = lv.sheetCases;
+          res = JSON.parse(JSON.stringify(res));
+          // a photo uploaded in the morning with no day chosen (before 13.64) may show the day before's devices:
+          // the day whose sheets agree better is taken, and said so
+          var hr = Number(String(r.uploaded).slice(11, 13));
+          if (!res.forDay && !dayForOf_(r.file) && hr < 14) {
+            var prev = JSON.parse(JSON.stringify(res)); prev.day = dayBefore_(res.day);
+            var lp = dayCheckLive_(prev, items, moves);
+            var bad = function (x) { return x.differs.reduce(function (a, d) { return a + Math.abs(d.sheets - d.photo); }, 0) + (x.sheetCases ? 0 : 50); };
+            if (lp.sheetCases && bad(lp) < bad(lv)) { res.dayUploaded = res.day; res.day = prev.day; res.dayGuessed = true; lv = lp; }
+          }
+          res.differs = lv.differs; res.sheetCases = lv.sheetCases;
           res.waiting = (chk.noSheet || []).filter(function (x) { return x.date === res.day; });
         } catch (eL) {}
       }
@@ -4295,8 +4305,11 @@ function invGet_(req) {
       delete y.ups; return y;
     });
     var since = Utilities.formatDate(new Date(Date.now() - 3 * 86400000), Session.getScriptTimeZone(), "yyyy-MM-dd");
+    // who uploaded: the upload row has no name, the fingerprint row does (13.64 uploads onwards)
+    var byFid = {};
+    try { var fh = sheet(PHOTO_HASH_TAB, PHOTO_HASH_HEAD); if (fh.getLastRow() > 1) fh.getRange(2, 2, fh.getLastRow() - 1, 5).getValues().forEach(function (v) { if (v[4]) byFid[String(v[0])] = String(v[4]); }); } catch (eB) {}
     o.recentUps = ur.filter(function (r) { return String(r.uploaded).slice(0, 10) >= since; }).slice(-60).reverse().map(function (r) {
-      return { id: r.id, fileId: r.fileId, file: r.file, purpose: r.purpose, uploaded: r.uploaded, status: r.status, by: r.by, patient: r.patient, number: r.number,
+      return { id: r.id, fileId: r.fileId, file: r.file, purpose: r.purpose, uploaded: r.uploaded, status: r.status, by: r.by || byFid[r.fileId] || "", patient: r.patient, number: r.number,
         stickers: r.stickers, inQueue: !!(r.result && r.result._job), photoGone: r.photoGone, error: (r.errors || [])[0] ? (r.errors[0].reason || String(r.errors[0])) : "" };
     });
     o.weeklyResult = JSON.parse(PropertiesService.getScriptProperties().getProperty("WEEKLY_LAST") || "null");
@@ -5334,6 +5347,9 @@ function stentUpload_(req) {
   var kindDir = pu === "stock" && req.kind && INV_KIND_FOLDER[String(req.kind)] ? invKindFolders_(f)[String(req.kind)].inF : null;
   var dir = kindDir || (pu === "stock" ? f.invIn : pu === "day" ? f.usedIn : pu === "weekly" ? f.weeklyIn : f.stentsIn);
   var nm = pu === "stock" ? name.replace(/^stent_/, "stock_") : pu === "day" ? name.replace(/^stent_/, "used_") : pu === "weekly" ? name.replace(/^stent_/, "weekly_") : name;
+  // 13.64: a stock-out photo is often taken the next morning — the technician says which day's devices it shows
+  var forDay = String(req.forDay || "");
+  if (pu === "day" && /^\d{4}-\d{2}-\d{2}$/.test(forDay)) nm = nm.replace(/(\.\w+)$/, "_for-" + forDay.replace(/-/g, "") + "$1");
   var file = dir.createFile(Utilities.newBlob(bytes, mime, nm));
   if (req.by) { try { file.setDescription("uploaded from the app by " + cathStr_(req.by, 60)); } catch (e) {} }
   // 13.51: the barcodes the phone read on the full-size photo, kept for when the photo is read
@@ -6033,9 +6049,10 @@ function dayTick_(f, models, key, runId, manual, pause, timeLeft, codesOnly) {
       r.status = "failed"; r.errors = [{ step: "reading", reason: res.ok ? "no label could be read on this photo" : res.reason }];
       try { file.moveTo(f.usedDone); } catch (e) {} stentUpWrite_(r); out.failed++; pause(); continue;
     }
-    var day = String(r.uploaded || cathNow_()).slice(0, 10);
+    var day = dayOfUsedPhoto_(r);
     try { var scD = photoCodesOf_(r.fileId); if (scD.length) boxAttachScan_(list, scD); } catch (eS) {}
     var c = dayTakePhoto_(r, list, day, res.model || "", boxes);
+    if (dayForOf_(r.file)) c.forDay = true;
     r.status = "scanned"; r.stickers = list.length; r.errors = []; r.readBy = res.model || ""; r.result = c;
     r.scannedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
     stentNote_(r, runId, "reading", "ok", list.length + " device(s) read: " + c.matched + " matched to a stock box, " + c.noBox.length + " with no stock box, " + c.differs.length + " differing from the utilization sheets of " + day);
@@ -6096,6 +6113,10 @@ function dayTakePhoto_(up, list, day, readBy, boxes) {
   out.differs = live.differs; out.sheetCases = live.sheetCases;
   return out;
 }
+/* 13.64: the day whose devices a stock-out photo shows: the one the technician chose (in the file name), else the upload day */
+function dayForOf_(file) { var m = /_for-(\d{4})(\d{2})(\d{2})/.exec(String(file || "")); return m ? m[1] + "-" + m[2] + "-" + m[3] : ""; }
+function dayOfUsedPhoto_(r) { return dayForOf_(r.file) || String(r.uploaded || cathNow_()).slice(0, 10); }
+function dayBefore_(d) { var t = new Date(d + "T12:00:00"); t.setDate(t.getDate() - 1); return Utilities.formatDate(t, Session.getScriptTimeZone(), "yyyy-MM-dd"); }
 /* 13.64: one key for "brand size" however it is written ("NC ROCKSTAR 2.5×12" = "NC Rockstar 2.50 x 12 mm") */
 function dayWhatKey_(kind, what) { return (kind || "stent") + "|" + invNorm_(invSizeKey_(what)); }
 /* 13.64: a day photo's result checked against the utilization sheets saved by now.
