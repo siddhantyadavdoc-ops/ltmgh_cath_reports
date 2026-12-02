@@ -12923,7 +12923,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.63", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.64", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15074,8 +15074,8 @@ function techInvHtml() {
     <div class="cardhead"><div><b>Inventory</b><p class="hint">${items.length} item${items.length === 1 ? "" : "s"} · stents from their stickers, everything else from saved utilization sheets · PTCAs from ${esc2(techDate(inv.start))}</p></div>
       <div class="btns" style="margin:0"><button class="b primary" onclick="techInvAdd()">Add stock by count</button></div></div>
     <div class="invtiles">
-      <button class="invtile${neg ? " bad" : ""}" onclick="S.tech.invShow='neg';S.tech.invKind='all';render()"><b>${neg}</b><span>below zero</span></button>
-      <button class="invtile${low ? " amber" : ""}" onclick="S.tech.invShow='low';S.tech.invKind='all';render()"><b>${low}</b><span>low or out</span></button>
+      <button class="invtile${neg ? " bad" : ""}" onclick="S.tech.invShow='neg';S.tech.invKind='all';render()"><b>${neg}</b><span>below zero — more used than was ever added; stock not photographed or not added yet</span></button>
+      <button class="invtile${low ? " amber" : ""}" onclick="S.tech.invShow='low';S.tech.invKind='all';render()"><b>${low}</b><span>low or out — reorder</span></button>
       <button class="invtile${toCheck ? " amber" : ""}" onclick="var e=document.getElementById('techReview');if(e)e.scrollIntoView({block:'start'})"><b>${toCheck}</b><span>stent${toCheck === 1 ? "" : "s"} to check</span></button>
     </div>
     ${T.invForm ? techInvFormHtml() : ""}
@@ -15141,7 +15141,7 @@ function techInvPhotosHtml() {
     return !t || Date.now() - t < 864e5;
   });
   if (noLot.length) h += `<div class="boxlist chk conf"><div class="bxhead"><b>Counted without a LOT (${noLot.length})</b><span class="hint">Ultima PC boxes have no LOT on the side, so each one photographed is counted as a separate box. If the same box was on two photos, discard the extra one. This note goes after a day.</span></div>${noLot.map(function (b) { return `<div class="bxrow"><b>${esc2((b.brand || "") + " " + (b.dia || "") + " × " + (b.len || ""))}</b> <span class="hint">${esc2(b.photo || "")}${b.place ? " · " + esc2(b.place) : ""}</span> <button class="b" onclick="techBoxSave('${esc2(b.id)}','discarded')" ${T.saving ? "disabled" : ""}>Same box as another — discard</button></div>`; }).join("")}</div>`;
-  if (chk.length) h += `<div class="boxlist chk"><div class="bxhead"><b>Boxes to check (${chk.length})</b><span class="hint">Not counted. Fix what was misread and add it, or discard it.</span></div>${chk.map(techBoxCheckHtml).join("")}</div>`;
+  if (chk.length) h += `<div class="boxlist chk"><div class="bxhead"><b>Boxes to check (${chk.length})</b><span class="hint">Boxes on the stock photos that could not be read fully, so they are <b>not added to the stock</b>. Open the photo, then <b>Fix &amp; add</b> with the right brand / size / LOT — or <b>Discard</b> if it is not a box or was already counted.</span></div>${chk.map(techBoxCheckHtml).join("")}</div>`;
   if (conf.length) h += `<div class="boxlist chk conf"><div class="bxhead"><b>LOT to confirm (${conf.length})</b><span class="hint">Looks like a box already counted, but its LOT was read one character differently. Find the box on the shelf and type the LOT printed on it.</span></div>${conf.map(techBoxConfirmHtml).join("")}</div>`;
   const nm = (T.inv && T.inv.boxNoMatch) || [];
   if (nm.length) h += `<details class="boxlist nm"><summary><b>Used stents with no matching box (${nm.length})</b> <span class="hint">a sticker read since the first stock photo whose LOT and size fit no box in stock</span></summary>
@@ -15522,8 +15522,10 @@ function techReviewHtml() {
     });
     h += `</div>`;
   }
-  if (ns.length) h += `<p class="hint rvns"><b>Stickers with no utilization sheet saved yet</b> (their stents are taken off already): ${esc2(ns.map(function (x) {
-    return [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient, x.date ? techDate(x.date) : "", x.n + " stent" + (x.n === 1 ? "" : "s")].filter(Boolean).join(" · "); }).join("; "))}.</p>`;
+  if (ns.length) h += `<div class="hint rvns"><b>${ns.length} PTCA${ns.length === 1 ? "" : "s"} waiting for the utilization sheet</b> — the stent stickers are in, but the PTCA report with its utilization sheet (the one-page hardware sheet) has not been saved yet.
+    Their <b>stents are already taken off</b> the stock from the stickers; their <b>balloons, wires, guides and other devices are not</b>, until the sheet is saved. <b>To fix:</b> scan and save each case's PTCA report.
+    <ul style="margin:4px 0 0 18px;padding:0">${ns.map(function (x) {
+    return `<li>${esc2([x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient, x.date ? techDate(x.date) : "", x.n + " stent" + (x.n === 1 ? "" : "s")].filter(Boolean).join(" · "))}</li>`; }).join("")}</ul></div>`;
   // 13.52: the diagram stent sheet's stickers against the technicians' sticker photo (the photo is the one counted)
   if (dd.length) h += `<div class="rvdiag"><b>Diagram stent sheet and technicians' stickers differ</b> <span class="hint">The technicians' sticker photo is the one counted. Check the sticker pages.</span>${dd.map(function (x) {
     return `<p class="hint" style="margin:4px 0"><b>${esc2([x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" · "))}</b>: ${esc2(x.diffs.join("; "))}</p>`; }).join("")}</div>`;
@@ -15754,6 +15756,34 @@ function techRemindHtml() {
       <button class="b" onclick="document.getElementById('wkfile').click()">Upload photos</button></span></div>`;
   return out;
 }
+/* 13.64: one day photo's result in plain words — each line says what is wrong and what to do.
+   "Sheets" = the PTCA Utilization Reports (the technician's one-page hardware sheet) saved
+   with that day's PTCA reports; the photo = the box flaps / labels photographed at day's end. */
+function techDayResultHtml(p) {
+  const r = p.result || {}, dayTxt = techDate(r.day || String(p.uploaded).slice(0, 10));
+  const diffs = r.differs || [], noBox = r.noBox || [], wait = r.waiting || [];
+  const noSheets = r.sheetCases === 0 || (r.sheetCases == null && diffs.length && diffs.every(function (d) { return !Number(d.sheets); }));
+  const plural = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
+  let h = `<div class="boxlist"><b>${esc2(dayTxt)}</b> <span class="hint">${p.url ? `<a href="${esc2(p.url)}" target="_blank" rel="noopener">${esc2(p.file)}</a>` : esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span>`;
+  if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
+  else if (noSheets) {
+    h += `<div class="daydiff"><b>⏳ No utilization sheet saved for ${esc2(dayTxt)} yet</b>
+      <div class="hint" style="margin:2px 0 6px">The photo shows ${plural(diffs.reduce(function (a, d) { return a + (Number(d.photo) || 0); }, 0), "device")} used, but no PTCA report with its utilization sheet has been saved for this day, so there is nothing to compare with${wait.length ? " (waiting: " + esc2(wait.map(function (x) { return [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" "); }).join("; ")) + ")" : ""}.
+      Balloons, wires and other devices come off the stock <b>only</b> when the sheet is saved.<br><b>To fix:</b> scan and save the day's PTCA reports with their utilization sheets. This note clears by itself once they are saved.</div>
+      ${diffs.map(function (d) { return `<div>${esc2(d.what)} — on the photo ${d.photo}</div>`; }).join("")}</div>`;
+  } else {
+    const more = diffs.filter(function (d) { return Number(d.photo) > Number(d.sheets); }), less = diffs.filter(function (d) { return Number(d.photo) < Number(d.sheets); });
+    h += `<div class="daydiff"><b>The photo and the utilization sheets of ${esc2(dayTxt)} don't agree</b>`;
+    if (more.length) h += `<div class="hint" style="margin:4px 0 2px"><b>Used (on the photo) but missing from the sheets</b> — not taken off the stock, so the stock count is too high. <b>To fix:</b> open that day's PTCA report and add the device to its utilization sheet; if the photo is wrong, ignore.</div>` +
+      more.map(function (d) { return `<div>${esc2(d.what)} — photo ${d.photo}, sheets ${d.sheets}</div>`; }).join("");
+    if (less.length) h += `<div class="hint" style="margin:6px 0 2px"><b>On the sheets but not on the photo</b> — its box flap was probably left out of the photo. <b>To fix:</b> nothing if it really was used; if it was not, correct the utilization sheet.</div>` +
+      less.map(function (d) { return `<div>${esc2(d.what)} — sheets ${d.sheets}, photo ${d.photo}</div>`; }).join("");
+    h += `</div>`;
+  }
+  if (noBox.length) h += `<div class="hint" style="margin-top:4px"><b>Not on the shelf list:</b> ${esc2(noBox.join("; "))}.
+    These boxes were bought before the stock photos began, or were never photographed. The stock count is not affected (it comes from the sheets); only this box's LOT and expiry tracking is missing. Nothing to do — photograph new boxes when they arrive.</div>`;
+  return h + `</div>`;
+}
 /* the photos of the day's used instruments: each label matched to its box,
    compared with that day's utilization sheets */
 function techDayHtml() {
@@ -15770,12 +15800,7 @@ function techDayHtml() {
       <button class="b" onclick="document.getElementById('dayfile').click()" ${T.uploading ? "disabled" : ""}>Upload</button>
       <button class="b" onclick="document.getElementById('wkfile').click()" ${T.uploading ? "disabled" : ""}>Weekly shelf photos</button></div>`;
   const last = ph.filter(function (p) { return p.status === "scanned"; }).slice(0, 3);
-  last.forEach(function (p) {
-    const r = p.result || {};
-    h += `<div class="boxlist"><b>${esc2(techDate(r.day || String(p.uploaded).slice(0, 10)))}</b> <span class="hint">${p.url ? `<a href="${esc2(p.url)}" target="_blank" rel="noopener">${esc2(p.file)}</a>` : esc2(p.file)} · ${r.matched || 0} matched to their box${(r.noBox || []).length ? " · " + r.noBox.length + " with no stock box" : ""}</span>
-      ${(r.differs || []).length ? `<div class="daydiff"><b>Photo and utilization sheets differ:</b>${r.differs.map(function (d) { return `<div>${esc2(d.what)} — sheets ${d.sheets}, photo ${d.photo}</div>`; }).join("")}<span class="hint">Check the day's sheets: a device missing from a sheet is not taken off the stock.</span></div>` : `<div class="hint" style="color:var(--live)">Matches the day's utilization sheets.</div>`}
-      ${(r.noBox || []).length ? `<div class="hint">No stock box (bought before the stock photos, or not photographed): ${esc2(r.noBox.join("; "))}</div>` : ""}</div>`;
-  });
+  last.forEach(function (p) { h += techDayResultHtml(p); });
   ph.filter(function (p) { return p.status === "queued"; }).slice(0, 1).forEach(function (p) { h += `<p class="hint" style="color:#8a6a12">${p.result && p.result._job ? "Today's photo is in Google's half-price queue — the result appears here when it is back." : "Today's photo is uploaded; it is " + esc2(techNightNote(true)) + " and checked against the day's sheets. Needed now? Read now (full price)."}</p>`; });
   if (wr && ((wr.sizes || []).length || unseen.length)) {
     h += `<details class="boxlist"${unseen.length || (wr.sizes || []).length ? " open" : ""}><summary><b>Weekly shelf check — ${esc2(techDate(wr.day))}</b> <span class="hint">${wr.photos} photo${wr.photos === 1 ? "" : "s"} · ${esc2((wr.brands || []).length + " brand" + ((wr.brands || []).length === 1 ? "" : "s"))}</span></summary>`;
