@@ -3976,7 +3976,8 @@ function invCaseKey_(year, ptcaNo, cagNo, name) {
    sheet is the same balloon used in each — it comes off the stock once — unless "addl",
    "additional" or "add" is written with it. The same balloon twice in one vessel's column is
    left as two. The later copies stay on the record as "reused" (not deducted). */
-var SAME_BALLOON_KINDS = { balloon: 1, dcb: 1, cutting: 1 };
+// 13.65 (2 Dec, later): guide wires too — a wire written in two vessel columns is the same wire
+var SAME_BALLOON_KINDS = { balloon: 1, dcb: 1, cutting: 1, wire: 1 };
 function invSameBalloon_(rows, items) {
   var kindOf = {}; items.forEach(function (it) { kindOf[it.id] = it.kind; });
   var seen = {};   // item → [vessels already counted]
@@ -3988,7 +3989,7 @@ function invSameBalloon_(rows, items) {
     if (!v) { seen[m.item] = [vessel]; return; }
     if (v.indexOf(vessel) >= 0) { v.push(vessel); return; }   // same column again: a second balloon
     m.kind = "reused"; m.qty = 0;
-    m.note = "same balloon as in " + v[0] + " — written in more than one vessel column, counted once";
+    m.note = "same " + (kindOf[m.item] === "wire" ? "wire" : "balloon") + " as in " + v[0] + " — written in more than one vessel column, counted once";
     v.push(vessel);
   });
   return rows;
