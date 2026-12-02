@@ -4693,6 +4693,19 @@ function invSameMark(text) {
   const named = m ? UTIL_VESSELS.filter(function (v) { return v.toLowerCase() === m[1].toLowerCase(); })[0] || "" : "";
   return { named: named, left: /←|⇐|⟵|</.test(t) && !/→|⇒|⟶|>/.test(t) };
 }
+/* the column an arrow / ditto mark points from, and that column's device text */
+function utilSameSource(grid, v, row) {
+  const c = grid && grid[v], mark = c && invSameMark(c[row]);
+  if (!mark) return null;
+  const vi = UTIL_VESSELS.indexOf(v);
+  const order = mark.named ? [{ w: mark.named }] : UTIL_VESSELS.map(function (w, i) { return { w: w, d: i - vi }; }).filter(function (o) { return o.d !== 0; })
+    .sort(function (a, b) { return Math.abs(a.d) - Math.abs(b.d) || (mark.left ? b.d - a.d : a.d - b.d); });
+  for (let i = 0; i < order.length; i++) {
+    const s = grid[order[i].w], t = s && typeof s === "object" ? s[row] : "";
+    if (has(t) && !invSameMark(t)) return { w: order[i].w, text: String(t) };
+  }
+  return null;
+}
 /* everything a PTCA's utilization sheet used — what the inventory is charged */
 function invUseOf(P) {
   const u = (P && P.util) || null;
@@ -4706,21 +4719,13 @@ function invUseOf(P) {
     const c = grid[v];
     if (!c || typeof c !== "object") return;
     INV_GRID_ROWS.forEach(function (r) {
-      const mark = invSameMark(c[r[0]]);
-      if (mark) {
+      if (invSameMark(c[r[0]])) {
         // the column it points from: the one named, else the nearest filled column (left first; right first for ←)
-        const order = UTIL_VESSELS.map(function (w, i) { return { w: w, d: i - vi }; }).filter(function (o) { return o.d !== 0; })
-          .sort(function (a, b) { return Math.abs(a.d) - Math.abs(b.d) || (mark.left ? b.d - a.d : a.d - b.d); });
-        const src = mark.named ? [{ w: mark.named }] : order;
-        for (let i = 0; i < src.length; i++) {
-          const t = cellOf(src[i].w, r[0]);
-          if (!has(t) || invSameMark(t)) continue;
-          invSplitCell(t).forEach(function (d) {
-            const x = invDevice(d, HW_GRID_KIND[r[0]], v + " · " + r[1], list, opt);
-            if (x) { x.reused = true; x.sameAs = src[i].w; x.raw = String(c[r[0]]).trim() + " (same as " + src[i].w + ")"; out.push(x); }
-          });
-          break;
-        }
+        const src = utilSameSource(grid, v, r[0]);
+        if (src) invSplitCell(src.text).forEach(function (d) {
+          const x = invDevice(d, HW_GRID_KIND[r[0]], v + " · " + r[1], list, opt);
+          if (x) { x.reused = true; x.sameAs = src.w; x.raw = String(c[r[0]]).trim() + " (same as " + src.w + ")"; out.push(x); }
+        });
         return;
       }
       invSplitCell(c[r[0]]).forEach(function (d) {
@@ -4750,7 +4755,19 @@ function invUseHintHtml(P) {
 
 const UTIL_LEFT = ["LM", "LAD", "D1", "LCx", "Ramus", "OM"], UTIL_RIGHT = ["RCA", "PDA", "PLV"];
 const UTIL_PARENT = { D1: "LAD", OM: "LCx", PDA: "RCA", PLV: "RCA", LM: "LAD", Ramus: "LM" };
-function utilCol(P, v) { return ((P.util || {}).grid || {})[v] || blankUtilCol(); }
+/* 13.67: a cell that is an arrow / ditto / "same as LAD" reads as the device it points to, so the
+   report says "LCx predilated with 2.5×13 Lineage NC", never "with same as LAD" */
+function utilCol(P, v) {
+  const g = (P.util || {}).grid || {}, c = g[v] || blankUtilCol();
+  let out = null;
+  Object.keys(HW_GRID_KIND).forEach(function (k) {
+    if (!invSameMark(c[k])) return;
+    const src = utilSameSource(g, v, k);
+    out = out || Object.assign({}, c);
+    out[k] = src ? src.text : "";
+  });
+  return out || c;
+}
 /* A vessel's guide (or wire): its own column, its parent's, then the first
    filled column on its own side of the heart — one LCA guide usually serves
    every left-sided target and is written once. */
@@ -12996,7 +13013,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.66", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.67", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15032,6 +15049,7 @@ async function techLoadTab(force) {
     const j = await sheetApi("invGet", T.hist ? { item: T.hist.item } : {}, 40000);
     if (!T.hist) swrSave("invGet", j);
     techInvTake(j);
+    render();   // 13.67: the inventory shows as soon as it is here, not after the folder counts
     if (sp) await sp;
   } else if ((T.tab === "inv" || T.tab === "stents" || T.tab === "bill") && (force || !T.stents || !techFresh(T.stAt))) await techLoadStents();
   if (T.tab === "photos" && (force || !T.uploads || !techFresh(T.upAt))) {
