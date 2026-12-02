@@ -7450,14 +7450,51 @@ function unsureUnion(a, b) {
   return out;
 }
 function unsureRoot() { return S.step === "ptcaReview" || (S.batchCase && S.batchCase.type === "PTCA" && S.step !== "review") ? S.P : S.D; }
-function unsureList() { const r = unsureRoot(); return (r && Array.isArray(r.unsure)) ? r.unsure : []; }
+/* 13.68: a flag the resident has settled ("Looks right", or the value changed) is kept in the
+   case's flagLog and stays settled when the case is opened again — a check that adds the same
+   flag back (case numbers, dates) does not bring it back. flagLog travels in the case's data, so
+   it reaches the shared sheet, the accuracy log and the training set. */
+function unsureList() {
+  const r = unsureRoot(); if (!r || !Array.isArray(r.unsure)) return [];
+  const log = r.flagLog && typeof r.flagLog === "object" ? r.flagLog : null;
+  return log ? r.unsure.filter(function (p) { return !log[p]; }) : r.unsure;
+}
+function flagValueText(v) { try { return v == null ? "" : typeof v === "object" ? JSON.stringify(v).slice(0, 200) : String(v).slice(0, 200); } catch (e) { return ""; } }
 function isUnsure(path) { const n = unsureNorm(path); return unsureList().indexOf(n) >= 0; }
 /* any flagged path under this prefix (a whole lesion, a chips row) */
 function unsureUnder(prefix) { const n = unsureNorm(prefix) + "."; return unsureList().some(function (p) { return p.indexOf(n) === 0; }); }
-function unsureClear(path) {
+function unsureClear(path, how) {
   const r = unsureRoot(); if (!r || !Array.isArray(r.unsure) || !r.unsure.length) return;
   const n = unsureNorm(path);
-  r.unsure = r.unsure.filter(function (p) { return p !== n && p.indexOf(n + ".") !== 0; });
+  const gone = r.unsure.filter(function (p) { return p === n || p.indexOf(n + ".") === 0; });
+  if (!gone.length) return;
+  r.flagLog = r.flagLog && typeof r.flagLog === "object" ? r.flagLog : {};
+  const pre = r === S.P ? "P." : "";
+  gone.forEach(function (p) {
+    if (r.flagLog[p]) return;
+    let v = ""; try { v = flagValueText(getPath(pre + p)); } catch (e) {}
+    const read = r.flagRead && r.flagRead[p] != null ? r.flagRead[p] : "";
+    const now = new Date(), pad = function (x) { return String(x).padStart(2, "0"); };
+    r.flagLog[p] = { d: how || "changed", read: read, v: v, by: S.cfg.userName || "", at: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) };
+  });
+  // the value is written just after the flag is cleared (setPath, setLesion…): take the new one
+  setTimeout(function () { gone.forEach(function (p) { const e = r.flagLog && r.flagLog[p]; if (e && e.d !== "ok") { try { e.v = flagValueText(getPath(pre + p)); } catch (x) {} } }); }, 0);
+  r.unsure = r.unsure.filter(function (p) { return gone.indexOf(p) < 0; });
+}
+/* what each flagged field held when it was first shown — the "as read" side of the training pair */
+function flagReadNote() {
+  const r = unsureRoot(); if (!r || !Array.isArray(r.unsure) || !r.unsure.length) return;
+  r.flagRead = r.flagRead && typeof r.flagRead === "object" ? r.flagRead : {};
+  const pre = r === S.P ? "P." : "";
+  r.unsure.forEach(function (p) { if (r.flagRead[p] == null) { try { r.flagRead[p] = flagValueText(getPath(pre + p)); } catch (e) { r.flagRead[p] = ""; } } });
+}
+/* 13.68: the report is not issued while a flag is open — each one is settled by a click */
+function flagsOpenBlock() {
+  const L = unsureList().length;
+  if (!L) return false;
+  try { const rv = rvS(); rv.mode = "flag"; rv.idx = 0; } catch (e) {}
+  flash("err", L + " flagged value" + (L === 1 ? " is" : "s are") + " still to check — press “Looks right” or correct each one, then download the report.");
+  return true;
 }
 function unsureClearAll() { const r = unsureRoot(); if (r) r.unsure = []; render(); }
 const UNSURE_WORDS = { cag: "", lm: "LM", lad: "LAD", d1: "D1", lcx: "LCx", om: "OM", rca: "RCA", pda: "PDA", plv: "PLV", ramus: "Ramus", renalL: "Left renal", renalR: "Right renal",
@@ -7540,7 +7577,7 @@ function unsurePanel() {
   if (!list.length) return "";
   return `<div class="warn amber"><b>The scanner was unsure about ${list.length} field${list.length === 1 ? "" : "s"}</b> — they are outlined amber below; check each against the sheet (editing a field clears its flag).
     <div class="unsureList">${list.map(function (p) { return `<span>${esc2(unsureLabel(p))}</span>`; }).join("")}</div>
-    <div class="btns" style="margin-top:6px"><button class="b" type="button" onclick="unsureClearAll()">All checked — clear the flags</button></div></div>`;
+    <p class="hint" style="margin-top:6px">Check each flagged value: press <b>Looks right</b> or correct it. The report can be downloaded once none is left.</p></div>`;
 }
 
 /* ============================ state ============================ */
@@ -9565,8 +9602,10 @@ function ptcaNumberSources(res) {
     const whole = ptcaNoNorm(u.cathNo);
     if (whole.kind === "full") out.push({ where: "utilization sheet", raw: whole.v });
     else {
-      const c = String(u.cathNo || "").replace(/\D/g, ""), p = String(u.ipNo || "").replace(/\D/g, "");
-      out.push({ where: "utilization sheet", raw: c && p ? c + "AP" + p : c, ptcaOnly: !c && p ? p : "" });
+      let c = String(u.cathNo || "").replace(/\D/g, ""), p = String(u.ipNo || "").replace(/\D/g, ""), swapped = false;
+      // 13.68: the AP (PTCA) serial is always smaller than the cath serial — the two boxes written the other way round are put right
+      if (c && p && Number(p) > Number(c)) { const t = c; c = p; p = t; swapped = true; }
+      out.push({ where: "utilization sheet", raw: c && p ? c + "AP" + p : c, ptcaOnly: !c && p ? p : "", swapped: swapped });
     }
   }
   return out;
@@ -9606,7 +9645,7 @@ function ptcaNumbersFill(P, res) {
   if (cg.ok && cg.v) P.cagNo = cg.v;
   const w = ptcaNumberWarns(P);
   if (w.ptca.length) P.unsure = unsureUnion(P.unsure, ["ptcaNo"]);
-  if (w.cag.length) P.unsure = unsureUnion(P.unsure, ["cagNo"]);
+  if (w.cag.length) P.unsure = unsureUnion(P.unsure, w.cagDate && w.cag.length === 1 ? ["cagDate"] : w.cagDate ? ["cagNo", "cagDate"] : ["cagNo"]);
 }
 /* what is wrong with the numbers as they stand now (re-checked on every draw,
    so a correction by the reviewer clears it) */
@@ -9626,6 +9665,43 @@ function ptcaNumberWarns(P) {
   });
   const cg = cagNoNorm(P.cagNo, yearOfDate(P.cagDate || P.date));
   if (!cg.ok) out.cag.push("CAG No. " + P.cagNo + " " + cg.why);
+  // 13.68: a CAG number is the year's cath serial (a few thousand at most), done shortly before the PTCA.
+  // A 5-digit number, or one equal to the IPD / OPD number, is usually the IPD number in the wrong box.
+  const cagSerial = Number(String(P.cagNo || "").split("/")[0].replace(/\D/g, "")) || 0;
+  const cath = Number(cur.cath || 0) || 0;
+  const ipds = [P.ipdNo, P.opdNo, P.ipdOpdNo].map(function (x) { return String(x || "").replace(/\D/g, ""); }).filter(Boolean);
+  if (cagSerial && String(cagSerial).length >= 5) out.cag.push("CAG No. " + P.cagNo + " has " + String(cagSerial).length + " digits — a CAG number is the cath serial (4 digits); it may be the IPD number");
+  else if (cagSerial && ipds.indexOf(String(cagSerial)) >= 0) out.cag.push("CAG No. " + P.cagNo + " is the same as the IPD / OPD number");
+  else if (cagSerial && cath && (cagSerial > cath || cath - cagSerial > 600)) out.cag.push("CAG No. " + P.cagNo + " is far from the PTCA's cath number " + cath + " — check it");
+  // …and the registry's own CAG of this patient, when there is one
+  try {
+    const nk = pdNameKey(P.name);
+    if (nk.length && S.shared && Array.isArray(S.shared.cases)) {
+      const mine = S.shared.cases.filter(function (c) {
+        if (c.ptype === "PTCA" || !has(c.cagNo)) return false;
+        const ck = pdNameKey(c.name); return ck.length && nk.filter(function (w) { return ck.indexOf(w) >= 0; }).length >= Math.min(2, nk.length);
+      });
+      const cagD = function (x) { return String(x || "").split("/")[0].replace(/\D/g, ""); };
+      if (mine.length && !mine.some(function (c) { return cagD(c.cagNo) === String(cagSerial); }))
+        out.cag.push("the registry has a CAG for " + (mine[0].name || P.name) + " with CAG No. " + mine.map(function (c) { return c.cagNo; }).join(" / "));
+    }
+  } catch (e) {}
+  // 13.68: the CAG is done before the PTCA, usually within weeks — "16/01/26" for "16/11/26" (11 read as 01) shows here
+  out.cagDate = "";
+  try {
+    const a = parseLooseDate(P.cagDate), b = parseLooseDate(P.date);
+    if (a && b) {
+      const days = Math.round((new Date(b.y, b.m - 1, b.d) - new Date(a.y, a.m - 1, a.d)) / 864e5);
+      if (days < 0) out.cagDate = "CAG date " + P.cagDate + " is after the PTCA date " + P.date;
+      else if (days > 90) out.cagDate = "CAG date " + P.cagDate + " is " + days + " days before the PTCA (" + P.date + ") — a month misread (01 for 11)?";
+      if (out.cagDate) out.cag.push(out.cagDate);
+    }
+  } catch (e) {}
+  // the utilization sheet's two boxes swapped: the AP (PTCA) serial is always the smaller number
+  const us = (P.numSrc || []).filter(function (x) { return x.where === "utilization sheet"; })[0];
+  if (us && us.swapped) out.ptca.push("on the utilization sheet the Cath No. and IP No. PTCA were written in each other's boxes — taken as " + us.raw);
+  const un = us ? ptcaNoNorm(us.raw) : null;
+  if (un && un.kind === "full" && Number(un.ptca) > Number(un.cath)) out.ptca.push("on the utilization sheet the Cath No. (" + un.cath + ") is smaller than the PTCA No. (" + un.ptca + ") — the two boxes look swapped");
   return out;
 }
 function ptcaNumberPanel(P) {
@@ -9962,6 +10038,7 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const safeName = (b) => (b || "CAG").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "CAG";
 
 function downloadDocx() {
+  if (flagsOpenBlock()) { render(); return; }
   try {
     // a saved case being edited: if its corrected number now belongs to
     // another saved case, ask before anything is downloaded or replaced
@@ -9977,6 +10054,7 @@ function downloadDocx() {
   } catch (e) { flash("err", "Could not build the report: " + e.message); }
 }
 function downloadPtcaDocx() {
+  if (flagsOpenBlock()) { render(); return; }
   try {
     const P = S.P;
     cagNoTidy(P, true);
@@ -10532,7 +10610,7 @@ function rvSet(n, v) {
   o[ks[ks.length - 1]] = v;
 }
 function rvTick(n, v) { setPath(rvPath(n), v); rvAfterClear(); }
-function rvOk(n) { unsureClear(rvPath(n)); rvAfterClear(); }
+function rvOk(n) { unsureClear(rvPath(n), "ok"); rvAfterClear(); }
 function rvAfterClear() { const r = rvS(), L = unsureList().length; if (r.idx >= L) r.idx = Math.max(0, L - 1); render(); }
 function rvStep(d) { const r = rvS(), L = unsureList().length; if (!L) return; r.idx = ((r.idx || 0) + d + L) % L; render(); }
 
@@ -10683,10 +10761,10 @@ function rvFlagPanel(phone) {
     if (r.idx >= fl.length) r.idx = 0;
     return `<div class="rvone">${rvCard(fl[r.idx], r.idx, fl.length, true)}
       ${fl.length > 1 ? `<div class="rvnav"><button type="button" class="b" onclick="rvStep(-1)">‹ Previous</button><span>${r.idx + 1} of ${fl.length}</span><button type="button" class="b" onclick="rvStep(1)">Next ›</button></div>` : ""}
-      <div class="rvall"><button type="button" class="b" onclick="unsureClearAll()">All checked — clear the flags</button></div></div>`;
+      <div class="rvall hint">Each flag needs its own click — <b>Looks right</b> or a corrected value.</div></div>`;
   }
   return `<div class="rvlist">${fl.map(function (f, i) { return rvCard(f, i, fl.length, false); }).join("")}</div>
-    <div class="rvall"><button type="button" class="b" onclick="unsureClearAll()">All checked — clear the flags</button></div>`;
+    <div class="rvall hint">Each flag needs its own click — <b>Looks right</b> or a corrected value.</div>`;
 }
 /* opens the wrapper and the form's columns; rvClose ends them */
 function rvOpen() {
@@ -12548,6 +12626,15 @@ function accOnSave(rec) {
   // the labelled set for an offline reader later (see the script's trainSave_):
   // inbox cases - the script copies the inbox files itself; a phone scan sends
   // its page photos once, downsized
+  // 13.68: how each flagged value was settled — "looks right" or changed, with the value as read
+  const fl = fin && fin.flagLog && typeof fin.flagLog === "object" ? fin.flagLog : null;
+  if (fl) {
+    const keys = Object.keys(fl);
+    body.flags = keys.map(function (p) { return { path: p, d: fl[p].d, read: fl[p].read, v: fl[p].v, by: fl[p].by, at: fl[p].at }; });
+    const okN = keys.filter(function (p) { return fl[p].d === "ok"; }).length;
+    body.changes = String(body.changes || "") + (keys.length ? "\n[flags: " + okN + " looked right, " + (keys.length - okN) + " changed]\n" +
+      keys.map(function (p) { return (fl[p].d === "ok" ? "flag ok " : "flag changed ") + p + ": " + (fl[p].read || "(empty)") + (fl[p].d === "ok" ? "" : " → " + (fl[p].v || "(empty)")); }).join("\n") : "");
+  }
   body.train = { final: fin, scanned: sn.base };
   const phone = id.indexOf("p:") === 0;
   if (phone) {
@@ -13013,7 +13100,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.67", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.68", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -13566,6 +13653,7 @@ function otPickHtml() {
 }
 
 function viewReview() {
+  try { flagReadNote(); } catch (e) {}   // 13.68
   const D = S.D;
   let h = "";
   const unscanned = SLOTS.filter(function (s) { return S.imgs[s.slot] && !S.res[s.slot]; });
@@ -13993,6 +14081,7 @@ function bifBlockHtml(t, i) {
 }
 
 function viewPtcaReview() {
+  try { flagReadNote(); } catch (e) {}   // 13.68
   const P = S.P;
   let h = "";
   if (P.planned) h += `<div class="warn blue"><b>Planned PTCA</b> — pre-filled from CAG ${esc2(P.plannedFrom || P.cagNo || "")}; the procedure has not been done yet.
@@ -15714,11 +15803,19 @@ function techReviewHtml() {
     });
     h += `</div>`;
   }
-  if (ns.length) h += `<div class="hint rvns"><b>${ns.length} PTCA${ns.length === 1 ? "" : "s"} waiting for the utilization sheet</b> — the stent stickers are in, but the PTCA report with its utilization sheet (the one-page hardware sheet) has not been saved yet.
-    Their <b>stents are already taken off</b> the stock from the stickers; their <b>balloons, wires, guides and other devices are not</b>, until the sheet is saved. <b>To fix:</b> scan and save each case's PTCA report.
-    <ul style="margin:4px 0 0 0;padding:0;list-style:none">${ns.map(function (x) {
+  // 13.68: a PTCA read in the inbox but not yet checked by a resident is told apart from one never scanned
+  const nsLine = function (x) {
     const t = [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient, x.date ? techDate(x.date) : "", x.n + " stent" + (x.n === 1 ? "" : "s")].filter(Boolean).join(" · ");
-    return `<li><div class="ns1">${(x.photos || []).map(function (ph) { return techThumb(ph.fileId, "Sticker photo · " + t); }).join("")}<span>${esc2(t)}</span></div></li>`; }).join("")}</ul></div>`;
+    const open = x.inbox && S.cfg.editKey ? ` <button class="b" style="padding:2px 8px;font-size:12px" onclick="openBatchCase('${esc2(x.inbox.caseId)}')">Open the case</button>` : "";
+    return `<li><div class="ns1">${(x.photos || []).map(function (ph) { return techThumb(ph.fileId, "Sticker photo · " + t); }).join("")}<span>${esc2(t)}${x.inbox ? `<br><span class="hint">In the inbox as ${esc2([x.inbox.name, x.inbox.no].filter(Boolean).join(" · "))} — read, waiting for a resident to check and save it</span>` : ""}</span>${open}</div></li>`;
+  };
+  const nsRead = ns.filter(function (x) { return x.inbox; }), nsNone = ns.filter(function (x) { return !x.inbox; });
+  if (nsRead.length) h += `<div class="hint rvns"><b>${nsRead.length} PTCA${nsRead.length === 1 ? "" : "s"} scanned, waiting for a resident to check ${nsRead.length === 1 ? "it" : "them"}</b> — the utilization sheet has been read in the inbox, but its devices come off the stock only when the case is checked and its report downloaded (saved).
+    The <b>stents are already taken off</b> from the stickers. <b>To fix:</b> a resident opens the case in Inbox scans, checks it and downloads the report.
+    <ul style="margin:4px 0 0 0;padding:0;list-style:none">${nsRead.map(nsLine).join("")}</ul></div>`;
+  if (nsNone.length) h += `<div class="hint rvns"><b>${nsNone.length} PTCA${nsNone.length === 1 ? "" : "s"} with no utilization sheet found</b> — the stent stickers are in, but no PTCA report for ${nsNone.length === 1 ? "this case" : "these cases"} is in the inbox or the registry (the number or name on the sticker photo may differ from the report's).
+    The <b>stents are already taken off</b>; balloons, wires and guides are not. <b>To fix:</b> scan and save the PTCA report, or check the number on the sticker photo.
+    <ul style="margin:4px 0 0 0;padding:0;list-style:none">${nsNone.map(nsLine).join("")}</ul></div>`;
   // 13.52: the diagram stent sheet's stickers against the technicians' sticker photo (the photo is the one counted)
   if (dd.length) h += `<div class="rvdiag"><b>Diagram stent sheet and technicians' stickers differ</b> <span class="hint">The technicians' sticker photo is the one counted. Check the sticker pages.</span>${dd.map(function (x) {
     return `<p class="hint" style="margin:4px 0"><b>${esc2([x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" · "))}</b>: ${esc2(x.diffs.join("; "))}</p>`; }).join("")}</div>`;
