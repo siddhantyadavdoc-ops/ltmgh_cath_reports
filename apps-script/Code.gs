@@ -3972,6 +3972,27 @@ function invCaseKey_(year, ptcaNo, cagNo, name) {
 }
 /* A saved PTCA's hardware (from appendCase): its moves are replaced by the
    ones sent now. Nothing is written when nothing changed. */
+/* 13.65 (Dr Yadav, 2 Dec): a balloon written in two or more vessel columns of one utilization
+   sheet is the same balloon used in each — it comes off the stock once — unless "addl",
+   "additional" or "add" is written with it. The same balloon twice in one vessel's column is
+   left as two. The later copies stay on the record as "reused" (not deducted). */
+var SAME_BALLOON_KINDS = { balloon: 1, dcb: 1, cutting: 1 };
+function invSameBalloon_(rows, items) {
+  var kindOf = {}; items.forEach(function (it) { kindOf[it.id] = it.kind; });
+  var seen = {};   // item → [vessels already counted]
+  rows.forEach(function (m) {
+    if (m.kind !== "used" || !SAME_BALLOON_KINDS[kindOf[m.item]]) return;
+    if (/\badd(l|itional|\.)?\b/i.test(m.raw || "")) return;
+    var vessel = String(m.where || "").split("·")[0].trim().toUpperCase();
+    var v = seen[m.item];
+    if (!v) { seen[m.item] = [vessel]; return; }
+    if (v.indexOf(vessel) >= 0) { v.push(vessel); return; }   // same column again: a second balloon
+    m.kind = "reused"; m.qty = 0;
+    m.note = "same balloon as in " + v[0] + " — written in more than one vessel column, counted once";
+    v.push(vessel);
+  });
+  return rows;
+}
 function invApplyCase_(c) {
   var r = invApplyCase0_(c);
   try { boxLinkUse_(c.caseDate); } catch (e) {}   // 13.50: a box used that day is named with its case
@@ -4001,6 +4022,7 @@ function invApplyCase0_(c) {
       note: early ? "PTCA before the inventory start (" + start + ") — not deducted" : u.reused ? "marked ox / oxy — reused, not deducted"
         : kindOf === "sheet" ? "on the utilization sheet — stents are taken off from their stickers" : (u.note ? cathStr_(u.note, 200) : "") });
   });
+  invSameBalloon_(rows, items);
   var sig = function (list) {
     return list.map(function (m) { return [m.item, m.kind, m.units, m.raw, m.where, m.caseKey, m.caseDate, m.ptcaNo, m.patient].join("|"); }).sort().join("\n");
   };
@@ -7561,9 +7583,51 @@ function invMerge2DecB_(runId) {
   if (pr.getProperty("INV_MERGE_2DEC_B")) return false;
   pr.setProperty("INV_MERGE_2DEC_B", "started " + cathNow_());
   var r = invMergeList_(MERGE_2DEC_B, "Claude (Runthrough wires merged, 2 Dec)");
-  pr.setProperty("INV_MERGE_2DEC_B", JSON.stringify({ at: cathNow_(), merged: r.done, moves: r.n, missed: r.missed }));
-  batchLogRow_(runId, "", "", "Runthrough wires merged", "ok", r.done.length + " items, " + r.n + " records" + (r.missed.length ? "; not found: " + r.missed.join(", ") : ""));
+  // PTCA 2395: "1.25×8 SC Aperi (Pre)" on the sheet was read as Sapphire — only that record moves
+  // (the Sapphire item itself stays: it is a real balloon)
+  var sh = invMovesSheet_(), fixed = 0, same = 0;
+  invMovesAll_().forEach(function (m) {
+    if (m.item === "IMWPZGBJGB" && /2395AP666/.test(m.caseKey)) { sh.getRange(m.row, 3).setValue("IMWX7ANYI7"); sh.getRange(m.row, 14).setValue("sheet says 1.25×8 SC Aperi (read as Sapphire) — corrected 2 Dec"); fixed++; }
+  });
+  // the same balloon written in two vessel columns, counted once (cases saved before 13.65)
+  var items = invItems_(), byCase = {};
+  invMovesAll_().forEach(function (m) { if (/^PTCA /.test(m.caseKey) && m.kind === "used") (byCase[m.caseKey] = byCase[m.caseKey] || []).push(m); });
+  Object.keys(byCase).forEach(function (k) {
+    invSameBalloon_(byCase[k], items).forEach(function (m) {
+      if (m.kind !== "reused") return;
+      sh.getRange(m.row, 4).setValue("reused"); sh.getRange(m.row, 6).setValue(0); sh.getRange(m.row, 14).setValue(m.note); same++;
+    });
+  });
+  if (fixed || same) invWriteTab_(invItems_());
+  pr.setProperty("INV_MERGE_2DEC_B", JSON.stringify({ at: cathNow_(), merged: r.done, moves: r.n, missed: r.missed, aperi: fixed, sameBalloon: same }));
+  batchLogRow_(runId, "", "", "Runthrough wires merged", "ok", r.done.length + " items, " + r.n + " records" + (r.missed.length ? "; not found: " + r.missed.join(", ") : "")
+    + "; Aperi SC fixed " + fixed + "; same balloon in two vessels counted once: " + same);
+  try { hwAliases2Dec_(runId); } catch (eH) { batchLogRow_(runId, "", "", "hardware short forms", "error", String(eH && eH.message || eH)); }
   return true;
+}
+/* 13.65: the misreadings checked on the sheets (2 Dec) added to the shared hardware list, so the
+   app puts them in full without Gemini: SQ / S4 / Sequo / Legend = Seguro (SG), Tx = Tanzor (TZ),
+   SC Aperi / Aperi = Aperi SC */
+var HW_ADD_2DEC = [["Seguro", ["SQ", "S4", "Sequo", "Segulo", "Legend"]], ["Tanzor", ["TX"]], ["Lineage", ["Lineage NC"]]];
+var HW_NEW_2DEC = ["Aperi SC | Balloon | SC Aperi, Aperi", "Aperi NC | Balloon | NC Aperi", "Mini Trek | Balloon | Minitrek, MT"];
+function hwAliases2Dec_(runId) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Rosters");
+  if (!sh || sh.getLastRow() < 2) return;
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues(), at = -1;
+  for (var i = 0; i < vals.length; i++) if (String(vals[i][0]) === "hardware") at = i;
+  if (at < 0) return;
+  var lines = String(vals[at][1]).split("\n"), names = lines.map(function (l) { return l.split("|")[0].trim().toLowerCase(); }), added = [];
+  HW_ADD_2DEC.forEach(function (a) {
+    var j = names.indexOf(a[0].toLowerCase());
+    if (j < 0) return;
+    var parts = lines[j].split("|"), al = String(parts[2] || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    a[1].forEach(function (x) { if (al.map(function (y) { return y.toLowerCase(); }).indexOf(x.toLowerCase()) < 0) { al.push(x); added.push(a[0] + ": " + x); } });
+    lines[j] = parts[0].trim() + " | " + String(parts[1] || "").trim() + " | " + al.join(", ");
+  });
+  HW_NEW_2DEC.forEach(function (l) { if (names.indexOf(l.split("|")[0].trim().toLowerCase()) < 0) { lines.push(l); added.push(l.split("|")[0].trim()); } });
+  if (!added.length) return;
+  sh.getRange(at + 2, 2, 1, 3).setValues([[lines.join("\n"), cathNow_(), "Claude (2 Dec, checked on the sheets)"]]);
+  batchLogRow_(runId, "", "", "hardware short forms", "ok", "added " + added.join("; "));
 }
 /* items merged into others: their records and shelf boxes follow, their names become keys of the item kept */
 function invMergeList_(list, who) {
