@@ -12268,7 +12268,7 @@ setTimeout(costFlush, 15000);
 const ACC_PERIODS = [["24h", "Last 24 h"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["last", "Last month"], ["custom", "Custom dates"]];
 function accPeriodIso(back) { const x = new Date(Date.now() - back * 864e5); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
 function accPeriod() {
-  const A = S.acc = S.acc || {}, k = A.period || "30";
+  const A = S.acc = S.acc || {}, k = A.period || "24h";
   const d = new Date(), pad = function (n) { return String(n).padStart(2, "0"); };
   const iso = function (x) { return x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()); };
   if (k === "24h") { const x = new Date(Date.now() - 864e5); return { from: iso(x) + " " + pad(x.getHours()) + ":" + pad(x.getMinutes()) + ":00", to: "9999", word: "the last 24 hours" }; }
@@ -12286,7 +12286,7 @@ function accSetPeriod(k) { const A = S.acc = S.acc || {}; A.period = k; if (k ==
 function accSetDate(which, v) { const A = S.acc = S.acc || {}; if (!/^\d{4}-\d\d-\d\d$/.test(v)) return; A[which] = v; render(); accLoad(true); }
 function openAcc() { S.step = "accuracy"; S.navMore = false; S.costs = S.costs || {}; S.acc = S.acc || {}; render(); accLoad(false); }
 function viewAcc() {
-  const A = S.acc || {}, per = accPeriod(), cur = A.period || "30";
+  const A = S.acc || {}, per = accPeriod(), cur = A.period || "24h";
   const pick = function (k, t) { return `<button type="button" class="b${cur === k ? " on" : ""}" onclick="accSetPeriod('${k}')">${t}</button>`; };
   return `<div class="card costs"><h2>Scan accuracy</h2>
     <div class="btns">${ACC_PERIODS.map(function (x) { return pick(x[0], x[1]); }).join("")}
@@ -12658,7 +12658,7 @@ function costRupees(r) {
 const COST_PERIODS = [["24h", "Last 24 h"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["last", "Last month"], ["custom", "Custom dates"]];
 function costIso(back) { const x = new Date(Date.now() - back * 864e5); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
 function costPeriod() {
-  const C = S.costs = S.costs || {}, k = C.period || "30";
+  const C = S.costs = S.costs || {}, k = C.period || "24h";
   const d = new Date(), pad = function (n) { return String(n).padStart(2, "0"); };
   const iso = function (x) { return x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()); };
   if (k === "24h") { const x = new Date(Date.now() - 864e5); return { from: iso(x) + " " + pad(x.getHours()) + ":" + pad(x.getMinutes()) + ":00", to: "9999", word: "the last 24 hours", days: 2 }; }
@@ -12711,7 +12711,7 @@ function viewCosts() {
   const rows = (C.rows || []).filter(function (r) { return costInPeriod(r, per); });
   const U = costSumUp(rows);
   const priced = U.tot.priced && rows.length;
-  const pick = function (k, t) { return `<button type="button" class="b${(C.period || "30") === k ? " on" : ""}" onclick="costSetPeriod('${k}')">${t}</button>`; };
+  const pick = function (k, t) { return `<button type="button" class="b${(C.period || "24h") === k ? " on" : ""}" onclick="costSetPeriod('${k}')">${t}</button>`; };
   let h = `<div class="card costs"><h2>Gemini costs</h2>
     <p class="hint">Every request to Gemini, from Google's own token count: the inbox scanner's cases, the technicians' photos and bills, the daily model check, and scans made on a phone. ${C.since ? "Counted since " + esc2(String(C.since).slice(0, 10)) + " (pages read from 19 Nov taken from the scan log)." : ""} Google's bill (AI Studio → Billing) is the final word; costs show there after a few hours.</p>
     <div class="btns">${COST_PERIODS.map(function (x) { return pick(x[0], x[1]); }).join("")}
@@ -12950,7 +12950,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.64", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.65", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -12989,6 +12989,14 @@ async function sheetApi(action, payload, ms) {
   if (!j || j.ok !== true) throw new Error((j && j.error) || "the shared sheet refused the request");
   return j;
 }
+/* 13.65: the last answer of each big read is kept on the device and shown at once
+   when a page opens; the fresh one replaces it when it arrives */
+function swrKey(name) { return "swr13_" + name + "_" + String(S.cfg.sheetUrl || "").slice(-16); }
+function swrSave(name, j) {
+  try { localStorage.setItem(swrKey(name), JSON.stringify({ at: Date.now(), j: j })); }
+  catch (e) { try { localStorage.removeItem(swrKey(name)); } catch (e2) {} }
+}
+function swrLoad(name) { try { const x = JSON.parse(localStorage.getItem(swrKey(name)) || "null"); return x && x.j ? x : null; } catch (e) { return null; } }
 function openRegistry() {
   S.step = "registry"; S.regQ = "";
   render();
@@ -12997,9 +13005,11 @@ function openRegistry() {
 async function loadShared(force) {
   if (!S.cfg.sheetUrl || S.shared.busy) return;
   if (!force && S.shared.cases && Date.now() - S.shared.at < 60000) return;
+  if (!S.shared.cases) { const c = swrLoad("list"); if (c) { S.shared.cases = (c.j.cases || []).map(normCase); sortLatest(S.shared.cases); S.shared.canEdit = !!c.j.canEdit; S.shared.at = 0; } }
   S.shared.busy = true; S.shared.err = ""; render();
   try {
     const j = await sheetApi("list");
+    swrSave("list", j);
     S.shared.cases = (j.cases || []).map(normCase);
     sortLatest(S.shared.cases);
     S.shared.canEdit = !!j.canEdit;
@@ -14264,14 +14274,20 @@ function openBatch() {
 async function loadBatch(force) {
   if (!S.cfg.sheetUrl || S.batch.busy) return;
   if (!force && S.batch.list && Date.now() - S.batch.at < 45000) return;
+  if (!S.batch.list) { const c = swrLoad("batchList"), c2 = swrLoad("batchStatus"); if (c) S.batch.list = c.j.cases || []; if (c2 && !S.batch.status) S.batch.status = c2.j; }
   S.batch.busy = true; S.batch.err = ""; render();
   try {
+    // 13.65: both asked at once (they were one after the other)
+    const lp = sheetApi("batchList", {}, 40000);
+    lp.catch(function () {});
     const st = await sheetApi("batchStatus");
+    swrSave("batchStatus", st);
     if (st.sheetWebUrl && S.cfg.sheetWebUrl !== st.sheetWebUrl) { S.cfg.sheetWebUrl = st.sheetWebUrl; saveCfg(); }
     S.batch.status = st;
     S.batch.canEdit = !!st.canEdit;
     if (st.canEdit && st.promptsVersion !== APP_VERSION) await batchPushPrompts(false);
-    const j = await sheetApi("batchList", {}, 40000);
+    const j = await lp;
+    swrSave("batchList", j);
     S.batch.list = j.cases || [];
     S.batch.at = Date.now();
     setTimeout(batchPrefetch, 400);
@@ -14941,13 +14957,18 @@ function techFresh(at) { return at && Date.now() - at < 60000; }
 async function techLoad(force) {
   const T = S.tech;
   if (!S.cfg.sheetUrl || !String(S.cfg.techKey || "").trim() || T.loading) return;
+  // 13.65: the last inventory on this device is shown at once
+  if (!T.inv) { const c = swrLoad("invGet"); if (c) { const j0 = Object.assign({}, c.j, { needSync: false }); techInvTake(j0); T.invAt = 0; } }
+  if (!T.stents) { const c = swrLoad("stentList"); if (c) { T.stents = c.j.stents || []; T.stAt = 0; } }
+  if (!T.status) { const c = swrLoad("techStatus"); if (c) T.status = c.j; }
   T.loading = true; T.err = ""; render();
   try {
-    if (force || !T.status || !techFresh(T.statusAt)) {
-      T.status = await sheetApi("techStatus", {}, 30000);
-      T.statusAt = Date.now();
-    }
-    if (T.status && T.status.canTech) await techLoadTab(force);
+    // 13.65: the status and the page's own reads go together (they were one after the other)
+    const sp = force || !T.status || !techFresh(T.statusAt) ? sheetApi("techStatus", {}, 30000) : null;
+    const tp = T.status && T.status.canTech ? techLoadTab(force) : null;
+    if (tp) tp.catch(function () {});
+    if (sp) { T.status = await sp; T.statusAt = Date.now(); swrSave("techStatus", T.status); }
+    if (tp) await tp; else if (T.status && T.status.canTech) await techLoadTab(force);
   } catch (e) {
     T.err = /unknown action/i.test(String(e && e.message))
       ? "The shared sheet's script is older than this app — it needs Code 13.44 or later (deployed with this release)."
@@ -14960,10 +14981,13 @@ async function techLoadTab(force) {
   const T = S.tech;
   if ((T.tab === "inv" || !T.inv || T.invStale) && (force || !T.inv || T.invStale || !techFresh(T.invAt))) {
     T.invStale = false;   // 13.64: set by an upload, so "Already uploaded" is up to date on every tab
+    const sp = (T.tab === "inv" || T.tab === "stents" || T.tab === "bill") && (force || !T.stents || !techFresh(T.stAt)) ? techLoadStents() : null;
+    if (sp) sp.catch(function () {});
     const j = await sheetApi("invGet", T.hist ? { item: T.hist.item } : {}, 40000);
+    if (!T.hist) swrSave("invGet", j);
     techInvTake(j);
-  }
-  if ((T.tab === "inv" || T.tab === "stents" || T.tab === "bill") && (force || !T.stents || !techFresh(T.stAt))) await techLoadStents();
+    if (sp) await sp;
+  } else if ((T.tab === "inv" || T.tab === "stents" || T.tab === "bill") && (force || !T.stents || !techFresh(T.stAt))) await techLoadStents();
   if (T.tab === "photos" && (force || !T.uploads || !techFresh(T.upAt))) {
     const j = await sheetApi("stentUploads", {}, 40000);
     T.uploads = j.uploads || []; T.upAt = Date.now();
@@ -14971,6 +14995,7 @@ async function techLoadTab(force) {
 }
 async function techLoadStents() {
   const j = await sheetApi("stentList", {}, 40000);
+  swrSave("stentList", j);
   S.tech.stents = j.stents || []; S.tech.stAt = Date.now();
 }
 function techTab(t) { S.tech.tab = t; S.tech.said = ""; render(); techLoad(false); }
@@ -15594,15 +15619,26 @@ async function techDevScan(input) {
   if (!q) { if (!Q.err) Q.err = codes.length ? "That barcode is not a device's (no LOT or serial in it)." : "No barcode could be read — photograph it closer, flat and sharp."; render(); return; }
   await techDevSearch(q);
 }
+/* 13.65: the utilization sheet, the stickers and the stock-out photo of a day have 3 days to
+   come in and agree before an alert is shown (sheets are often saved days after the PTCA) */
+const TECH_GRACE_DAYS = 3;
+function techInGrace(iso) {
+  const d = String(iso || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  return d > techIsoAdd(techTodayIso(), -TECH_GRACE_DAYS);
+}
 function techReviewHtml() {
   const T = S.tech, inv = T.inv;
   if (!inv) return "";
-  const rv = inv.review || [], ns = inv.noSheet || [], dd = inv.diagDiff || [], bf = inv.boxFlags || [];
-  if (!rv.length && !ns.length && !dd.length && !bf.length) return "";
+  const rvAll = inv.review || [], nsAll = inv.noSheet || [], dd = inv.diagDiff || [], bf = inv.boxFlags || [];
+  const rv = rvAll.filter(function (c) { return !techInGrace(c.caseDate); }), ns = nsAll.filter(function (x) { return !techInGrace(x.date); });
+  const waitN = rvAll.length - rv.length + nsAll.length - ns.length;
+  if (!rv.length && !ns.length && !dd.length && !bf.length) return waitN ? `<p class="hint" style="margin:6px 0">⏳ ${waitN} PTCA${waitN === 1 ? "" : "s"} of the last ${TECH_GRACE_DAYS} days still waiting for their sheet or stickers — no alert until they are ${TECH_GRACE_DAYS} days old.</p>` : "";
   let h = `<div class="card rvcard" id="techReview">`;
   if (rv.length) {
     h += `<div class="cardhead"><div><b>Stents to check</b><p class="hint">On the utilization sheet but no sticker. Accept: fill in the sticker's details and the stent is taken off. Reject: it was not used.</p></div></div><div class="rvgrid">`;
-    rv.forEach(function (c, ci) {
+    rvAll.forEach(function (c, ci) {   // the full list's index — the buttons find the case by it
+      if (techInGrace(c.caseDate)) return;
       c.missing.forEach(function (m, mi) {
         const key = ci + "_" + mi, open = T.rvOpen === key;
         h += `<div class="rvitem">
@@ -15860,6 +15896,11 @@ function techDayResultHtml(p) {
   let h = `<div class="boxlist"><div class="ns1">${techThumb(p.fileId, "Stock out photo · " + dayTxt, { big: true, cap: "tap to see" })}<div><b>${esc2(dayTxt)}</b><br><span class="hint">${esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span></div></div>`;
   if (r.dayGuessed) h += `<div class="hint">Uploaded on ${esc2(techDate(r.dayUploaded))} in the morning, so taken as <b>${esc2(dayTxt)}</b>'s devices (that day's sheets match it better).</div>`;
   if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
+  else if (techInGrace(r.day)) {
+    // 13.65: the day's sheets have 3 days to be saved before a difference is an alert
+    h += `<div class="hint" style="margin-top:4px">⏳ Not compared yet — ${esc2(dayTxt)}'s utilization sheets have until <b>${esc2(techDate(techIsoAdd(String(r.day).slice(0, 10), TECH_GRACE_DAYS)))}</b> to be saved.
+      ${plural(diffs.reduce(function (a, d) { return a + (Number(d.photo) || 0); }, 0), "device")} on the photo so far not on a saved sheet.</div>`;
+  }
   else if (noSheets) {
     h += `<div class="daydiff"><b>⏳ No utilization sheet saved for ${esc2(dayTxt)} yet</b>
       <div class="hint" style="margin:2px 0 6px">The photo shows ${plural(diffs.reduce(function (a, d) { return a + (Number(d.photo) || 0); }, 0), "device")} used, but no PTCA report with its utilization sheet has been saved for this day, so there is nothing to compare with${wait.length ? " (waiting: " + esc2(wait.map(function (x) { return [x.ptcaNo ? "PTCA " + x.ptcaNo : "", x.patient].filter(Boolean).join(" "); }).join("; ")) + ")" : ""}.
