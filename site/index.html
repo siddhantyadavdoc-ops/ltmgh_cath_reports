@@ -7659,6 +7659,7 @@ const S = {
          sheetModels: {}, rpm: 15, rpd: 1500, imgMax: 1600, operators: null, technicians: null, hardware: null, cfgVer: 3 },
   // shared registry (from the Google Sheet) and OT lists
   shared: { cases: null, canEdit: false, at: 0, busy: false, err: "" },
+  invScan: { busy: false, at: 0, err: "", last: 0 },     // 13.70: scanned utilization sheets sent to the stock
   // the department's rosters, held in the sheet ("Rosters" tab) so an edit on
   // one phone reaches every device; loaded = fetched at least once this session
   rosters: { loaded: false, operators: null, technicians: null, hardware: null, hwShared: true, at: 0, updatedAt: "", by: "", err: "", pushing: false, saved: "" },
@@ -10104,6 +10105,21 @@ function chkCase(root, type, mode) {
         if (d <= 2) chkNote(root, "ipdNo", { kind: "check", why: ip + " — the CAG of " + mine.name + " (" + mine.cagNo + ") was saved with IPD " + cip, sugg: [String(cip)], code: "ipdCag" });
       }
     }
+    // 13.70: an arrow or ditto ("-||-") in a vessel's column is the same device as in the column it
+    // points from (Dr Yadav, 3 Dec) — the scanner's doubt about such a cell is settled, with a note
+    if (ptca && root.util && root.util.grid && typeof root.util.grid === "object") {
+      Object.keys(root.util.grid).forEach(function (v) {
+        const c = root.util.grid[v]; if (!c || typeof c !== "object") return;
+        Object.keys(HW_GRID_KIND).forEach(function (k) {
+          if (!invSameMark(c[k])) return;
+          const src = utilSameSource(root.util.grid, v, k), path = "util.grid." + v + "." + k;
+          if (!src) return;
+          root.chk = root.chk || {};
+          root.chk[path] = { kind: "check", quiet: true, code: "same", why: "“" + String(c[k]).trim() + "” = the same " + HW_GRID_KIND[k] + " as in " + src.w + " (" + src.text + ") — counted once" };
+          if (Array.isArray(root.unsure)) root.unsure = root.unsure.filter(function (p) { return p !== path; });
+        });
+      });
+    }
     // 7. writing put in one form, then what the residents have taught the app (learnGet)
     chkTidy(root, type);
     learnApply(root, type, mode);
@@ -10666,6 +10682,66 @@ function buildPtcaReport() {
   // With a CAG or IPD/OPD number in hand, pull the CAG data in by itself —
   // the bloods, echo and findings land already filled, still editable.
   if (has(S.P.cagNo) || idNumbers(S.P).length) fetchCagData(true);
+}
+
+
+/* ===================== 13.70 — the stock does not wait for the residents =====================
+   A scanned PTCA in the inbox has its utilization sheet taken off the stock at
+   once: this phone builds the case from the scanner's readings exactly as the
+   review screen does (a draft saved to the sheet, when there is one), works out
+   the hardware with the same rules as a save (invUseOf: the same balloon or
+   wire in two vessels counted once, arrows and ditto marks, ox), and sends it
+   (invScanApply). The script files it as "read by the scanner, not yet checked".
+   The resident's save replaces it with the checked list. Runs when the inbox or
+   the stents page is opened, at most every few minutes, a few cases at a time. */
+function ptcaFromReadings(j) {
+  if (j && j.draft) { try { const d = JSON.parse(j.draft); if (d && d.util) return d; } catch (e) {} }
+  const results = (j && j.results) || {};
+  if (!results.qu) return null;
+  const keep = { res: S.res, readBy: S.readBy, readThink: S.readThink, readPath: S.readPath, batchCase: S.batchCase, accBatchId: S.accBatchId };
+  try {
+    S.res = {}; PSLOTS.forEach(function (sl) { S.res[sl.slot] = null; });
+    S.readBy = {}; S.readThink = {}; S.readPath = {};
+    S.batchCase = { caseId: j.caseId, type: "PTCA", files: [], pageMap: [], pages: [], errors: [] }; S.accBatchId = "";
+    ["q1", "q2", "q3", "q4", "qu", "qd"].forEach(function (k) {
+      if (!results[k]) return;
+      try { S.res[k] = normalizePtcaResult(JSON.parse(JSON.stringify(results[k]))); } catch (e) {}
+    });
+    const have = PSLOTS.filter(function (sl) { return S.res[sl.slot]; });
+    if (!have.length || !S.res.qu) return null;
+    return ptcaMergeOf(have).P;
+  } finally { Object.assign(S, keep); }
+}
+async function invScanSync(force) {
+  if (!S.cfg.sheetUrl || S.invScan.busy) return;
+  if (!String(S.cfg.editKey || "").trim() && !String(S.cfg.techKey || "").trim()) return;
+  if (!force && Date.now() - (S.invScan.at || 0) < 5 * 60000) return;
+  S.invScan.busy = true; S.invScan.at = Date.now();
+  let sent = 0;
+  try {
+    const lst = S.batch && S.batch.list && Date.now() - (S.batch.at || 0) < 120000 ? { cases: S.batch.list } : await sheetApi("batchList", {}, 40000);
+    const mp = await sheetApi("invScanMap", {}, 30000);
+    const map = mp.map || {};
+    const todo = (lst.cases || []).filter(function (c) {
+      if (!batchIsPtca(c) || c.status !== "scanned" || (c.sheets || []).indexOf("qu") < 0) return false;
+      const m = map[c.caseId];
+      return !m || (!m.saved && String(m.up || "") !== String(c.scannedAt || c.updated || ""));
+    }).slice(0, 6);
+    for (const c of todo) {
+      try {
+        const j = await sheetApi("batchGet", { caseId: c.caseId }, 40000);
+        if (!j.found) continue;
+        const P = ptcaFromReadings(j);
+        if (!P || P.planned) continue;
+        const rec = ptcaRecord(P), pay = invPayload(rec);
+        if (!pay.invUse) continue;
+        const r = await sheetApi("invScanApply", Object.assign({ batchCaseId: c.caseId, year: caseYear(rec), ptcaNo: String(rec.ptcaNo || ""), cagNo: String(rec.cagNo || ""), name: String(rec.name || "") }, pay), 60000);
+        if (r && r.applied != null) sent++;
+      } catch (e) { S.invScan.err = String(e && e.message || e); }
+    }
+  } catch (e) { S.invScan.err = /unknown action/i.test(String(e && e.message)) ? "" : String(e && e.message || e); }
+  S.invScan.busy = false;
+  if (sent) { S.invScan.last = sent; if (S.tech) S.tech.invAt = 0; if (S.step === "tech") { try { techLoad(true); } catch (e) {} } }
 }
 
 /* ============================ downloads ============================ */
@@ -13820,7 +13896,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.69", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.70", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15166,6 +15242,7 @@ async function loadBatch(force) {
     S.batch.list = j.cases || [];
     S.batch.at = Date.now();
     setTimeout(batchPrefetch, 400);
+    setTimeout(function () { invScanSync(false); }, 1500);       // 13.70
   } catch (e) {
     S.batch.err = /unknown action/i.test(String(e && e.message))
       ? "The shared sheet's script is older than this app — paste Code" + SCRIPT_WANTED + ".gs into the Sheet's Apps Script, redeploy, and run setupBatchScanner once."
@@ -15833,6 +15910,7 @@ function techFresh(at) { return at && Date.now() - at < 60000; }
 async function techLoad(force) {
   const T = S.tech;
   if (!S.cfg.sheetUrl || !String(S.cfg.techKey || "").trim() || T.loading) return;
+  setTimeout(function () { invScanSync(false); }, 800);           // 13.70: scanned sheets onto the stock first
   // 13.65: the last inventory on this device is shown at once
   if (!T.inv) { const c = swrLoad("invGet"); if (c) { const j0 = Object.assign({}, c.j, { needSync: false }); techInvTake(j0); T.invAt = 0; } }
   if (!T.stents) { const c = swrLoad("stentList"); if (c) { T.stents = c.j.stents || []; T.stAt = 0; } }

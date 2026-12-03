@@ -313,7 +313,7 @@
  * "OT lists", and now "Batch scans", "Batch log", "Batch prompts".
  */
 
-var SCRIPT_VERSION = 13;   // 13.69: learnGet — what the residents keep correcting, read from the Scan accuracy tab (learnBuild_: misread words by field, digits misread in dates and numbers, boxes ticked that the scan left empty, how often the app's own fixes were kept); accList counts no bookkeeping or formatting-only change (flagLog, a % sign) as a scanner error; 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
+var SCRIPT_VERSION = 13;   // 13.70: a PTCA's utilization sheet comes off the stock as soon as the scanner has read it (invScanApply, sent by the app from the readings: by "scanner", noted "not yet checked"); the residents' save replaces those entries — under its own case number, or the one the scanner read (INV_SCAN keeps which inbox case put which key); invScanMap lets the app see what is done; 13.69: learnGet — what the residents keep correcting, read from the Scan accuracy tab (learnBuild_: misread words by field, digits misread in dates and numbers, boxes ticked that the scan left empty, how often the app's own fixes were kept); accList counts no bookkeeping or formatting-only change (flagLog, a % sign) as a scanner error; 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
 var LEGACY_REG = "Registry", LES = "Lesions", OT = "OT lists";
 var OT_HEAD = ["Date", "Order", "Case id", "CAG No", "Name", "IPD/OPD No", "Age", "Sex",
                "Clinical Diagnosis", "Vessel disease", "Type", "Status", "Note", "Updated",
@@ -433,6 +433,8 @@ function handle(e) {
     var needEdit = { append: 1, remove: 1, otSave: 1, batchPrompts: 1, batchRetry: 1, batchMark: 1, batchRunNow: 1, rosterSave: 1, batchDraft: 1, batchHousekeepSet: 1, batchScheduleSet: 1, techKeySet: 1 };
     if (needEdit[action] && !canEdit) return out({ ok: false, error: "This device is view-only. Add the edit key in Settings to make changes.", canEdit: false });
     // 13.44 — what changes the inventory or the stents needs the technicians' key
+    // 13.70: the scanner's reading of a utilization sheet, sent by any phone with either key
+    if ((action === "invScanApply" || action === "invScanMap") && !canEdit && !techAllowed(req.tkey)) return out({ ok: false, error: "no key to update the stock" });
     var needTech = { invSave: 1, invApplyPending: 1, stentSave: 1, stentRetry: 1, stentDismiss: 1, stentScanNow: 1, stentToStock: 1, invScanNow: 1, invReread: 1, boxSave: 1, boxNoMatchOk: 1, boxPhoto: 1 };
     if (needTech[action] && !techAllowed(req.tkey)) return out({ ok: false, error: techRefused_(), canTech: false });
     // 13.50 — costs: a phone's scans are logged with either key; the list and the prices need the edit key
@@ -442,6 +444,8 @@ function handle(e) {
     switch (action) {
       case "costLog": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, costLog_(req)));
       case "accLog": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, accLog_(req)));
+      case "invScanApply": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, invScanApply_(req)));
+      case "invScanMap": return out({ ok: true, v: SCRIPT_VERSION, map: invScanMap_() });
       case "trainMirrorSet": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, trainMirrorSet_(req)));
       case "trainFolderSet": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, trainFolderSet_(req)));
       case "accList": return out(Object.assign({ ok: true, canEdit: true, v: SCRIPT_VERSION }, accList_(req)));
@@ -748,8 +752,11 @@ function appendCase(req) {
       var origKey = orig && String(orig.type || "") === "PTCA"
         ? invCaseKey_(/^\d{4}$/.test(String(orig.year || "")) ? String(orig.year) : year, origWant.ptcaNo, origWant.cagNo, origWant.name) : "";
       if (Array.isArray(req.invUse)) {
-        inv = invApplyCase_({ caseKey: caseKey, origKey: origKey, ptcaNo: ptcaNo || cagNo, patient: name,
+        var scanKey = "";
+        if (req.batchCaseId) { var sm = invScanMap_(); scanKey = sm[String(req.batchCaseId)] ? sm[String(req.batchCaseId)].key : ""; }
+        inv = invApplyCase_({ caseKey: caseKey, origKey: origKey, extraKeys: scanKey ? [scanKey] : [], ptcaNo: ptcaNo || cagNo, patient: name,
           caseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(req.invDate || "")) ? String(req.invDate) : cathToday_(), uses: req.invUse, by: g("Saved by") || String(req.by || "") });
+        if (req.batchCaseId) invScanDone_(String(req.batchCaseId), caseKey);
         invPendingDrop_([caseKey, origKey]);
       } else inv = invPendingNote_(cj, { key: caseKey, year: year, ptcaNo: ptcaNo, cagNo: cagNo, name: name });
       // 13.52: the diagram stent sheet's stickers
@@ -4012,6 +4019,7 @@ function invApplyCase0_(c) {
   var items = invItems_();
   var moves = invMovesAll_();
   var keys = [c.caseKey]; if (c.origKey && c.origKey !== c.caseKey) keys.push(c.origKey);
+  (c.extraKeys || []).forEach(function (k) { if (k && keys.indexOf(k) < 0) keys.push(k); });   // 13.70: the key the scanner's entries went under
   var old = moves.filter(function (m) { return keys.indexOf(m.caseKey) >= 0 && (m.kind === "used" || m.kind === "reused" || m.kind === "early" || m.kind === "sheet"); });
   var start = invStart_();
   var early = c.caseDate && c.caseDate < start;
@@ -4028,12 +4036,12 @@ function invApplyCase0_(c) {
     var kindOf = early ? "early" : u.reused ? "reused" : kind === "stent" ? "sheet" : "used";
     rows.push({ id: cathId_("M"), t: now, item: it.id, kind: kindOf, units: units, qty: kindOf === "used" ? -units : 0,
       caseKey: c.caseKey, ptcaNo: c.ptcaNo, patient: c.patient, caseDate: c.caseDate, raw: cathStr_(u.raw, 200), where: cathStr_(u.where, 60), by: c.by,
-      note: early ? "PTCA before the inventory start (" + start + ") — not deducted" : u.reused && u.sameAs ? "same device as in " + cathStr_(u.sameAs, 20) + " (arrow / ditto on the sheet) — not deducted again" : u.reused ? "marked ox / oxy — reused, not deducted"
-        : kindOf === "sheet" ? "on the utilization sheet — stents are taken off from their stickers" : (u.note ? cathStr_(u.note, 200) : "") });
+      note: (c.scan ? "read by the scanner, not yet checked by a resident — " : "") + (early ? "PTCA before the inventory start (" + start + ") — not deducted" : u.reused && u.sameAs ? "same device as in " + cathStr_(u.sameAs, 20) + " (arrow / ditto on the sheet) — not deducted again" : u.reused ? "marked ox / oxy — reused, not deducted"
+        : kindOf === "sheet" ? "on the utilization sheet — stents are taken off from their stickers" : (u.note ? cathStr_(u.note, 200) : "")) });
   });
   invSameBalloon_(rows, items);
   var sig = function (list) {
-    return list.map(function (m) { return [m.item, m.kind, m.units, m.raw, m.where, m.caseKey, m.caseDate, m.ptcaNo, m.patient].join("|"); }).sort().join("\n");
+    return list.map(function (m) { return [m.item, m.kind, m.units, m.raw, m.where, m.caseKey, m.caseDate, m.ptcaNo, m.patient, /^scanner/.test(m.by || "") ? "S" : ""].join("|"); }).sort().join("\n");
   };
   var anyNew = items.some(function (it) { return it.isNew; });
   if (sig(old) === sig(rows)) {
@@ -4046,6 +4054,59 @@ function invApplyCase0_(c) {
   invWriteTab_(items, moves.filter(function (m) { return old.indexOf(m) < 0; }).concat(rows));
   return { n: rows.length, early: !!early, start: start };
 }
+/* ==== 13.70 — the stock does not wait for the residents ====
+   A PTCA's utilization sheet comes off the stock as soon as the inbox scanner
+   has read it: the app (any phone, either key) builds the case from the
+   readings the same way the review screen does, works out its hardware with
+   the same rules (same balloon / wire across vessels, arrows and ditto marks,
+   ox), and sends it here. Those entries go in under the case's number, by
+   "scanner", noted "not yet checked by a resident". When a resident saves the
+   case, appendCase replaces them with the checked list — under the number the
+   resident saved, removing the scanner's even when the number was corrected
+   (INV_SCAN keeps which inbox case put which key). A case a resident has
+   already saved is never touched by the scanner again. */
+var INV_SCAN_PROP = "INV_SCAN";
+function invScanMap_() {
+  try { var m = JSON.parse(PropertiesService.getScriptProperties().getProperty(INV_SCAN_PROP) || "{}"); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; }
+}
+function invScanSave_(m) {
+  var ids = Object.keys(m).sort(function (a, b) { return String(m[a].at).localeCompare(String(m[b].at)); });
+  while (ids.length > 150) delete m[ids.shift()];
+  var sj = JSON.stringify(m);
+  while (sj.length > 8500 && ids.length) { delete m[ids.shift()]; sj = JSON.stringify(m); }
+  PropertiesService.getScriptProperties().setProperty(INV_SCAN_PROP, sj);
+}
+function invScanDone_(id, key) {
+  var m = invScanMap_();
+  if (!m[id]) return;
+  m[id].saved = cathNow_(); m[id].key = key || m[id].key;
+  invScanSave_(m);
+}
+function invScanApply_(req) {
+  var id = cathStr_(req.batchCaseId, 120);
+  if (!id) throw new Error("which inbox case?");
+  var row = batchTabRows_().byId[id];
+  if (!row) throw new Error("that case is no longer in the inbox list");
+  var map = invScanMap_(), prev = map[id];
+  if (row.status === "saved" || row.status === "dismissed" || (prev && prev.saved)) return { skipped: "already " + (row.status === "dismissed" ? "dismissed" : "saved by a resident") };
+  if (!Array.isArray(req.invUse)) throw new Error("no hardware sent");
+  var year = /^\d{4}$/.test(String(req.year || "")) ? String(req.year) : String(new Date().getFullYear());
+  var ptcaNo = cathStr_(req.ptcaNo, 40), cagNo = cathStr_(req.cagNo, 40), name = cathStr_(req.name, 120);
+  var caseKey = invCaseKey_(year, ptcaNo, cagNo, name);
+  if (!caseKey) return { skipped: "no case number or name read" };
+  // a resident's own entries under this number (saved from a phone scan, or another inbox copy) win
+  var mine = invMovesAll_().filter(function (m) { return m.caseKey === caseKey && (m.kind === "used" || m.kind === "reused" || m.kind === "sheet" || m.kind === "early"); });
+  if (mine.length && mine.some(function (m) { return !/^scanner/.test(m.by || ""); })) {
+    map[id] = { key: caseKey, at: cathNow_(), saved: "already in the stock from a resident's save" }; invScanSave_(map);
+    return { skipped: "this PTCA's hardware is already in the stock from a resident's save" };
+  }
+  var r = invApplyCase_({ caseKey: caseKey, origKey: prev && prev.key !== caseKey ? prev.key : "", ptcaNo: ptcaNo || cagNo, patient: name, scan: true,
+    caseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(req.invDate || "")) ? String(req.invDate) : cathToday_(), uses: req.invUse, by: "scanner (" + id + ")" });
+  map[id] = { key: caseKey, at: cathNow_(), up: String(row.scannedAt || row.updated || ""), n: r.n };
+  invScanSave_(map);
+  return { applied: r.n, same: !!r.same, key: caseKey, early: !!r.early };
+}
+
 /* A PTCA saved from an app older than 13.44 brings no hardware list. When its
    case data has a utilization sheet (and it is not a planned PTCA, nor done
    before the inventory start) it is noted here; the technicians' page reads
