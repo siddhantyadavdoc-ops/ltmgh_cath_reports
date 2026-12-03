@@ -4156,8 +4156,8 @@ const DEFAULT_HARDWARE = [
   { name: "Fielder FC", role: "Wire", aliases: ["FC"] },
   { name: "BMW", role: "Wire", aliases: [] },
   { name: "NC Rockstar", role: "Balloon", aliases: ["RS", "Rockstar", "Rockstar NC"] },   // 13.42: "Rockstar" alone prints with its NC
-  { name: "Lineage", role: "Balloon", aliases: ["LN"] },
-  { name: "Seguro", role: "Balloon", aliases: ["SG", "Seguso", "SQ", "S4", "Sequo", "Segulo", "Legend"] },
+  { name: "Lineage", role: "Balloon", aliases: ["LN", "Legend"] },
+  { name: "Seguro", role: "Balloon", aliases: ["SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },
   { name: "Tanzor", role: "Balloon", aliases: ["TZ", "Tamor", "Tantor", "Tanzer", "TX"] },
   { name: "Aperi SC", role: "Balloon", aliases: ["SC Aperi", "Aperi"] },
   { name: "Aperi NC", role: "Balloon", aliases: ["NC Aperi"] },
@@ -4174,10 +4174,13 @@ const DEFAULT_HARDWARE = [
   { name: "Thrombuster", role: "Aspiration catheter", aliases: ["TB"] },
 ];
 /* 13.65: misreadings checked on the utilization sheets (2 Dec) — the scanner wrote SG (Seguro)
-   as "SQ" / "S4", "seguro" as "Legend", TZ (Tanzor) as "Tx", "SC Aperi" as Sapphire. They are
+   as "SQ" / "S4", TZ (Tanzor) as "Tx", "SC Aperi" as Sapphire. They are
    added to whichever list is in force (the shared list from Settings included), so the app puts
-   them right on the phone, without Gemini. */
-const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo", "Legend"], "tanzor": ["TX"], "aperisc": ["SC Aperi"] };
+   them right on the phone, without Gemini.
+   13.71 (3 Dec, Dr Yadav): "Legend" written on a sheet is Lineage, not Seguro — it is taken off
+   Seguro wherever it still sits (an older shared list, a learned spelling) and given to Lineage. */
+const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"] };
+const HW_NOT_ALIASES = { "seguro": ["Legend"] };
 function activeHardware() {
   const list = activeRoster("hardware", DEFAULT_HARDWARE);
   // 13.69: …and the spellings the residents have corrected again and again (learnGet)
@@ -4186,7 +4189,12 @@ function activeHardware() {
     if (!add) return e;
     const have = (e.aliases || []).map(hwNorm);
     return Object.assign({}, e, { aliases: (e.aliases || []).concat(add.filter(function (a) { return have.indexOf(hwNorm(a)) < 0; })) });
-  }));
+  })).map(function (e) {
+    const drop = e && HW_NOT_ALIASES[hwNorm(e.name)];
+    if (!drop) return e;
+    const no = drop.map(hwNorm);
+    return Object.assign({}, e, { aliases: (e.aliases || []).filter(function (a) { return no.indexOf(hwNorm(a)) < 0; }) });
+  });
 }
 /* a written name as it is compared: letters and digits only ("X B3" = "XB3",
    "Blue-star" = "Bluestar", "JR3.5 SH" = "JR 3.5SH") */
@@ -13896,7 +13904,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.70", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.71", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
