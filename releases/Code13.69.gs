@@ -7978,8 +7978,26 @@ function learnToks_(fam, v) {
   if (fam === "device") s = s.replace(/\d+(?:\.\d+)?×\d+(?:\.\d+)?/g, " ");      // sizes are compared on their own
   return s.split(/[\s,;]+/).filter(function (t) { return t; });
 }
-/* what differs between the two, word for word: [[from, to], …] */
+/* a device cell's name: sizes, bracketed notes and the pre / post tags taken off ("3.5×12 seguro (post)" → "seguro") */
+function learnDevName_(v) {
+  return String(v || "").replace(/\d+(?:\.\d+)?×\d+(?:\.\d+)?/g, " ").replace(/[\(\[\{][^\)\]\}]*[\)\]\}]?/g, " ")
+    .replace(/(^|\s)(pre|per|post|prd|pod|pre-?dil\w*|post-?dil\w*)(?=\s|$|[:\-])/g, " ").replace(/[:;,]+/g, " ").replace(/\s+/g, " ").trim();
+}
+/* what differs between the two, word for word: [[from, to], …]; a device's whole name is one pair
+   ("blu star" → "blue star", "nc rs" → "nc rockstar"): the hardware list matches whole names */
 function learnPairs_(fam, a, b) {
+  if (fam === "device") {
+    var xa = String(a || "").split(/\s*[,;]\s*/), xb = String(b || "").split(/\s*[,;]\s*/), res = [];
+    if (xa.length !== xb.length) return res;
+    for (var d = 0; d < xa.length; d++) {
+      var na = learnDevName_(xa[d]), nb = learnDevName_(xb[d]);
+      if (na && nb && na !== nb && na.split(" ").length <= 4 && nb.split(" ").length <= 4) res.push([na, nb]);
+    }
+    // the tags themselves ("per" → "pre")
+    var ta = /^\s*(per|pre|post)\b/.exec(String(a || "")), tb = /^\s*(per|pre|post)\b/.exec(String(b || ""));
+    if (ta && tb && ta[1] !== tb[1]) res.push([ta[1], tb[1]]);
+    return res;
+  }
   var x = learnToks_(fam, a), y = learnToks_(fam, b);
   if (!x.length || !y.length) return [];
   var i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++;
