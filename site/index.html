@@ -10042,7 +10042,7 @@ function chkCase(root, type, mode) {
       if (has(bd)) dateFix("blood.date", day - 40 * CHK_DAY, day + CHK_DAY, day, "the blood report is close to the " + (ptca ? "PTCA" : "CAG") + " on " + chkDayText(day), "bloodDate", day - 120 * CHK_DAY);
     }
     // 4. the CAG number: "CATH 2323" is 2323; its year is the CAG's
-    const cagYearOf = yearOfDate(ptca ? (root.cagDate || root.date) : root.date);
+    const cagYearOf = yearOfDate(ptca ? (root.cagDate || root.date) : root.date) || (ref ? new Date(ref.t).getFullYear() : 0);
     if (has(root.cagNo)) {
       const t = String(root.cagNo).trim(), cath = /^\s*cat[a-z0-9]?\s*[-:.]?\s*(\d{3,4})\s*$/i.exec(t);
       if (cath && cagYearOf) {
@@ -10306,6 +10306,7 @@ function chkListFindings() {
     if (/^\s*cat/i.test(cn)) f.push({ field: "CAG No.", v: cn, why: "written as the cath number", sugg: [chkCagSerial(cn) + "/" + (yr || 2026)] });
     else if (cp && !cp.bad && !cp.empty && cp.y && (Number(cp.y) < 2015 || Number(cp.y) > 2035)) f.push({ field: "CAG No.", v: cn, why: "not a CAG number — a digit is missing or one too many", sugg: [] });
     else if (cp && !cp.bad && !cp.empty && cp.y && yr && Number(cp.y) !== yr) f.push({ field: "CAG No.", v: cn, why: "the year " + cp.y + " is not the case's (" + yr + ")", sugg: [cp.n + "/" + yr] });
+    else if (cp && !cp.bad && !cp.empty && cp.y && !yr && Number(cp.y) <= new Date().getFullYear() - 2) f.push({ field: "CAG No.", v: cn, why: "the year " + cp.y + " — the case has no date, and 26 is often read as 20", sugg: [cp.n + "/" + new Date().getFullYear()] });
     else if (cn && cp && cp.bad) f.push({ field: "CAG No.", v: cn, why: "not a CAG number — a digit is missing or one too many", sugg: [] });
     // the serial: somebody else's, or far from its date (not when the date itself is in doubt)
     const t0 = inDoubt ? NaN : isFinite(day) ? day : dayL;
@@ -10328,10 +10329,9 @@ function chkListFindings() {
     }
     // the diagnosis date (in the Clinical Diagnosis column, in brackets)
     const dxm = /\((\d{1,2}\/\d{1,2}\/\d{2,4})\)/.exec(String(c.dx || ""));
-    if (dxm && isFinite(t0)) {
-      if (CHK_EXAMPLE_DX.test(dxm[1]) && Math.abs(t0 - chkDateOf("28/08/26")) > 45 * CHK_DAY) f.push({ field: "Diagnosis date", v: dxm[1], why: "28/08/26 is the example date in the scanner's instructions — the sheet's date boxes were probably empty", sugg: [""] });
-      else { const r = chkDateRepair(dxm[1], t0 - 45 * CHK_DAY, t0, t0 - 3 * CHK_DAY); if (r && (r.fix || r.sugg.length)) f.push({ field: "Diagnosis date", v: dxm[1], why: "not in the weeks before the " + (ptca ? "PTCA" : "CAG") + " (" + c.date + ")", sugg: (r.fix ? [r.fix] : []).concat(r.sugg).slice(0, 2) }); }
-    }
+    const tx = isFinite(t0) ? t0 : isFinite(day) ? day : dayL;
+    if (dxm && CHK_EXAMPLE_DX.test(dxm[1]) && (!isFinite(tx) || Math.abs(tx - chkDateOf("28/08/26")) > 45 * CHK_DAY)) f.push({ field: "Diagnosis date", v: dxm[1], why: "28/08/26 is the example date in the scanner's instructions — the sheet's date boxes were probably empty", sugg: [""] });
+    else if (dxm && isFinite(t0)) { const r = chkDateRepair(dxm[1], t0 - 45 * CHK_DAY, t0, t0 - 3 * CHK_DAY); if (r && (r.fix || r.sugg.length)) f.push({ field: "Diagnosis date", v: dxm[1], why: "not in the weeks before the " + (ptca ? "PTCA" : "CAG") + " (" + c.date + ")", sugg: (r.fix ? [r.fix] : []).concat(r.sugg).slice(0, 2) }); }
     // the IPD number: odd length, or far from its date
     const ip = chkIpdOf(c.ipd);
     if (ip < 0) f.push({ field: "IPD No.", v: c.ipd, why: "an IPD number has five digits (or 26 and five)", sugg: [] });
