@@ -313,7 +313,7 @@
  * "OT lists", and now "Batch scans", "Batch log", "Batch prompts".
  */
 
-var SCRIPT_VERSION = 13;   // 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
+var SCRIPT_VERSION = 13;   // 13.69: learnGet — what the residents keep correcting, read from the Scan accuracy tab (learnBuild_: misread words by field, digits misread in dates and numbers, boxes ticked that the scan left empty, how often the app's own fixes were kept); accList counts no bookkeeping or formatting-only change (flagLog, a % sign) as a scanner error; 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
 var LEGACY_REG = "Registry", LES = "Lesions", OT = "OT lists";
 var OT_HEAD = ["Date", "Order", "Case id", "CAG No", "Name", "IPD/OPD No", "Age", "Sex",
                "Clinical Diagnosis", "Vessel disease", "Type", "Status", "Note", "Updated",
@@ -406,6 +406,11 @@ function handle(e) {
   }
   // 13.50: the thinking level, read by every phone without waiting for the lock
   if (action === "thinkGet") return out({ ok: true, v: SCRIPT_VERSION, think: thinkInfo_() });
+  // 13.69: what the residents' corrections teach (read-only, cached until the sheet changes)
+  if (action === "learnGet") {
+    try { return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, respCached_("learnGet", function () { return learnBuild_(); }))); }
+    catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
+  }
   // 13.65: reading the registry, a case, the OT list or the roster never waits behind the
   // night scanner's lock (it held "list" up to 25 s, then answered "sheet busy")
   if (action === "list" || action === "lookup" || action === "fetchCase" || action === "otGet" || action === "rosterGet") {
@@ -7890,12 +7895,214 @@ function accList_(req) {
       if (t.slice(0, 10) < from) return;
       var per = {}; try { per = JSON.parse(String(r[11] || "{}")) || {}; } catch (e) {}
       var sect = {}; try { sect = JSON.parse(String(r[17] || "{}")) || {}; } catch (e) {}
+      // 13.69: a row saved before 13.69 counted the flags' bookkeeping (flagLog …) and a % sign added as changes
+      var rc = accRecount_(String(r[12] || ""));
+      // …and the flags' bookkeeping, which went to "not from one sheet" and "Other", taken off there too
+      if (rc.flags) {
+        var u = per._; if (u) { u.n = Math.max(0, (u.n || 0) - rc.flags); u.a = Math.max(0, (u.a || 0) - rc.flags); }
+        Object.keys(sect).forEach(function (k) { if (/^Other/.test(k)) { var q = sect[k]; q.n = Math.max(0, (q.n || 0) - rc.flags); q.a = Math.max(0, (q.a || 0) - rc.flags); } });
+      }
       rows.push({ at: t, id: String(r[1]), type: String(r[2]), no: String(r[3]), route: String(r[4]), think: String(r[5]), models: String(r[6]),
-        n: Number(r[7]) || 0, w: Number(r[8]) || 0, a: Number(r[9]) || 0, per: per, sect: sect, changes: String(r[12] || ""), by: String(r[13]), saves: Number(r[15]) || 1 });
+        n: Math.max(0, (Number(r[7]) || 0) - rc.dropped), w: rc.w, a: rc.a, w0: Number(r[8]) || 0, a0: Number(r[9]) || 0, per: per, sect: sect, changes: String(r[12] || ""), by: String(r[13]), saves: Number(r[15]) || 1 });
     });
   }
   var tc = null; try { tc = trainCount_(); } catch (e) {}
   return { rows: rows, train: tc };
+}
+
+/* ==== 13.69 - learning from the corrections ====
+   The "Scan accuracy" tab holds, for every saved case built from scans, each
+   value the residents changed ("path: as read → as saved"), every flag they
+   settled ("flag ok …" / "flag changed …"), what the app put right by itself
+   ("checked …" / "learned …", 13.69) and the corrections logged by hand
+   (route "manual …"). learnBuild_ reads them all and returns what keeps
+   coming back:
+   - pairs: a word read one way and saved another in the same kind of field
+     (a device name, ECG leads, an operator, HIV/HBsAg/HCV, access), with how
+     often (w: weight — a resident's change 1, a correction checked by hand 2,
+     a fix of the app's accepted +1, one undone −2);
+   - digits: which digit was read for which in dates and case numbers;
+   - ticks: boxes the residents ticked that the scan had left empty;
+   - checks / learned: how often the app's own fixes were kept or undone.
+   The app (learnGet) applies the pairs to new scans offline — no Gemini —
+   and flags each fix until the residents have accepted it a few times. */
+var LEARN_SKIP_RE = /(^|\.)(flagLog|flagRead|flagWhy|chk|learned|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|unsure)(\.|$)/;
+var LEARN_FAM = [
+  ["device", /^(util\.grid\.[^.]+\.(guide|wire|balloon\d*|stent\d*)|util\.(cutting|microcatheter|guideExtension|aspiration|balloon|wire|guide|stent)|proc\.targets\.\d+\.(pre|post|stent\w*|balloon\w*|wire|guide))$/],
+  ["leads", /^ecg\.\w*leads$/i],
+  ["dominance", /^cag\.\w+\.dominance$/],
+  ["operator", /^(cag\.)?(performedBy\.\d+|supervisedBy)$/],
+  ["sero", /^blood2?\.(hiv|hbsag|hcv)$/],
+  ["access", /^(util\.accessSheath|proc\.access\w*|access\w*)$/],
+  ["date", /(^|\.)(date|dxDate|cagDate)$/],
+  ["number", /^(cagNo|ipdNo|opdNo|ipdOpdNo|ptcaNo|util\.cathNo|util\.ipNo)$/]
+];
+function learnFam_(path) {
+  for (var i = 0; i < LEARN_FAM.length; i++) if (LEARN_FAM[i][1].test(path)) return LEARN_FAM[i][0];
+  return "";
+}
+/* "cag.lad.lesions[0].percent" → "cag.lad.lesions.0.percent"; a manual line's "*" vessel stays */
+function learnPath_(p) { return String(p || "").trim().replace(/\[(\d+)\]/g, ".$1").replace(/^P\./, ""); }
+/* the generic field: indexes and the grid's vessel left out ("util.grid.*.balloon1") */
+function learnGeneric_(p) { return p.replace(/^util\.grid\.[^.]+\./, "util.grid.*.").replace(/\.\d+(?=\.|$)/g, ".#"); }
+function learnVal_(v) {
+  var s = String(v == null ? "" : v).trim();
+  if (s === "(empty)") return "";
+  return s.toLowerCase().replace(/(\d)\s*[x×*]\s*(\d)/g, "$1×$2").replace(/\s+/g, " ").trim();
+}
+/* nothing but formatting between the two ("30-35" / "30-35%", "non-dominant" / "non dominant", "2452ap640" / "2452 ap-640") */
+function learnFmt_(v) { return String(v || "").toLowerCase().replace(/[%\s\-–.]/g, ""); }
+function learnTicky_(v) { return v === "" || v === "✓" || v === "true" || v === "false"; }
+/* one line of the Changes column */
+function learnLine_(ln) {
+  var s = String(ln || "").trim();
+  if (!s || s.charAt(0) === "[" || /^note\s*:/i.test(s)) return null;
+  var kind = "change", m;
+  if ((m = /^flag (ok|changed) (.+)$/.exec(s))) { kind = "flag" + m[1]; s = m[2]; }
+  else if ((m = /^(learned|checked) (.+)$/.exec(s))) { kind = m[1]; s = m[2]; }
+  var c = s.indexOf(": ");
+  if (c < 1) return null;
+  var path = learnPath_(s.slice(0, c)), rest = s.slice(c + 2), why = "";
+  if (LEARN_SKIP_RE.test(path)) return null;
+  var r = /\s\[([^\[\]]*)\]\s*$/.exec(rest);
+  if (r) { why = r[1]; rest = rest.slice(0, r.index); }
+  if (kind === "flagok") return { kind: kind, path: path, a: learnVal_(rest), b: learnVal_(rest), why: why };
+  var parts = rest.split(" → ");
+  if (parts.length !== 2) return null;
+  return { kind: kind, path: path, a: learnVal_(parts[0]), b: learnVal_(parts[1]), raw: [parts[0].trim(), parts[1].trim()], why: why };
+}
+/* the words of a value, for lining up what was read with what was saved */
+function learnToks_(fam, v) {
+  var s = String(v || "");
+  if (fam === "operator") s = s.replace(/\([^)]*\)/g, " ").replace(/\b(dr|dr\.)\s*/g, " ");
+  if (fam === "device") s = s.replace(/\d+(?:\.\d+)?×\d+(?:\.\d+)?/g, " ");      // sizes are compared on their own
+  return s.split(/[\s,;]+/).filter(function (t) { return t; });
+}
+/* what differs between the two, word for word: [[from, to], …] */
+function learnPairs_(fam, a, b) {
+  var x = learnToks_(fam, a), y = learnToks_(fam, b);
+  if (!x.length || !y.length) return [];
+  var i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  var j = 0; while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+  var mx = x.slice(i, x.length - j), my = y.slice(i, y.length - j);
+  if (!mx.length || !my.length) return [];
+  // word for word only when no word moved ("NS Run" → "Runthrough NS" is one name, written the other way round)
+  var moved = mx.some(function (t) { return my.indexOf(t) >= 0; });
+  if (mx.length === my.length && mx.length <= 3 && !moved) {
+    var out = [];
+    for (var k = 0; k < mx.length; k++) if (mx[k] !== my[k]) out.push([mx[k], my[k]]);
+    return out;
+  }
+  if (mx.length <= 3 && my.length <= 3) return [[mx.join(" "), my.join(" ")]];
+  return [];
+}
+/* which digit was read for which, where the two have the same shape */
+function learnDigits_(a, b, into) {
+  var x = String(a || ""), y = String(b || "");
+  if (x.length !== y.length || !x || x === y) return;
+  var diff = 0;
+  for (var i = 0; i < x.length; i++) {
+    if (x.charAt(i) === y.charAt(i)) continue;
+    if (!/\d/.test(x.charAt(i)) || !/\d/.test(y.charAt(i))) return;
+    diff++;
+  }
+  if (diff > 2) return;
+  for (var k = 0; k < x.length; k++) if (x.charAt(k) !== y.charAt(k)) { var key = x.charAt(k) + ">" + y.charAt(k); into[key] = (into[key] || 0) + 1; }
+}
+/* the rows of the Scan accuracy tab, as { id, type, route, changes } */
+function learnRows_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ACC_TAB), rows = [];
+  if (!sh || sh.getLastRow() < 2) return rows;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 13).getValues().forEach(function (r) {
+    rows.push({ at: r[0] instanceof Date ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), "yyyy-MM-dd") : String(r[0]).slice(0, 10),
+      id: String(r[1]), type: String(r[2]), no: String(r[3]), route: String(r[4]), changes: String(r[12] || "") });
+  });
+  return rows;
+}
+function learnBuild_(rowsIn) {
+  var rows = rowsIn || learnRows_();
+  var P = {}, digits = { date: {}, num: {} }, ticks = {}, typeN = { CAG: 0, PTCA: 0 }, checks = {}, learned = { applied: 0, ok: 0, undone: 0 };
+  var addPair = function (fam, a, b, w, ex, how) {
+    if (!a || !b || a === b) return;
+    if (/^\d+$/.test(a) && /^\d+$/.test(b) && fam !== "leads") return;        // a number is not a word
+    if (a.length > 40 || b.length > 40) return;
+    var k = fam + "|" + a + "|" + b, p = P[k] = P[k] || { f: fam, a: a, b: b, w: 0, n: 0, ok: 0, bad: 0, ex: [] };
+    if (how === "ok") p.ok++; else if (how === "bad") p.bad++; else p.n++;
+    p.w += w;
+    if (ex && p.ex.indexOf(ex) < 0 && p.ex.length < 5) p.ex.push(ex);
+  };
+  rows.forEach(function (r) {
+    var manual = /manual/i.test(r.route), reg = /registry/i.test(r.route), w = manual ? 2 : 1;
+    var ex = r.no || r.id, type = r.type === "PTCA" ? "PTCA" : "CAG";
+    if (!manual) typeN[type]++;
+    var lines = String(r.changes || "").split("\n").map(learnLine_).filter(function (x) { return x; });
+    var settled = {}, byApp = {};
+    lines.forEach(function (L) {
+      if (L.kind === "flagok" || L.kind === "flagchanged") settled[L.path] = L;
+      if (L.kind === "learned" || L.kind === "checked") byApp[L.path] = 1;
+    });
+    lines.forEach(function (L) {
+      var fam = learnFam_(L.path);
+      if (L.kind === "learned" || L.kind === "checked") {
+        var s = settled[L.path], isCheck = /\bcheck\b/.test(L.why || "");
+        var undone = s && s.kind === "flagchanged" && learnFmt_(s.b) === learnFmt_(L.a);
+        var kept = s && (s.kind === "flagok" || (s.kind === "flagchanged" && learnFmt_(s.b) === learnFmt_(L.b)));
+        if (L.kind === "learned") {
+          learned.applied++; if (undone) learned.undone++; else if (kept) learned.ok++;
+          // the rule the app named ("tnz→tz"), else the words that differ
+          var rm = /^\s*([^→\]]+?)\s*→\s*([^→\]]+?)\s*$/.exec(L.why || ""), prs = rm ? [[rm[1].toLowerCase(), rm[2].toLowerCase()]] : learnPairs_(fam, L.a, L.b);
+          prs.forEach(function (pr) { if (undone || kept) addPair(fam, pr[0], pr[1], undone ? -2 : 1, ex, undone ? "bad" : "ok"); });
+        } else {
+          var ck = (/^([A-Za-z]+)/.exec(L.why || "") || [])[1] || fam || "other";
+          var c = checks[ck] = checks[ck] || { applied: 0, ok: 0, undone: 0, flagged: 0, caught: 0, passed: 0 };
+          if (isCheck) { c.flagged++; if (s && s.kind === "flagchanged") c.caught++; else if (s && s.kind === "flagok") c.passed++; }
+          else { c.applied++; if (undone) c.undone++; else if (kept) c.ok++; }
+        }
+        return;
+      }
+      // a flag's outcome is in the change lines already (the case as saved against as scanned)
+      if (L.kind !== "change") return;
+      if (byApp[L.path]) return;                                                 // told by its "learned" / "checked" line
+      var a = L.a, b = L.b;
+      if (a === b || learnFmt_(a) === learnFmt_(b)) return;                     // formatting only
+      if (learnTicky_(a) && learnTicky_(b)) {                                    // a tick added or taken off
+        if (manual || L.kind !== "change") return;
+        var g = learnGeneric_(L.path), t = ticks[type + "|" + g] = ticks[type + "|" + g] || { p: g, t: type, add: 0, rem: 0 };
+        if (b === "✓" || b === "true") t.add++; else t.rem++;
+        return;
+      }
+      if (!fam) return;
+      if (fam === "date") { learnDigits_(a, b, digits.date); return; }
+      if (fam === "number") { learnDigits_(a.replace(/\D/g, ""), b.replace(/\D/g, ""), digits.num); return; }
+      if (!a || !b) return;
+      learnPairs_(fam, a, b).forEach(function (pr) { addPair(fam, pr[0], pr[1], w, ex, ""); });
+    });
+  });
+  var pairs = Object.keys(P).map(function (k) { return P[k]; }).sort(function (x, y) { return y.w - x.w || y.n - x.n; });
+  // a pair read the other way round as often cancels out (two residents disagreeing)
+  pairs.forEach(function (p) { var back = P[p.f + "|" + p.b + "|" + p.a]; if (back && back.w > 0) p.against = back.w; });
+  var tl = Object.keys(ticks).map(function (k) { var t = ticks[k]; t.of = typeN[t.t] || 0; return t; }).filter(function (t) { return t.add + t.rem >= 2; })
+    .sort(function (x, y) { return y.add - x.add; });
+  return { learn: { v: 1, at: cathNow_(), rows: rows.length, cases: typeN, pairs: pairs.slice(0, 300), digits: digits, ticks: tl.slice(0, 40), checks: checks, learned: learned } };
+}
+
+/* 13.69: Wrong / Missed counted again from a row's changes, leaving out the
+   bookkeeping (flagLog, flagRead, links, the app's notes) and changes in
+   writing only ("30-35" → "30-35%"); dropped = bookkeeping fields to take off Fields */
+function accRecount_(changes) {
+  var w = 0, a = 0, dropped = 0, flags = 0;
+  String(changes || "").split("\n").forEach(function (ln) {
+    var s = String(ln || "").trim();
+    if (!s || s.charAt(0) === "[" || /^(flag |checked |learned |note\s*:)/.test(s)) return;
+    var c = s.indexOf(": "); if (c < 1) return;
+    var path = learnPath_(s.slice(0, c));
+    if (LEARN_SKIP_RE.test(path)) { dropped++; if (/^(flagLog|flagRead)\./.test(path)) flags++; return; }
+    var L = learnLine_(s);
+    if (!L || L.kind !== "change") return;
+    if (L.a === L.b || learnFmt_(L.a) === learnFmt_(L.b)) return;
+    if (L.a) w++; else a++;
+  });
+  return { w: w, a: a, dropped: dropped, flags: flags };
 }
 
 var COSTS_TAB = "Costs";

@@ -736,6 +736,12 @@ body.hasnav #appnav{display:flex}
 .sc-slot{background:var(--paper)}
 .stephead{display:flex;align-items:center;gap:8px;margin:16px 0 6px}
 .stepn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#333;color:#fff;font-size:12px;font-weight:700}
+.chkwhy{font-size:12.5px;line-height:1.45;margin:4px 0 6px;padding:6px 8px;border-radius:6px;background:#fff7e6;border:1px solid #f0d9a8}
+.chkwhy.chk-fix{background:#eef6ff;border-color:#c5dcf5}
+.chkwhy .btns{margin-top:5px}
+.chklist{margin:6px 0 0 18px;padding:0;font-size:13px}
+.chklist li{margin:2px 0}
+.chklist li.done{opacity:.6}
 </style>
 </head>
 <body>
@@ -4174,12 +4180,13 @@ const DEFAULT_HARDWARE = [
 const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo", "Legend"], "tanzor": ["TX"], "aperisc": ["SC Aperi"] };
 function activeHardware() {
   const list = activeRoster("hardware", DEFAULT_HARDWARE);
-  return (list || []).map(function (e) {
+  // 13.69: …and the spellings the residents have corrected again and again (learnGet)
+  return learnHwExtra((list || []).map(function (e) {
     const add = e && HW_KNOWN_MISREADS[hwNorm(e.name)];
     if (!add) return e;
     const have = (e.aliases || []).map(hwNorm);
     return Object.assign({}, e, { aliases: (e.aliases || []).concat(add.filter(function (a) { return have.indexOf(hwNorm(a)) < 0; })) });
-  });
+  }));
 }
 /* a written name as it is compared: letters and digits only ("X B3" = "XB3",
    "Blue-star" = "Bluestar", "JR3.5 SH" = "JR 3.5SH") */
@@ -4392,6 +4399,7 @@ function hwMatchWords(words, rowKind, list, notes, opt) {
   }
   const e = hwFind(text, rowKind, list);
   if (!e) return "";
+  if (e._learned && e._learned[hwNorm(text)] && opt.onLearned) opt.onLearned(text, e, e._learned[hwNorm(text)]);   // 13.69
   // a guide written without its size is given the sheath's, or 6F — and the
   // review screen says so, since nobody wrote it
   const out = (isGuide(e) ? (/^[4-9]$/.test(String(opt.fr || "")) ? opt.fr : "6") + "F " : "") + e.name;
@@ -4421,22 +4429,57 @@ function hwExpandCell(text, rowKind, notes, list, opt) {
    util.expanded, so the review screen can say so. */
 function hwExpandUtil(u) {
   if (!u || typeof u !== "object") return u;
-  const list = activeHardware(), notes = [];
+  const list = activeHardware(), notes = [], hits = [];
   const opt = { fr: hwSheathFr(u.accessSheath) };
+  // 13.69: each cell is first tidied ("Per" → "Pre", "25×13" → "2.5×13"), then put in full;
+  // a cell changed by a learned spelling or a size is kept in u.learnedHits, to be flagged
+  const one = function (path, text, kind) {
+    const was = text, size = hwTidyDevice(text, kind, notes), used = [];
+    opt.onLearned = function (word, e, p) { used.push({ word: word, name: e.name, p: p }); };
+    const out = hwExpandCell(size.text, kind, notes, list, opt);
+    opt.onLearned = null;
+    if (used.length) {
+      const p = used[0].p;
+      hits.push({ path: path, was: was, now: out, kind: "learned", code: "device", rule: p.a + "→" + p.b, quiet: learnTrusted(p),
+        why: "residents corrected “" + used[0].word + "” to " + used[0].name + " " + (p.n || 0) + " time" + (p.n === 1 ? "" : "s") + " before" + (p.ok ? "; kept " + p.ok + " since" : "") });
+    } else if (size.sized) hits.push({ path: path, was: was, now: out, kind: "fixed", code: "size", why: size.sized });
+    return out;
+  };
   if (u.grid && typeof u.grid === "object") {
     Object.keys(u.grid).forEach(function (v) {
       const c = u.grid[v];
       if (!c || typeof c !== "object") return;
       Object.keys(HW_GRID_KIND).forEach(function (k) {
-        if (typeof c[k] === "string" && has(c[k])) c[k] = hwExpandCell(c[k], HW_GRID_KIND[k], notes, list, opt);
+        if (typeof c[k] === "string" && has(c[k])) c[k] = one("util.grid." + v + "." + k, c[k], HW_GRID_KIND[k]);
       });
     });
   }
   Object.keys(HW_UTIL_KIND).forEach(function (k) {
-    if (typeof u[k] === "string" && has(u[k])) u[k] = hwExpandCell(u[k], HW_UTIL_KIND[k], notes, list, opt);
+    if (typeof u[k] === "string" && has(u[k])) u[k] = one("util." + k, u[k], HW_UTIL_KIND[k]);
   });
   if (notes.length) u.expanded = uniqList((Array.isArray(u.expanded) ? u.expanded : []).concat(notes));
+  if (hits.length) u.learnedHits = hits;
   return u;
+}
+/* 13.69 — two slips the corrections showed, put right in a device cell before
+   the names: the balloon tag "Per" is "Pre" (PTCA 2432); a size whose
+   diameter lost its point — "25×13" is 2.5×13, "275×18" 2.75×18 (the 2 Dec
+   inventory merge). A balloon or stent is never 25 mm across. */
+const HW_DOTLESS = { "125": "1.25", "15": "1.5", "175": "1.75", "225": "2.25", "25": "2.5", "275": "2.75", "325": "3.25", "35": "3.5", "375": "3.75", "45": "4.5" };
+function hwTidyDevice(text, kind, notes) {
+  let s = String(text == null ? "" : text), sized = "";
+  if (s.indexOf("?") >= 0) return { text: s };
+  if (["balloon", "cutting", "dcb", "stent"].indexOf(kind) >= 0) {
+    if (kind !== "stent") s = s.replace(/(^|[\s(\[{,;])per(?=$|[\s)\]}:,;\-–])/gi, function (m, pre) { hwNote(notes, "Per", "Pre"); return pre + "Pre"; });
+    s = s.replace(/(^|[^\d.])(\d{2,3})(\s*[x×*X]\s*)(\d{1,2}(?:\.\d+)?)(?![\d.])/g, function (m, pre, d, x, len) {
+      const to = HW_DOTLESS[d], L = Number(len);
+      if (!to || !(L >= 6 && L <= 48)) return m;
+      hwNote(notes, d + "×" + len, to + "×" + len);
+      sized = "a balloon or stent is not " + d + " mm across, so " + d + "×" + len + " is " + to + "×" + len;
+      return pre + to + x + len;
+    });
+  }
+  return { text: s, sized: sized };
 }
 /* what is wrong with the list as typed in Settings — a short form given to two
    devices of the same type, a type that is not a type — in plain words */
@@ -6688,7 +6731,8 @@ function caseJsonKey(s) {
   try {
     const o = JSON.parse(s);
     if (o && o.diagram) { delete o.diagram.imageUrl; delete o.diagram.uploadedHash; }
-    if (o && o.util && typeof o.util === "object") { delete o.util.imageUrl; delete o.util.uploadedHash; delete o.util.expanded; }
+    if (o && o.util && typeof o.util === "object") { delete o.util.imageUrl; delete o.util.uploadedHash; delete o.util.expanded; delete o.util.learnedHits; }
+    if (o) { delete o.chk; delete o._chkReg; }        // 13.69
     return JSON.stringify(o);
   } catch (e) { return String(s); }
 }
@@ -6716,6 +6760,8 @@ function beginEdit(ptype, j, source, orig) {
     savedAt: "", note: "", warn: "", sheetMsg: "", other: null };
   S.edit.label = editLabel(obj, c.ptype);
   S.err = ""; S.ok = "";
+  try { chkCase(obj, c.ptype, "saved"); } catch (e) {}                 // 13.69
+  try { accStartEdit(obj, c.ptype, orig, source); } catch (e) {}       // 13.69
   render();
   try { window.scrollTo(0, 0); } catch (e) {}
   return S.edit;
@@ -6940,8 +6986,8 @@ DATES — FORMAT AND UNCERTAIN DIGITS
 
 DATE BESIDE CLINICAL DIAGNOSIS — STACKED VERTICALLY
 - The Clinical Diagnosis block (AWMI / IW / PW / RV / UA / CSA / NSTEMI / Non-anginal chest pain) has ONE shared handwritten date, in the boxes to the right of the checkboxes. It applies to whichever of those are ticked — it is never one date per checkbox.
-- This date is written VERTICALLY, as three stacked rows of two boxes each: the TOP row is the DAY, the MIDDLE row is the MONTH, the BOTTOM row is the YEAR. Each row has a small pre-printed "DD", "MM" or "YY" tag to the right of its boxes — use those to confirm which row is which, and never return a tag itself as a value. Read the rows top to bottom and return them as a single day/month/year value in "dxDate" — rows reading 28, then 08, then 26 become "28/08/26".
-- Never reorder those rows, never read the three rows as three separate dates, and never merge them with the "Date" field at the top of the sheet. Illegible digits follow the DATES rules above, so a middle row that cannot be read gives "28/??/26".
+- This date is written VERTICALLY, as three stacked rows of two boxes each: the TOP row is the DAY, the MIDDLE row is the MONTH, the BOTTOM row is the YEAR. Each row has a small pre-printed "DD", "MM" or "YY" tag to the right of its boxes — use those to confirm which row is which, and never return a tag itself as a value. Read the rows top to bottom and return them as a single day/month/year value in "dxDate" — rows reading "D1 D2", then "M1 M2", then "Y1 Y2" become "D1D2/M1M2/Y1Y2". When the boxes are empty, leave "dxDate" out: never write a date that is not on the sheet, and never copy an example.
+- Never reorder those rows, never read the three rows as three separate dates, and never merge them with the "Date" field at the top of the sheet. Illegible digits follow the DATES rules above, so a middle row that cannot be read gives "D1D2/??/Y1Y2".
 
 BOXED FIELDS
 - The CAG No. is digits only and never contains letters. Residents usually write just the number (e.g. 2371); some add the year after it (2371/2026 or 23712026). Copy exactly what is written — never add a year that is not written.
@@ -9315,7 +9361,7 @@ async function retryFailed() {
   nowHave.forEach(function (s) { mergeInto(merged, stripForMerge(s.slot, S.res[s.slot])); });
   // keep any hand-typed corrections the user already made on top of the rescan
   mergeInto(merged, ptca ? S.P : S.D);
-  if (ptca) { S.P = merged; ptcaAfterMerge(S.P); ptcaNumbersFill(S.P, S.res); ptcaDateFill(S.P, S.res); } else { S.D = merged; cagNumbersFill(S.D, S.res); }
+  if (ptca) { S.P = merged; ptcaAfterMerge(S.P); ptcaNumbersFill(S.P, S.res); ptcaDateFill(S.P, S.res); chkCase(S.P, "PTCA", "scan"); } else { S.D = merged; cagNumbersFill(S.D, S.res); chkCase(S.D, "CAG", "scan"); }
   const stillBad = AS.filter(function (s) { return S.imgs[s.slot] && !S.res[s.slot]; });
   S.busy = false; S.phase = ""; S.scanning = null;
   S.err = stillBad.length
@@ -9430,6 +9476,7 @@ function cagMergeOf(have) {
   });
   merged.readBy = readByOfSession();
   cagNumbersFill(merged, S.res);
+  chkCase(merged, "CAG", "scan");                   // 13.69: dates, numbers, corrections learned
   rwmaFlag(merged);
   adoptDiagramFindings(merged, { a1: !!S.res.a1, a2: !!S.res.a2, a3: !!S.res.a3 });
   const dropped = pruneUnsupportedPlan(merged);
@@ -9710,6 +9757,590 @@ function ptcaNumberPanel(P) {
   return `<div class="warn amber"><b>Check the case numbers</b> \u2014 ${all.map(esc2).join("; ")}.</div>`;
 }
 
+/* ===================== 13.69 — checks done by the app, and corrections learned =====================
+   Nothing here needs Gemini. What the scanner read is checked against what the
+   app already knows, and what the residents have put right before:
+   - DATES. A case's sheets reach the inbox within days of the procedure, so its
+     date must fall in the weeks before the upload (the inbox file's name; today
+     for a phone scan). A date that does not, and becomes such a date through one
+     or two of the scanner's usual slips (11 read as 01, 12 as 02, 26 as 20 …),
+     is put right and flagged with what was read; the diagnosis date and a PTCA's
+     CAG date likewise against the case's own date. "28/08/26" in the diagnosis
+     date is the example in the reading instructions, not a date on the sheet.
+   - CASE NUMBERS. The cath / CAG serial, the AP number and the IPD and OPD
+     numbers run in order with the date. One far from the numbers saved around
+     its date, or already another patient's, is flagged with the near numbers the
+     same slips would give (never changed by the app). A CAG number's year is the
+     CAG date's year; "CATH 2323" is CAG 2323.
+   - CORRECTIONS LEARNED. The script reads the Scan accuracy tab (learnGet): a
+     word the residents put right in the same kind of field again and again (a
+     device name, ECG leads, an operator, HIV / HBsAg / HCV) is put right on the
+     next scan too — flagged until residents have accepted that fix three times.
+   Every fix and finding is kept on the case (root.chk) with what was read, and
+   the flag stays until a resident presses "Looks right", corrects it, or takes
+   one of the offered values; the accuracy log keeps which way it went, which is
+   what the next round of learning reads. */
+const CHK_DAY = 864e5;
+const CHK_IPD_BACK = 2500, CHK_IPD_FWD = 400;        // IPD numbers: about 200 a day; admitted up to two weeks before
+/* digits the scanner has read for one another, checked on the sheets: 1 for 0
+   (11 → 01), 6 for 0 (26 → 20), 6 for 1 (26 → 21), 9 for 4 (2475 → 2975),
+   4 for 8 (680 → 640), 9 for 7 (71858 → 91858), 6 for 3, 8 for 6 … */
+const CHK_PAIRS = ["01", "06", "16", "17", "49", "48", "36", "68", "56", "12", "38", "79", "27"];
+let CHK_CONF = null;
+function chkConfuse() {
+  const L = S.learn || null, at = L ? L.at : "";
+  if (CHK_CONF && CHK_CONF.at === at) return CHK_CONF.m;
+  const m = {}, add = function (a, b) { if (a === b || !/\d/.test(a) || !/\d/.test(b)) return; m[a] = m[a] || []; if (m[a].indexOf(b) < 0) m[a].push(b); };
+  CHK_PAIRS.forEach(function (p) { add(p[0], p[1]); add(p[1], p[0]); });
+  // …and every slip the residents have put right at least twice (learnGet)
+  if (L && L.digits) ["date", "num"].forEach(function (k) {
+    Object.keys(L.digits[k] || {}).forEach(function (x) { if ((L.digits[k][x] || 0) >= 2 && x.length === 3) { add(x[0], x[2]); add(x[2], x[0]); } });
+  });
+  CHK_CONF = { at: at, m: m };
+  return m;
+}
+/* the same digits with one of them slipped */
+function chkVariants(s) {
+  const C = chkConfuse(), out = [];
+  for (let i = 0; i < s.length; i++) (C[s[i]] || []).forEach(function (c) { out.push(s.slice(0, i) + c + s.slice(i + 1)); });
+  return out;
+}
+function chkDayOf(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function chkDayText(t) { const d = new Date(t); return d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getFullYear(); }
+/* a date as written, in its parts ("06/01/26" → 06 | 01 | 26); null if not a date */
+function chkDateParts(v) {
+  const m = /^(\d{1,2})\s*([\/.\-])\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})$/.exec(String(v == null ? "" : v).trim());
+  return m ? { d: m[1], m: m[3], y: m[4], sep: m[2] } : null;
+}
+function chkDateAt(d, m, y) {
+  const dd = Number(d), mm = Number(m); let yy = Number(y);
+  if (String(y).length === 2) yy += 2000;
+  if (!(mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && yy >= 2000 && yy < 2100)) return NaN;
+  const t = new Date(yy, mm - 1, dd);
+  return t.getFullYear() === yy && t.getMonth() === mm - 1 && t.getDate() === dd ? t.getTime() : NaN;
+}
+/* the day a date stands for, as written (no guessing of the year) */
+function chkDateOf(v) { const p = chkDateParts(v); return p ? chkDateAt(p.d, p.m, p.y) : NaN; }
+/* every date one or two of the usual slips away from the one read, in the way it was written */
+function chkDateCands(p) {
+  const alt = function (s) {
+    const o = [{ s: s, n: 0 }].concat(chkVariants(s).map(function (x) { return { s: x, n: 1 }; }));
+    if (s.length === 2 && s[0] !== s[1]) o.push({ s: s[1] + s[0], n: 1 });          // "02" written for 20
+    return o;
+  };
+  const ds = alt(p.d), ms = alt(p.m);
+  const ys = p.y.length === 4 ? [{ s: p.y, n: 0 }].concat(chkVariants(p.y.slice(2)).map(function (x) { return { s: p.y.slice(0, 2) + x, n: 1 }; })) : alt(p.y);
+  const out = [], seen = {};
+  ds.forEach(function (d) {
+    ms.forEach(function (m) {
+      ys.forEach(function (y) {
+        const n = d.n + m.n + y.n;
+        if (!n || n > 2) return;
+        const t = chkDateAt(d.s, m.s, y.s), text = d.s + p.sep + m.s + p.sep + y.s;
+        if (!isFinite(t) || seen[text]) return;
+        seen[text] = 1; out.push({ text: text, t: t, n: n });
+      });
+    });
+  });
+  return out;
+}
+/* a date that belongs in [lo, hi]: null when it is there (or is no date);
+   { fix } when exactly one of the usual slips puts it there; else { sugg } */
+function chkDateRepair(v, lo, hi, prefer) {
+  const p = chkDateParts(v); if (!p) return null;
+  const t = chkDateAt(p.d, p.m, p.y);
+  if (isFinite(t) && t >= lo && t <= hi) return null;
+  const c = chkDateCands(p).filter(function (x) { return x.t >= lo && x.t <= hi; });
+  if (!c.length) return { t: t, sugg: [] };
+  const best = Math.min.apply(null, c.map(function (x) { return x.n; }));
+  const top = c.filter(function (x) { return x.n === best; });
+  const pf = prefer != null ? prefer : hi;
+  top.sort(function (a, b) { return Math.abs(a.t - pf) - Math.abs(b.t - pf); });
+  const rest = c.filter(function (x) { return x !== top[0]; }).sort(function (a, b) { return a.n - b.n || Math.abs(a.t - pf) - Math.abs(b.t - pf); });
+  if (top.length === 1 || Math.abs(top[0].t - pf) + 3 * CHK_DAY < Math.abs(top[1].t - pf)) return { t: t, fix: top[0].text, sugg: rest.slice(0, 2).map(function (x) { return x.text; }) };
+  return { t: t, sugg: top.slice(0, 3).map(function (x) { return x.text; }) };
+}
+/* the day the case's sheets were uploaded (inbox) or are being scanned (phone) */
+function chkRefDay(mode) {
+  const id = (S.batchCase && S.batchCase.caseId) || S.accBatchId || "";
+  const m = /^(\d{4})(\d{2})(\d{2})-/.exec(String(id));
+  if (m) return { t: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime(), why: "the sheets were uploaded on " };
+  return mode === "scan" ? { t: chkDayOf(Date.now()), why: "scanned on " } : null;
+}
+
+/* ---- the serial numbers of the saved cases (shared registry list) ---- */
+function chkCagSerial(s) {
+  const t = String(s == null ? "" : s).trim();
+  const c = /^\s*cat[a-z0-9]?\s*[-:.]?\s*(\d{3,4})\s*$/i.exec(t);       // "CATH 2323", "CAT42327" (the H read as 4)
+  if (c) return Number(c[1]);
+  const p = cagNoParse(t);
+  if (p && p.y && (Number(p.y) < 2015 || Number(p.y) > 2035)) return 0;     // "2422046": a digit lost, no year
+  return p && !p.bad && !p.empty && /^\d{3,4}$/.test(p.n) ? Number(p.n) : 0;
+}
+/* an IPD number's serial: "IP 69235", "2669235" (the year written in front) → 69235; -1 when its length is odd */
+function chkIpdOf(s) {
+  const t = String(s == null ? "" : s);
+  let m = /\bIP\D{0,4}(\d{3,9})/i.exec(t), d = m ? m[1] : "";
+  if (!d && !/\bOP\b/i.test(t)) { const b = /^\s*(\d{4,9})\s*$/.exec(t); if (b && !/^1\d{5}$/.test(b[1])) d = b[1]; }
+  if (!d) return 0;
+  if (/^26\d{5}$/.test(d)) d = d.slice(2);
+  return d.length === 5 ? Number(d) : -1;
+}
+function chkOpdOf(s) {
+  const t = String(s == null ? "" : s);
+  let m = /\bOP\D{0,4}(\d{3,9})/i.exec(t), d = m ? m[1] : "";
+  if (!d) { const b = /^\s*(1\d{5})\s*$/.exec(t); if (b) d = b[1]; }
+  if (!d) return 0;
+  return d.length === 6 ? Number(d) : -1;
+}
+function chkIndex() {
+  const L = S.shared && Array.isArray(S.shared.cases) ? S.shared.cases : null;
+  if (!L || !L.length) return null;
+  if (S._chkIx && S._chkIx.src === L) return S._chkIx;
+  const ix = { src: L, cath: [], ap: [], ipd: [], opd: [] };
+  L.forEach(function (c) {
+    const p = parseLooseDate(c.date), t = p ? new Date(p.y, p.m - 1, p.d).getTime() : NaN;
+    const who = { name: c.name, id: c.id, ptype: c.ptype, date: c.date, t: t };
+    if (c.ptype === "PTCA") {
+      const n = ptcaNoNorm(c.ptcaNo);
+      if ((n.kind === "full" || n.kind === "cath") && /^\d{4}$/.test(n.cath)) ix.cath.push(Object.assign({ n: Number(n.cath), as: "PTCA No. " + c.ptcaNo, cag: chkCagSerial(c.cagNo) }, who));
+      if (n.kind === "full" && /^\d{2,4}$/.test(n.ptca)) ix.ap.push(Object.assign({ n: Number(n.ptca), as: "PTCA No. " + c.ptcaNo }, who));
+    } else {
+      const s = chkCagSerial(c.cagNo);
+      if (s) ix.cath.push(Object.assign({ n: s, as: "CAG No. " + c.cagNo }, who));
+    }
+    const ip = chkIpdOf(c.ipd), op = chkOpdOf(c.opd) || chkOpdOf(c.ipd);
+    if (ip > 0) ix.ipd.push(Object.assign({ n: ip, as: "IPD " + ip }, who));
+    if (op > 0) ix.opd.push(Object.assign({ n: op, as: "OPD " + op }, who));
+  });
+  S._chkIx = ix;
+  return ix;
+}
+/* the numbers saved within `days` of a day: their 10th–90th percentile */
+function chkRangeAt(list, t, days, notName) {
+  if (!isFinite(t)) return null;
+  const v = list.filter(function (e) { return isFinite(e.t) && Math.abs(e.t - t) <= days * CHK_DAY && !(notName && pdSameName(e.name, notName)); })
+    .map(function (e) { return e.n; }).sort(function (a, b) { return a - b; });
+  if (v.length < 4) return null;
+  const q = function (f) { return v[Math.round(f * (v.length - 1))]; };
+  return { lo: q(0.1), hi: q(0.9), mid: q(0.5), n: v.length };
+}
+/* the day the serials near this one were done (median of the saved cases within ±span) */
+function chkDayOfSerial(list, n, span, notName) {
+  const t = list.filter(function (e) { return isFinite(e.t) && Math.abs(e.n - n) <= span && !(notName && pdSameName(e.name, notName)); })
+    .map(function (e) { return e.t; }).sort(function (a, b) { return a - b; });
+  if (t.length < 3) return NaN;
+  return t[Math.floor(t.length / 2)];
+}
+/* another patient already carries this number (an ad hoc PTCA carries its own CAG's number) */
+function chkTaken(list, n, name, notId) {
+  return list.filter(function (e) { return e.n === n && e.id !== notId && has(e.name) && has(name) && !pdSameName(e.name, name) && !(e.cag && e.cag === n); })[0] || null;
+}
+/* numbers one slip (or one stray digit) away that fall in the range and are nobody else's,
+   nearest to `mid` (the middle of the numbers saved around that day) first */
+function chkNumberCands(digits, lo, hi, list, name, mid) {
+  const s = String(digits), out = [];
+  const tryOne = function (x) { const n = Number(x); if (x.length && x[0] !== "0" && n >= lo && n <= hi && out.indexOf(x) < 0 && !(list && chkTaken(list, n, name))) out.push(x); };
+  chkVariants(s).forEach(tryOne);
+  for (let i = 0; i < s.length; i++) tryOne(s.slice(0, i) + s.slice(i + 1));     // a digit too many ("687610")
+  if (mid != null && isFinite(mid)) out.sort(function (a, b) { return Math.abs(Number(a) - mid) - Math.abs(Number(b) - mid); });
+  return out.slice(0, 3);
+}
+
+/* ---- keeping a finding on the case ---- */
+function chkGet(root, path) {
+  const ks = String(path).split("."); let o = root;
+  for (let i = 0; i < ks.length; i++) { if (o == null || typeof o !== "object") return undefined; o = o[ks[i]]; }
+  return o;
+}
+function chkPut(root, path, v) {
+  const ks = String(path).split("."); let o = root;
+  for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null || typeof o[ks[i]] !== "object") return false; o = o[ks[i]]; }
+  o[ks[ks.length - 1]] = v; return true;
+}
+/* info: { kind: "fixed" | "check" | "learned", why, was, sugg, code, quiet } */
+function chkNote(root, path, info) {
+  if (!root || !path) return;
+  root.chk = root.chk && typeof root.chk === "object" ? root.chk : {};
+  const old = root.chk[path];
+  // a value the app changed keeps what was first read
+  if (old && old.was != null && info.was == null) info.was = old.was;
+  root.chk[path] = Object.assign({}, info, { at: old && old.at || new Date().toISOString().slice(0, 16) });
+  const settled = root.flagLog && root.flagLog[path];
+  if (!info.quiet && !settled) root.unsure = unsureUnion(root.unsure, [path]);
+}
+function chkFix(root, path, now, info) {
+  const was = chkGet(root, path);
+  if (was === now) return;
+  chkPut(root, path, now);
+  chkNote(root, path, Object.assign({ kind: "fixed", was: was == null ? "" : String(was), now: String(now) }, info));
+}
+
+/* ---- the checks ---- */
+const CHK_EXAMPLE_DX = /^28\s*[\/.\-]\s*0?8\s*[\/.\-]\s*(20)?26$/;
+/* mode "scan": a case just built from the scanner's readings (the app may put
+   dates and years right); "saved": a draft or a saved case opened again (the
+   app only flags, with the values it would suggest) */
+function chkCase(root, type, mode) {
+  if (!root || typeof root !== "object") return;
+  try {
+    const ptca = type === "PTCA", scan = mode === "scan";
+    const ref = chkRefDay(mode), ix = chkIndex();
+    if (!ix && S.cfg.sheetUrl && !(S.shared && S.shared.busy)) setTimeout(function () { loadShared(false); }, 0);   // the number checks follow when it arrives
+    // lo–hi: where the date should be; hard: before this (or after hi) it cannot be the case's
+    // date at all — only then is it put right; in between it is flagged with the suggestion
+    const dateFix = function (path, lo, hi, prefer, why, code, hard) {
+      const v = chkGet(root, path);
+      if (!has(v) || isUnread(v)) return;
+      const r = chkDateRepair(v, lo, hi, prefer);
+      if (!r) return;
+      const impossible = !isFinite(r.t) || r.t > hi || (hard != null && r.t < hard);
+      if (r.fix && scan && impossible) chkFix(root, path, r.fix, { why: why, sugg: [String(v)].concat(r.sugg), code: code });
+      else chkNote(root, path, { kind: "check", why: v + " — " + why + (r.fix || r.sugg.length ? "" : "; no usual slip of the scanner explains it — check it on the sheet"), sugg: (r.fix ? [r.fix] : []).concat(r.sugg).slice(0, 3), code: code });
+    };
+    // the day the cases saved with numbers near this one's were done
+    let serial = 0;
+    if (ptca) { const n = ptcaNoNorm(root.ptcaNo); if ((n.kind === "full" || n.kind === "cath") && /^\d{4}$/.test(n.cath)) serial = Number(n.cath); }
+    else serial = chkCagSerial(root.cagNo);
+    const tE = ix && serial ? chkDayOfSerial(ix.cath, serial, 12, root.name) : NaN;
+    const fitsSerial = function (v) { const t = chkDateOf(v); return isFinite(t) && isFinite(tE) && Math.abs(t - tE) <= 12 * CHK_DAY; };
+    // 1. the case's own date: in the weeks before the sheets were uploaded (unless it fits its number)
+    const dPaths = ptca ? ["date", "util.date"] : ["date"];
+    if (ref) dPaths.forEach(function (p) {
+      if (fitsSerial(chkGet(root, p))) return;
+      dateFix(p, ref.t - 30 * CHK_DAY, ref.t + CHK_DAY, ref.t, ref.why + chkDayText(ref.t) + ", so the procedure was in the weeks before", "date", ref.t - 75 * CHK_DAY);
+    });
+    const own = chkDateOf(chkGet(root, "date"));
+    // 2. …and against the serial numbers saved around it (cath / CAG number)
+    let dateInDoubt = false;
+    if (isFinite(tE) && isFinite(own) && Math.abs(own - tE) > 12 * CHK_DAY && !(root.chk && root.chk.date && root.chk.date.kind === "fixed")) {
+      dateInDoubt = true;
+      dateFix("date", tE - 10 * CHK_DAY, tE + 10 * CHK_DAY, tE, "the cases saved with " + (ptca ? "cath" : "CAG") + " numbers near " + serial + " were done around " + chkDayText(tE), "dateSerial");
+    }
+    const day = dateInDoubt ? NaN : chkDateOf(chkGet(root, "date"));
+    // 3. the diagnosis date: within the weeks before the case
+    if (isFinite(day)) {
+      const dx = chkGet(root, "dx.dxDate");
+      if (has(dx) && CHK_EXAMPLE_DX.test(String(dx).trim()) && Math.abs(day - chkDateOf("28/08/26")) > 45 * CHK_DAY) {
+        if (scan) chkFix(root, "dx.dxDate", "", { why: "28/08/26 is the example date in the scanner's instructions, not a date on the sheet: the sheet's date boxes are probably empty. Fill in the date if one is written", sugg: [String(dx)], code: "dxExample" });
+        else chkNote(root, "dx.dxDate", { kind: "check", why: "28/08/26 is the example date in the scanner's instructions; scans before 13.69 copied it when the sheet's date boxes were empty", sugg: [""], code: "dxExample" });
+      } else if (has(dx)) dateFix("dx.dxDate", day - 45 * CHK_DAY, day, day - 3 * CHK_DAY, "the diagnosis is in the weeks up to the " + (ptca ? "PTCA" : "CAG") + " on " + chkDayText(day), "dxDate", day - 120 * CHK_DAY);
+      if (ptca && has(root.cagDate)) dateFix("cagDate", day - 90 * CHK_DAY, day, day - 3 * CHK_DAY, "the CAG comes before the PTCA (" + chkDayText(day) + "), usually within weeks", "cagDate", day - 150 * CHK_DAY);
+      const bd = chkGet(root, "blood.date");
+      if (has(bd)) dateFix("blood.date", day - 40 * CHK_DAY, day + CHK_DAY, day, "the blood report is close to the " + (ptca ? "PTCA" : "CAG") + " on " + chkDayText(day), "bloodDate", day - 120 * CHK_DAY);
+    }
+    // 4. the CAG number: "CATH 2323" is 2323; its year is the CAG's
+    const cagYearOf = yearOfDate(ptca ? (root.cagDate || root.date) : root.date);
+    if (has(root.cagNo)) {
+      const t = String(root.cagNo).trim(), cath = /^\s*cat[a-z0-9]?\s*[-:.]?\s*(\d{3,4})\s*$/i.exec(t);
+      if (cath && cagYearOf) {
+        const v = cath[1] + "/" + cagYearOf;
+        if (scan) chkFix(root, "cagNo", v, { why: "written as the cath number (" + t + "); the CAG number is that serial", sugg: [t], code: "cagCath" });
+        else chkNote(root, "cagNo", { kind: "check", why: t + " — written as the cath number; stored as " + v, sugg: [v], code: "cagCath" });
+      } else {
+        const p = cagNoParse(t);
+        if (p && !p.bad && !p.empty && p.y && cagYearOf && Number(p.y) !== cagYearOf && Math.abs(Number(p.y) - cagYearOf) <= 9) {
+          const v = p.n + "/" + cagYearOf;
+          const why = "the year " + p.y + " is not the year of the " + (ptca ? "CAG date" : "date") + " (" + cagYearOf + ")" + (String(p.y).slice(-1) === "0" && String(cagYearOf).slice(-1) === "6" ? "; 26 is often read as 20" : "");
+          if (scan && Math.abs(Number(p.y) - cagYearOf) >= 2) chkFix(root, "cagNo", v, { why: why, sugg: [t], code: "cagYear" });
+          else chkNote(root, "cagNo", { kind: "check", why: t + " — " + why, sugg: [v], code: "cagYear" });
+        }
+      }
+    }
+    // 5. serial numbers against the registry: in the range for the day, and nobody else's
+    if (ix && isFinite(day)) {
+      const serialCheck = function (path, list, digits, span, slack, label, wordOf) {
+        if (!digits) return;
+        const n = Number(digits);
+        const adhoc = ptca && list === ix.cath && chkCagSerial(root.cagNo) === n;      // an ad hoc PTCA: its CAG's own number
+        const taken = adhoc ? null : chkTaken(list, n, root.name, S.edit && S.edit.sheetOrig && S.edit.sheetOrig.id);
+        const rg = chkRangeAt(list, day, span, root.name);
+        const out = rg && (n < rg.lo - slack || n > rg.hi + slack);
+        if (!taken && !out) return;
+        const lo = rg ? rg.lo - slack : 0, hi = rg ? rg.hi + slack : 1e9;
+        const cands = chkNumberCands(digits, lo, hi, list, root.name, rg && rg.mid).map(wordOf);
+        const why = digits + (taken ? " — already " + (taken.name || "another patient") + "'s (" + taken.as + (taken.date ? ", " + taken.date : "") + ")" : "") +
+          (out ? (taken ? "; and" : " —") + " the cases saved around " + chkDayText(day) + " have " + rg.lo + "–" + rg.hi : "");
+        chkNote(root, path, { kind: "check", why: why + (cands.length ? "" : " — check it on the sheet"), sugg: cands, code: "serial" });
+      };
+      if (ptca) {
+        const n = ptcaNoNorm(root.ptcaNo);
+        if (n.kind === "full" || n.kind === "cath") {
+          serialCheck("ptcaNo", ix.cath, /^\d{4}$/.test(n.cath) ? n.cath : "", 4, 25, "Cath No.", function (c) { return n.kind === "full" ? c + "AP" + n.ptca : c; });
+          if (n.kind === "full") serialCheck("ptcaNo", ix.ap, /^\d{2,4}$/.test(n.ptca) ? n.ptca : "", 7, 12, "AP No.", function (c) { return n.cath + "AP" + c; });
+        }
+      } else if (serial && !(root.chk && root.chk.cagNo && root.chk.cagNo.code === "serial")) {
+        const p = cagNoParse(root.cagNo), yr = p && p.y ? p.y : String(cagYearOf || "");
+        serialCheck("cagNo", ix.cath, String(serial), 4, 25, "CAG No.", function (c) { return c + (yr ? "/" + yr : ""); });
+      }
+      // IPD / OPD: in order with the date (an admission may be some weeks before the procedure)
+      ["ipdNo", "ipdOpdNo"].forEach(function (k) {
+        const v = root[k]; if (!has(v)) return;
+        const ip = chkIpdOf(v); if (!ip) return;
+        const rg = chkRangeAt(ix.ipd, day, 5);
+        if (ip < 0) { chkNote(root, k, { kind: "check", why: v + " — an IPD number has five digits (or 26 and five digits)", sugg: chkNumberCands(String(v).replace(/\D/g, "").replace(/^26(?=\d{6}$)/, ""), rg ? rg.lo - CHK_IPD_BACK : 10000, rg ? rg.hi + CHK_IPD_FWD : 99999, null, null, rg && rg.mid).slice(0, 2), code: "ipd" }); return; }
+        if (rg && (ip < rg.lo - CHK_IPD_BACK || ip > rg.hi + CHK_IPD_FWD)) chkNote(root, k, { kind: "check", why: ip + " — the IPD numbers saved around " + chkDayText(day) + " run " + rg.lo + "–" + rg.hi, sugg: chkNumberCands(String(ip), rg.lo - CHK_IPD_BACK, rg.hi + CHK_IPD_FWD, null, null, rg.mid).map(String), code: "ipd" });
+      });
+    }
+    // 6. a PTCA's IPD number against its own CAG's
+    if (ptca && ix && has(root.ipdNo)) {
+      const ip = chkIpdOf(root.ipdNo);
+      const mine = S.shared.cases.filter(function (c) { return c.ptype !== "PTCA" && has(c.name) && pdSameName(c.name, root.name) && (!has(root.cagNo) || cagNoSame(c.cagNo, root.cagNo)); })[0];
+      const cip = mine ? chkIpdOf(mine.ipd) : 0;
+      if (ip > 0 && cip > 0 && ip !== cip && String(ip).length === String(cip).length) {
+        let d = 0; for (let i = 0; i < String(ip).length; i++) if (String(ip)[i] !== String(cip)[i]) d++;
+        if (d <= 2) chkNote(root, "ipdNo", { kind: "check", why: ip + " — the CAG of " + mine.name + " (" + mine.cagNo + ") was saved with IPD " + cip, sugg: [String(cip)], code: "ipdCag" });
+      }
+    }
+    // 7. writing put in one form, then what the residents have taught the app (learnGet)
+    chkTidy(root, type);
+    learnApply(root, type, mode);
+  } catch (e) { try { addLog("Notice", "Checks", "The app's own checks stopped on this case", String(e && e.message || e)); } catch (x) {} }
+}
+/* writing that means the same, put in one form without asking: ECG leads
+   ("DII, DIII" → "II, III"; "(R) V3-V6" → "RV3-RV6"; "V2V3" → "V2-V3") and LCx /
+   RCA dominance ("non-dominant" → "Non Dominant") */
+function chkLeadsTidy(v) {
+  let s = String(v == null ? "" : v);
+  s = s.replace(/\bd\s*(iii|ii|i)\b/gi, function (m, r) { return r.toUpperCase(); });
+  s = s.replace(/(?:\(\s*r\s*\)|\br)\s*v(\d)\s*([-–])\s*v(\d)/gi, "RV$1$2RV$3").replace(/\(\s*r\s*\)\s*v(\d)/gi, "RV$1").replace(/\br\s+v(\d)/gi, "RV$1");
+  s = s.replace(/\b(r?v)(\d)\s*(r?v)(\d)\b/gi, function (m, a, x, b, y) { return a + x + "-" + b + y; });
+  return s;
+}
+function chkTidy(root, type) {
+  const ecgs = [root.ecg].concat(type === "PTCA" && root.ecg2 ? [root.ecg2] : []);
+  ecgs.forEach(function (e) {
+    if (!e || typeof e !== "object") return;
+    Object.keys(e).forEach(function (k) { if (/Leads$/.test(k) && typeof e[k] === "string" && has(e[k])) { const t = chkLeadsTidy(e[k]); if (t !== e[k]) e[k] = t; } });
+  });
+  const cag = root.cag;
+  if (cag && typeof cag === "object") ["lcx", "rca"].forEach(function (k) {
+    const v = cag[k] && cag[k].dominance;
+    if (typeof v === "string" && /^\s*non[\s\-_]*dominant\s*$/i.test(v) && v !== "Non Dominant") cag[k].dominance = "Non Dominant";
+  });
+}
+
+/* ===================== corrections learned from the accuracy log ===================== */
+const LEARN_LS = "cag.learn.v1";
+function learnLocal() { try { return JSON.parse(localStorage.getItem(LEARN_LS) || "null"); } catch (e) { return null; } }
+async function learnLoad(force) {
+  if (!S.learn) { const c = learnLocal(); if (c && c.learn) S.learn = c.learn; }
+  if (!S.cfg.sheetUrl || (S.learnBusy && !force)) return;
+  const c = learnLocal();
+  if (!force && c && Date.now() - (c.got || 0) < 6 * 3600e3) return;
+  S.learnBusy = true;
+  try {
+    const r = await sheetApi("learnGet", {}, 60000);
+    if (r && r.learn) { S.learn = r.learn; try { localStorage.setItem(LEARN_LS, JSON.stringify({ got: Date.now(), learn: r.learn })); } catch (e) {} }
+  } catch (e) { S.learnErr = /unknown action/i.test(String(e && e.message)) ? "the shared sheet's script is older than 13.69" : String(e && e.message || e); }
+  S.learnBusy = false;
+}
+/* a pair the app uses: put right often enough, not undone, not argued over */
+function learnActive(p) { return p && (p.w - (p.against || 0)) >= 2 && (p.bad || 0) * 2 <= (p.ok || 0) + (p.n || 0) && String(p.a).replace(/[^a-z0-9]/gi, "").length >= 2; }
+/* …and one used without a flag: accepted three times, never undone */
+function learnTrusted(p) { return learnActive(p) && (p.ok || 0) >= 3 && !(p.bad || 0); }
+function learnPairs(fam) { return ((S.learn && S.learn.pairs) || []).filter(function (p) { return p.f === fam && learnActive(p); }); }
+/* in words, for the Scan accuracy page: what the app does with a pair now */
+function learnStatus(p) {
+  if (p.f === "device") {
+    const base = activeRoster("hardware", DEFAULT_HARDWARE) || [], name = function (t) { const k = hwNorm(t); return base.filter(function (e) { return [e.name].concat(e.aliases || []).concat(HW_KNOWN_MISREADS[hwNorm(e.name)] || []).map(hwNorm).indexOf(k) >= 0; })[0]; };
+    if (/^(pre|post)$/i.test(p.b) && /^per$/i.test(p.a)) return "built in (13.69)";
+    const a = name(p.a), b = name(p.b);
+    if (a && b && a === b && hwNorm(p.a) === hwNorm(a.name)) return "";          // the device's own name both ways: nothing to learn
+    if (a && b && a === b) return "already in the hardware list";
+    if (a) return "not used — " + a.name + " is a device of its own";
+    if (!b) return "not used — no device on the list is written “" + p.b + "”";
+  }
+  if (p.f === "leads" && chkLeadsTidy(p.a).toLowerCase().replace(/\s+/g, "") === String(p.b).toLowerCase().replace(/\s+/g, "")) return "built in (13.69)";
+  if (p.bad && p.bad * 2 > (p.ok || 0)) return "out of use (undone " + p.bad + ")";
+  return learnTrusted(p) ? "applied" : learnActive(p) ? "applied, flagged" : "not yet (needs one more)";
+}
+/* device names: a learned spelling becomes another spelling of the device the
+   residents wrote, unless it is already the name or a spelling of any device */
+function learnHwExtra(list) {
+  const pairs = learnPairs("device");
+  if (!pairs.length) return list;
+  const own = {};
+  list.forEach(function (e) { [e.name].concat(e.aliases || []).forEach(function (a) { own[hwNorm(a)] = 1; }); });
+  const add = {};
+  pairs.forEach(function (p) {
+    const from = hwNorm(p.a), to = hwNorm(p.b);
+    if (!from || own[from] || HW_TAG_RE.test(p.a) || /^\d/.test(from)) return;
+    const e = list.filter(function (x) { return [x.name].concat(x.aliases || []).map(hwNorm).indexOf(to) >= 0; })[0];
+    if (!e) return;
+    (add[e.name] = add[e.name] || []).push(p);
+    own[from] = 1;
+  });
+  if (!Object.keys(add).length) return list;
+  return list.map(function (e) {
+    const a = add[e.name]; if (!a) return e;
+    const learned = {};
+    a.forEach(function (p) { learned[hwNorm(p.a)] = p; });
+    return Object.assign({}, e, { aliases: (e.aliases || []).concat(a.map(function (p) { return p.a.toUpperCase(); })), _learned: learned });
+  });
+}
+/* other fields: a whole word read one way and saved another */
+const LEARN_FIELDS = { leads: /^ecg2?\.\w*Leads$/, sero: /^blood2?\.(hiv|hbsag|hcv)$/, operator: /^cag\.(performedBy\.\d+|supervisedBy)$/, access: /^(util\.accessSheath|proc\.access\w*)$/ };
+function learnWordFix(text, pairs) {
+  let s = String(text), used = null;
+  pairs.forEach(function (p) {
+    const re = new RegExp("(^|[\\s,;(])" + p.a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[\\s,;)])", "i");
+    if (re.test(s)) { s = s.replace(re, function (m, pre) { return pre + p.b.toUpperCase(); }); used = used || p; }
+  });
+  return used ? { text: s, p: used } : null;
+}
+function learnApply(root, type, mode) {
+  if (!root || typeof root !== "object") return;
+  const scan = mode === "scan";
+  // device names put in full from a learned spelling (hwExpandUtil keeps where)
+  const u = root.util;
+  if (u && Array.isArray(u.learnedHits)) {
+    u.learnedHits.forEach(function (h) {
+      if (!scan) return;
+      chkNote(root, h.path, { kind: h.kind || "learned", why: h.why, was: h.was, now: h.now, sugg: [h.was], code: h.code || "device", rule: h.rule || "", quiet: !!h.quiet });
+    });
+    delete u.learnedHits;
+  }
+  if (!scan) return;
+  // words in the other fields
+  Object.keys(LEARN_FIELDS).forEach(function (fam) {
+    const pairs = learnPairs(fam); if (!pairs.length) return;
+    const visit = function (o, pre) {
+      if (!o || typeof o !== "object") return;
+      Object.keys(o).forEach(function (k) {
+        const p = pre ? pre + "." + k : k;
+        if (/^(chk|flagLog|flagRead|unsure|readBy)$/.test(k)) return;
+        if (o[k] && typeof o[k] === "object") { visit(o[k], p); return; }
+        if (typeof o[k] !== "string" || !has(o[k]) || !LEARN_FIELDS[fam].test(p)) return;
+        const r = learnWordFix(o[k], pairs);
+        if (!r) return;
+        const was = o[k];
+        o[k] = fam === "operator" ? matchOperator(r.text) : r.text;
+        chkNote(root, p, { kind: "learned", was: was, now: o[k], why: "residents corrected “" + r.p.a + "” to “" + r.p.b + "” " + (r.p.n || 0) + " time" + (r.p.n === 1 ? "" : "s") + " before" + (r.p.ok ? "; kept " + r.p.ok + " since" : ""), sugg: [was], code: fam, rule: r.p.a + "→" + r.p.b, quiet: learnTrusted(r.p) });
+      });
+    };
+    visit(root, "");
+  });
+}
+
+/* ---- on the review screen ---- */
+function chkRoot() { try { return unsureRoot(); } catch (e) { return null; } }
+function chkInfo(path) { const r = chkRoot(); return r && r.chk ? r.chk[unsureNorm(path)] || null : null; }
+/* the reason under a flag, with the values to take in one tap */
+function chkCardHtml(path) {
+  const c = chkInfo(path); if (!c) return "";
+  const r = chkRoot(), cur = flagValueText(chkGet(r, unsureNorm(path)));
+  const opts = (c.sugg || []).filter(function (v, i, a) { return a.indexOf(v) === i && String(v) !== String(cur); });
+  return `<div class="chkwhy ${c.kind === "check" ? "chk-q" : "chk-fix"}">${c.kind === "check" ? "" : `<b>${c.kind === "learned" ? "Learned fix" : "Put right by the app"}</b> · `}${esc2(c.why || "")}${c.kind !== "check" && c.was != null ? esc2(" — read as “" + (c.was || "blank") + "”") : ""}
+    ${opts.length ? `<div class="btns">${opts.map(function (v) { return `<button type="button" class="b" onclick="chkUse('${esc2(unsureNorm(path))}',${esc2(JSON.stringify(String(v)))})">${esc2(c.was != null && String(v) === String(c.was) ? "Use “" + (v || "blank") + "” as read" : "Use " + (v || "blank"))}</button>`; }).join("")}</div>` : ""}</div>`;
+}
+/* take one of the offered values: the flag is settled as changed (or as looking right, when it is the value already shown) */
+function chkUse(path, v) {
+  const r = chkRoot(); if (!r) return;
+  const p = unsureNorm(path), cur = chkGet(r, p);
+  if (String(cur) === String(v)) { unsureClear(p, "ok"); render(); return; }
+  unsureClear(p, "changed");
+  chkPut(r, p, v);
+  if (r.chk && r.chk[p]) r.chk[p].took = String(v);
+  render();
+}
+/* the panel at the top of the review: what the app put right or wants checked */
+function chkPanel(root) {
+  if (!root || !root.chk) return "";
+  const keys = Object.keys(root.chk).filter(function (p) { const c = root.chk[p]; return c && !c.quiet; });
+  if (!keys.length) return "";
+  const open = keys.filter(function (p) { return !(root.flagLog && root.flagLog[p]); });
+  const word = function (p) { try { return unsureLabel(p); } catch (e) { return p; } };
+  return `<div class="warn ${open.length ? "amber" : "blue"}"><b>Checked by the app</b> — ${open.length ? open.length + " to look at" : "all settled"} (no Gemini: dates against the upload day, case numbers against the saved cases, and fixes the residents have made before).
+    <ul class="chklist">${keys.map(function (p) {
+      const c = root.chk[p], done = root.flagLog && root.flagLog[p];
+      return `<li class="${done ? "done" : ""}"><b>${esc2(word(p))}</b>: ${c.kind === "check" ? "" : `${esc2(c.was || "blank")} → ${esc2(flagValueText(chkGet(root, p)) || "blank")} — `}${esc2(c.why || "")}${c.kind === "learned" ? " (learned)" : ""}${done ? ` <span class="hint">(${done.d === "ok" ? "looked right" : "changed"})</span>` : ""}</li>`;
+    }).join("")}</ul></div>`;
+}
+/* after the registry list arrives: the number checks of the case on screen */
+function chkAfterList() {
+  try {
+    if (S.step !== "review" && S.step !== "ptcaReview") return;
+    const r = S.step === "ptcaReview" ? S.P : S.D;
+    if (!r || r._chkReg === (S.shared && S.shared.at)) return;
+    r._chkReg = S.shared && S.shared.at;
+    chkCase(r, S.step === "ptcaReview" ? "PTCA" : "CAG", "saved");
+  } catch (e) {}
+}
+
+/* ===================== the saved cases, checked the same way ===================== */
+function chkListFindings() {
+  const ix = chkIndex(); if (!ix) return [];
+  const out = [];
+  (S.shared.cases || []).forEach(function (c) {
+    const f = [], ptca = c.ptype === "PTCA";
+    const day = chkDateOf(c.date), loose = parseLooseDate(c.date), dayL = loose ? new Date(loose.y, loose.m - 1, loose.d).getTime() : NaN;
+    let serial = 0;
+    if (ptca) { const n = ptcaNoNorm(c.ptcaNo); if ((n.kind === "full" || n.kind === "cath") && /^\d{4}$/.test(n.cath)) serial = Number(n.cath); }
+    else serial = chkCagSerial(c.cagNo);
+    // the date against the serials saved near this one
+    let inDoubt = false;
+    if (serial && has(c.date)) {
+      const tE = chkDayOfSerial(ix.cath, serial, 12, c.name);
+      const t = isFinite(day) ? day : dayL;
+      if (isFinite(tE) && (!isFinite(t) || Math.abs(t - tE) > 12 * CHK_DAY)) {
+        inDoubt = true;
+        const r = chkDateRepair(c.date, tE - 10 * CHK_DAY, tE + 10 * CHK_DAY, tE);
+        f.push({ field: "Date", v: c.date, why: (ptca ? "Cath" : "CAG") + " numbers near " + serial + " were done around " + chkDayText(tE), sugg: r ? (r.fix ? [r.fix] : []).concat(r.sugg || []).slice(0, 2) : [] });
+      }
+    }
+    // a CAG number's year
+    const cn = String(c.cagNo || "").trim(), cp = cagNoParse(cn), yr = yearOfDate(c.date);
+    if (/^\s*cat/i.test(cn)) f.push({ field: "CAG No.", v: cn, why: "written as the cath number", sugg: [chkCagSerial(cn) + "/" + (yr || 2026)] });
+    else if (cp && !cp.bad && !cp.empty && cp.y && (Number(cp.y) < 2015 || Number(cp.y) > 2035)) f.push({ field: "CAG No.", v: cn, why: "not a CAG number — a digit is missing or one too many", sugg: [] });
+    else if (cp && !cp.bad && !cp.empty && cp.y && yr && Number(cp.y) !== yr) f.push({ field: "CAG No.", v: cn, why: "the year " + cp.y + " is not the case's (" + yr + ")", sugg: [cp.n + "/" + yr] });
+    else if (cn && cp && cp.bad) f.push({ field: "CAG No.", v: cn, why: "not a CAG number — a digit is missing or one too many", sugg: [] });
+    // the serial: somebody else's, or far from its date (not when the date itself is in doubt)
+    const t0 = inDoubt ? NaN : isFinite(day) ? day : dayL;
+    const dupe = function (list, n, label) {
+      if (ptca && list === ix.cath && chkCagSerial(c.cagNo) === n) return;          // an ad hoc PTCA: its CAG's own number
+      const o = chkTaken(list, n, c.name, c.id); if (o) f.push({ field: label, v: String(n), why: "also " + o.name + "'s (" + o.as + ")", sugg: [] });
+    };
+    if (serial) dupe(ix.cath, serial, ptca ? "Cath No." : "CAG No.");
+    if (serial && isFinite(t0)) {
+      const rg = chkRangeAt(ix.cath, t0, 4, c.name);
+      if (rg && (serial < rg.lo - 25 || serial > rg.hi + 25)) f.push({ field: ptca ? "Cath No." : "CAG No.", v: String(serial), why: "the cases saved around " + chkDayText(t0) + " have " + rg.lo + "–" + rg.hi, sugg: chkNumberCands(String(serial), rg.lo - 25, rg.hi + 25, ix.cath, c.name, rg.mid) });
+    }
+    if (ptca) {
+      const n = ptcaNoNorm(c.ptcaNo);
+      if (n.kind === "full" && isFinite(t0)) {
+        const ap = Number(n.ptca), rg = chkRangeAt(ix.ap, t0, 7, c.name);
+        if (rg && (ap < rg.lo - 12 || ap > rg.hi + 12)) f.push({ field: "AP No.", v: c.ptcaNo, why: "the AP numbers saved around " + chkDayText(t0) + " run " + rg.lo + "–" + rg.hi, sugg: chkNumberCands(n.ptca, rg.lo - 12, rg.hi + 12, ix.ap, c.name, rg.mid).map(function (x) { return n.cath + "AP" + x; }) });
+        dupe(ix.ap, ap, "AP No.");
+      } else if (has(c.ptcaNo) && n.kind !== "full") f.push({ field: "PTCA No.", v: c.ptcaNo, why: "not in the form cath number + AP + PTCA number", sugg: [] });
+    }
+    // the diagnosis date (in the Clinical Diagnosis column, in brackets)
+    const dxm = /\((\d{1,2}\/\d{1,2}\/\d{2,4})\)/.exec(String(c.dx || ""));
+    if (dxm && isFinite(t0)) {
+      if (CHK_EXAMPLE_DX.test(dxm[1]) && Math.abs(t0 - chkDateOf("28/08/26")) > 45 * CHK_DAY) f.push({ field: "Diagnosis date", v: dxm[1], why: "28/08/26 is the example date in the scanner's instructions — the sheet's date boxes were probably empty", sugg: [""] });
+      else { const r = chkDateRepair(dxm[1], t0 - 45 * CHK_DAY, t0, t0 - 3 * CHK_DAY); if (r && (r.fix || r.sugg.length)) f.push({ field: "Diagnosis date", v: dxm[1], why: "not in the weeks before the " + (ptca ? "PTCA" : "CAG") + " (" + c.date + ")", sugg: (r.fix ? [r.fix] : []).concat(r.sugg).slice(0, 2) }); }
+    }
+    // the IPD number: odd length, or far from its date
+    const ip = chkIpdOf(c.ipd);
+    if (ip < 0) f.push({ field: "IPD No.", v: c.ipd, why: "an IPD number has five digits (or 26 and five)", sugg: [] });
+    else if (ip > 0 && isFinite(t0)) {
+      const rg = chkRangeAt(ix.ipd, t0, 5, c.name);
+      if (rg && (ip < rg.lo - CHK_IPD_BACK || ip > rg.hi + CHK_IPD_FWD)) f.push({ field: "IPD No.", v: String(ip), why: "the IPD numbers saved around " + chkDayText(t0) + " run " + rg.lo + "–" + rg.hi, sugg: chkNumberCands(String(ip), rg.lo - CHK_IPD_BACK, rg.hi + CHK_IPD_FWD, null, null, rg.mid) });
+    }
+    // a PTCA's IPD against its own CAG's
+    if (ptca && ip > 0) {
+      const mine = (S.shared.cases || []).filter(function (x) { return x.ptype !== "PTCA" && has(x.name) && pdSameName(x.name, c.name) && (!has(c.cagNo) || cagNoSame(x.cagNo, c.cagNo)); })[0];
+      const cip = mine ? chkIpdOf(mine.ipd) : 0;
+      if (cip > 0 && cip !== ip && String(cip).length === String(ip).length && String(ip).split("").filter(function (d, i) { return d !== String(cip)[i]; }).length <= 2) {
+        for (let k = f.length - 1; k >= 0; k--) if (f[k].field === "IPD No.") f.splice(k, 1);
+        f.push({ field: "IPD No.", v: String(ip), why: "the CAG of " + mine.name + " (" + mine.cagNo + ") has IPD " + cip, sugg: [String(cip)] });
+      }
+    }
+    if (f.length) out.push({ c: c, f: f });
+  });
+  return out;
+}
+
 
 /* ============ 13.52: the PTCA diagram sheet, checked against the case ============
    The diagram sheet (heart drawing, stent marked, sticker pasted, name, Cath
@@ -9987,6 +10618,7 @@ function ptcaMergeOf(have) {
   ptcaAfterMerge(merged);
   ptcaNumbersFill(merged, S.res);
   ptcaDateFill(merged, S.res);
+  chkCase(merged, "PTCA", "scan");                  // 13.69: dates, numbers, corrections learned
   rwmaFlag(merged);
   // the target-vessel plan: which balloon predilated which lesion, which
   // stent went where, which balloon postdilated which stent — derived from
@@ -10749,7 +11381,7 @@ function rvCard(f, i, L, phone) {
   const thumb = crop ? "" : phone && hasImg && im.thumb ? `<button type="button" class="rvthumb" onclick="rvShowSheet('${f.slot}')" aria-label="View the full sheet"><img src="${im.thumb}" alt=""></button>` : "";
   return `<div class="rvc">${thumb}
     <div class="rvch">${phone ? `<b class="rvof">Check ${i + 1} of ${L}</b>` : ""}<span class="rvlab">${esc2(f.label)}</span><span class="rvsh">${esc2(rvSheetTitle(f.slot))}</span></div>
-    ${crop}${rvEditor(f)}
+    ${chkCardHtml(f.n)}${crop}${rvEditor(f)}
     <div class="rvcb"><button type="button" class="b live" onclick="rvOk('${f.n}')">Looks right</button>
       <button type="button" class="b" onclick="rvJump('${f.n}')">Go to field</button>
       ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div></div>`;
@@ -12425,7 +13057,7 @@ function accPeriod() {
 }
 function accSetPeriod(k) { const A = S.acc = S.acc || {}; A.period = k; if (k === "custom" && !A.from) { A.from = accPeriodIso(6); A.to = accPeriodIso(0); } render(); if (k === "custom" || k === "last") accLoad(true); }
 function accSetDate(which, v) { const A = S.acc = S.acc || {}; if (!/^\d{4}-\d\d-\d\d$/.test(v)) return; A[which] = v; render(); accLoad(true); }
-function openAcc() { S.step = "accuracy"; S.navMore = false; S.costs = S.costs || {}; S.acc = S.acc || {}; render(); accLoad(false); }
+function openAcc() { S.step = "accuracy"; S.navMore = false; S.costs = S.costs || {}; S.acc = S.acc || {}; render(); accLoad(false); learnLoad(true).then(render); loadShared(false); }
 function viewAcc() {
   const A = S.acc || {}, per = accPeriod(), cur = A.period || "24h";
   const pick = function (k, t) { return `<button type="button" class="b${cur === k ? " on" : ""}" onclick="accSetPeriod('${k}')">${t}</button>`; };
@@ -12435,7 +13067,7 @@ function viewAcc() {
     ${per.custom ? `<div class="row" style="margin:4px 0 8px"><label class="fld" style="flex:1 1 140px"><span>From</span><input type="date" value="${esc2(per.f)}" max="${accPeriodIso(0)}" onchange="accSetDate('from',this.value)"></label>
       <label class="fld" style="flex:1 1 140px"><span>To</span><input type="date" value="${esc2(per.t)}" max="${accPeriodIso(0)}" onchange="accSetDate('to',this.value)"></label></div>` : ""}
     <p class="hint" style="margin:0 0 6px">Showing ${esc2(per.word)}.</p>
-    ${accHtml(per)}${accTrainHtml(A.train)}</div>`;
+    ${accHtml(per)}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
 }
 function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs || {}; render(); costLoad(false); }
 /* ==== 13.62 — Scan accuracy ====
@@ -12449,7 +13081,9 @@ function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs ||
    Fields = filled in either version; Wrong = a scanned value corrected or
    removed; Missed = a value the scan left empty and a resident filled. */
 const ACC_STORE = "cagAccSnaps", ACC_KEEP = 25, ACC_DAYS = 30;
-const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt)$/;
+const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
+/* 13.69: two values that differ only in writing — "30-35" / "30-35%", "non-dominant" / "non dominant" */
+function accFmt(v) { return String(v == null ? "" : v).toLowerCase().replace(/[%\s\-–.]/g, ""); }
 /* what applyCagToPtca fills from the CAG: left out of a PTCA whose as-scanned
    copy had to be rebuilt without it (an inbox draft opened on another phone) */
 const ACC_CAG_FILLED = /^(name|age|height|weight|sex|ipdOpdNo|ipdNo|opdNo|cagNo|cagDate|cagFinding|blood|echo|valves|rwma|doppler|dx|past|rf|quick|cagr)$/;
@@ -12531,6 +13165,18 @@ function accSnapOf(obj, type, extra) {
   });
   return Object.assign({ type: type, at: Date.now(), base: accCopy(obj), slots: slots, leaves: leaves, filled: filled, lay: lay, rb: rb, th: th, pa: pa, saved: 0, app: APP_VERSION }, extra || {});
 }
+/* 13.69: a saved case opened again (from the registry or this phone): what the
+   resident changes now is logged too (route "registry fix" — left out of the
+   accuracy rates, read by the learning) */
+function accStartEdit(obj, type, orig, source) {
+  if (!obj || obj._accId && /^b:/.test(obj._accId)) return;
+  const key = String((orig && (orig.id || orig.ptcaNo || orig.cagNo || orig.name)) || Date.now().toString(36)).replace(/\s+/g, "_").slice(0, 60);
+  const id = "r:" + key;
+  obj._accId = id;
+  const o = accSnaps();
+  o[id] = { type: type, at: Date.now(), base: accCopy(obj), slots: [], leaves: {}, filled: {}, lay: {}, rb: {}, th: {}, pa: {}, saved: 0, app: APP_VERSION, route: "registry fix (" + (source || "saved") + ")" };
+  accSnapsPut(o);
+}
 function accStart(obj, type) {
   try {
     if (!obj) return;
@@ -12603,7 +13249,7 @@ function accDiff(sn, fin) {
     const P = per[sl] = per[sl] || { m: sn.rb[sl] || "", t: sn.th[sl] || "", r: sn.pa[sl] || "", f: (sn.lay || {})[sl] || "", n: 0, w: 0, a: 0 };
     const sc = accSectionOf(sn.type, k), Q = sect[sc] = sect[sc] || { n: 0, w: 0, a: 0 };
     n++; P.n++; Q.n++;
-    if (x === y) return;
+    if (x === y || accFmt(x) === accFmt(y)) return;
     if (x) { w++; P.w++; Q.w++; } else { a++; P.a++; Q.a++; }
     changes.push(k + ": " + (x ? x.slice(0, 60) : "(empty)") + " → " + (y ? y.slice(0, 60) : "(empty)"));
   });
@@ -12635,9 +13281,21 @@ function accOnSave(rec) {
     body.changes = String(body.changes || "") + (keys.length ? "\n[flags: " + okN + " looked right, " + (keys.length - okN) + " changed]\n" +
       keys.map(function (p) { return (fl[p].d === "ok" ? "flag ok " : "flag changed ") + p + ": " + (fl[p].read || "(empty)") + (fl[p].d === "ok" ? "" : " → " + (fl[p].v || "(empty)")); }).join("\n") : "");
   }
-  body.train = { final: fin, scanned: sn.base };
+  // 13.69: what the app put right or flagged on its own — the next round of learning reads
+  // these with the flags' outcome (kept, or put back)
+  const ck = fin && fin.chk && typeof fin.chk === "object" ? fin.chk : null;
+  if (ck) {
+    const lines = Object.keys(ck).map(function (p) {
+      const c = ck[p] || {}, now = c.now != null ? c.now : flagValueText(chkGet(fin, p));
+      if (c.kind === "check") return "checked " + p + ": " + (flagValueText(chkGet(fin, p)) || "(empty)") + " → " + (flagValueText(chkGet(fin, p)) || "(empty)") + " [" + (c.code || "check") + " check" + (c.sugg && c.sugg.length ? "; offered " + c.sugg.join(" / ") : "") + "]";
+      return (c.kind === "learned" ? "learned " : "checked ") + p + ": " + (c.was || "(empty)") + " → " + (now || "(empty)") + " [" + (c.kind === "learned" ? (c.rule || c.code || "") : (c.code || "fixed")) + "]";
+    });
+    if (lines.length) body.changes = String(body.changes || "") + "\n[checked by the app: " + lines.length + "]\n" + lines.join("\n");
+  }
+  if (sn.route) body.route = sn.route;
+  body.train = id.indexOf("r:") === 0 ? null : { final: fin, scanned: sn.base };
   const phone = id.indexOf("p:") === 0;
-  if (phone) {
+  if (phone && body.train) {
     body.train.readBy = sn.rb;
     body.train.readings = {}; sn.slots.forEach(function (k) { if (S.res[k]) body.train.readings[k] = S.res[k]; });
   }
@@ -12696,6 +13354,7 @@ async function accTrainMirror(email) {
   A.tBusy = false; render();
 }
 function accPct(x, n) { return n ? (Math.round(x * 1000 / n) / 10) + "%" : "—"; }
+function accNotScan(r) { return /manual|registry/i.test(String(r && r.route || "")) || /^(m|r):/.test(String(r && r.id || "")); }
 const ACC_ROUTE_WORD = { phone: "Phone — read now", sheet: "Inbox — read at once", night: "Inbox — night queue", inbox: "Inbox (before 13.62)" };
 const ACC_THINK_WORD = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", auto: "Model's own", none: "None (refused)", "?": "Not recorded" };
 function accHtml(per) {
@@ -12703,7 +13362,10 @@ function accHtml(per) {
   let h = `<p class="hint">Each saved case is compared with the report as scanned. <b>Wrong</b>: a scanned value the resident corrected or deleted. <b>Missed</b>: a value the scan left empty that the resident filled in. Counted over the filled values of both versions; sheets are credited to the model and thinking level that read them. A case saved again updates its own count.</p>`;
   if (A.err) return h + `<div class="warn err">${esc2(A.err)}</div>`;
   if (!A.rows) return h + `<p class="hint">${A.busy ? "Loading…" : "Not loaded."}</p>`;
-  const rows = A.rows.filter(function (r) { return r.at >= per.from && r.at < per.to; });
+  const all = A.rows.filter(function (r) { return r.at >= per.from && r.at < per.to; });
+  // 13.69: corrections logged by hand and fixes to saved cases are not scans — kept for learning, left out of the rates
+  const rows = all.filter(function (r) { return !accNotScan(r); }), aside = all.length - rows.length;
+  if (aside) h += `<p class="hint">${aside} more row${aside === 1 ? "" : "s"} in this period ${aside === 1 ? "is a correction" : "are corrections"} logged by hand or made to a saved case — used for the learning below, not counted here.</p>`;
   if (!rows.length) return h + `<p class="hint">No scanned case saved in ${esc2(per.word)} yet. Counting starts with cases built from scans on app 13.62.</p>`;
   const T = rows.reduce(function (t, r) { t.n += r.n; t.w += r.w; t.a += r.a; return t; }, { n: 0, w: 0, a: 0 });
   h += `<div class="costtiles">
@@ -12766,8 +13428,10 @@ function accHtml(per) {
   rows.forEach(function (r) {
     const seen = {};
     String(r.changes || "").split("\n").forEach(function (ln) {
-      if (!ln || ln.charAt(0) === "[") return;
-      const k = ln.split(":")[0].replace(/\[\d+\]/g, "[ ]"); if (seen[k]) return; seen[k] = 1;
+      if (!ln || ln.charAt(0) === "[" || /^(flag |checked |learned |note:)/.test(ln)) return;
+      const k = ln.split(":")[0].replace(/\[\d+\]/g, "[ ]"); if (seen[k] || /(^|\.)(flagLog|flagRead|chk|imageUrl|uploadedHash|expanded|dateNote|dateFront)(\.|\[|$)/.test(k)) return;
+      const ab = ln.slice(ln.indexOf(":") + 1).split(" → "); if (ab.length === 2 && accFmt(ab[0].replace("(empty)", "")) === accFmt(ab[1].replace("(empty)", ""))) return;
+      seen[k] = 1;
       F[k] = (F[k] || 0) + 1;
     });
   });
@@ -12775,6 +13439,50 @@ function accHtml(per) {
   if (top.length) h += `<h3>Fields changed most often</h3><div class="tblwrap"><table class="costtbl"><tr><th>Field</th><th>Cases</th></tr>` +
     top.map(function (k) { return tline(["<code>" + esc2(k) + "</code>", F[k] + " of " + rows.length]); }).join("") + `</table></div>
     <p class="hint">The full list of changes for each case — old value → new value — is on the shared sheet's <b>Scan accuracy</b> tab.</p>`;
+  return h;
+}
+/* 13.69 — what the app has learned from the corrections (the script reads the Scan accuracy tab) */
+const LEARN_FAM_WORD = { device: "Device name", leads: "ECG leads", operator: "Operator", sero: "HIV / HBsAg / HCV", access: "Access", dominance: "Dominance" };
+function learnHtml() {
+  const L = S.learn;
+  let h = `<h3>What the app has learned</h3>`;
+  if (!L) return h + `<p class="hint">${S.learnBusy ? "Loading…" : S.learnErr ? "Not loaded: " + esc2(S.learnErr) + "." : "Not loaded yet."}</p>`;
+  const pairs = (L.pairs || []).filter(function (p) { return p.w > 0 && learnStatus(p) !== ""; });
+  const tline = function (cells) { return "<tr>" + cells.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; };
+  h += `<p class="hint">From ${L.rows} rows of the Scan accuracy tab (${(L.cases || {}).CAG || 0} CAG and ${(L.cases || {}).PTCA || 0} PTCA saved by residents, the rest corrections logged by hand or made to saved cases), as of ${esc2(L.at || "")}. A word put right the same way at least twice (once, when the correction was checked by hand) is put right on the next scans too, without Gemini, and flagged so a resident can keep or undo it. After three keeps and no undo it is applied without a flag; each undo counts against it, and one undone more often than kept or corrected is no longer used.</p>`;
+  if (pairs.length) h += `<div class="tblwrap"><table class="costtbl"><tr><th>Read as</th><th>Put right to</th><th>Field</th><th>Times</th><th>Now</th></tr>` +
+    pairs.slice(0, 40).map(function (p) {
+      const st = learnStatus(p);
+      return tline(["<code>" + esc2(p.a) + "</code>", "<code>" + esc2(p.b) + "</code>", esc2(LEARN_FAM_WORD[p.f] || p.f), p.n + (p.ok ? " · kept " + p.ok : "") + (p.bad ? " · undone " + p.bad : ""), esc2(st)]);
+    }).join("") + `</table></div>
+    <p class="hint">Device spellings join the hardware list (Settings) on this phone only while they are learned; a spelling that is already another device's name is never taken. Weight: a resident's correction 1, one checked by hand 2.</p>`;
+  const D = L.digits || {}, dl = function (o) { return Object.keys(o || {}).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 6).map(function (k) { return "<b>" + esc2(k.replace(">", " read for ")).replace(/^(\d) read for (\d)$/, "$2 read as $1") + "</b> × " + o[k]; }).join(", "); };
+  if (Object.keys(D.date || {}).length || Object.keys(D.num || {}).length) h += `<p class="hint"><b>Digits misread</b> (the app tries these first when a date or a number does not fit) — in dates: ${dl(D.date) || "none"}; in case numbers: ${dl(D.num) || "none"}.</p>`;
+  const tk = (L.ticks || []).filter(function (t) { return t.add >= 3; });
+  if (tk.length) h += `<p class="hint"><b>Boxes the residents tick that the scan left empty</b>: ${tk.map(function (t) { return esc2(t.t + " " + (unsureLabel(t.p.replace(/\.#/g, "")) || t.p)) + " (" + t.add + " of " + t.of + ")"; }).join("; ")} — check these on the sheet; the scanner may be missing faint ticks there.</p>`;
+  const ck = L.checks || {}, ks = Object.keys(ck);
+  const CK_WORD = { date: "dates put right", dxDate: "diagnosis dates put right", cagDate: "CAG dates put right", bloodDate: "blood dates put right", cagYear: "CAG-number years put right", cagCath: "CATH numbers put right", size: "sizes put right", dxExample: "example dates cleared", dateSerial: "dates flagged against their number", serial: "case numbers flagged", ipd: "IPD numbers flagged", ipdCag: "IPD numbers flagged against the CAG" };
+  if (ks.length || (L.learned && L.learned.applied)) h += `<p class="hint"><b>The app's own checks so far</b>: ${ks.map(function (k) { const c = ck[k]; return esc2(CK_WORD[k] || k) + " " + (c.applied ? c.applied + " (kept " + c.ok + ", undone " + c.undone + ")" : "") + (c.flagged ? c.flagged + " (corrected " + c.caught + ", looked right " + c.passed + ")" : ""); }).join("; ")}${L.learned && L.learned.applied ? (ks.length ? "; " : "") + "learned fixes " + L.learned.applied + " (kept " + L.learned.ok + ", undone " + L.learned.undone + ")" : ""}.</p>`;
+  return h + `<div class="btns"><button class="b" onclick="learnLoad(true).then(render)" ${S.learnBusy ? "disabled" : ""}>${S.learnBusy ? "Reading the log…" : "Learn again now"}</button></div>`;
+}
+/* 13.69 — the saved cases, checked the same way as a new scan */
+function chkListHtml() {
+  let h = `<h3>Possible errors in saved cases</h3>`;
+  if (!S.shared || !S.shared.cases) return h + `<p class="hint">${S.shared && S.shared.busy ? "Loading the registry…" : "Open the registry once to check the saved cases."}</p>`;
+  const L = chkListFindings().sort(function (x, y) {
+    const t = function (c) { const p = parseLooseDate(c.date); return p ? new Date(p.y, p.m - 1, p.d).getTime() : 0; };
+    return t(y.c) - t(x.c) || String(y.c.savedAt || "").localeCompare(String(x.c.savedAt || ""));
+  });
+  if (!L.length) return h + `<p class="hint">Nothing found in the ${S.shared.cases.length} saved cases.</p>`;
+  const show = S.chkAll ? L : L.slice(0, 25);
+  h += `<p class="hint">${L.length} of the ${S.shared.cases.length} saved cases have a date or number that does not fit the cases saved around it (dates against the cath / CAG numbers, numbers against the dates), the example date in the diagnosis, or a CAG number's year that is not the case's. The suggestion is what one of the scanner's usual slips gives — check it on the sheet. <b>Open</b> shows the case with these flagged; correcting it there is logged for the learning.</p>
+    <div class="tblwrap"><table class="costtbl"><tr><th>Case</th><th>What does not fit</th></tr>` +
+    show.map(function (x) {
+      const c = x.c;
+      return `<tr><td><b>${esc2(c.name || "(no name)")}</b><span class="acc2">${esc2(c.ptype + " " + (c.ptype === "PTCA" ? c.ptcaNo : c.cagNo) + (c.date ? " · " + c.date : ""))}</span>
+          <button class="b" style="margin-top:4px" onclick="editSharedCase('${esc2(c.id)}')" ${S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening…" : "Open"}</button></td>
+        <td>${x.f.map(function (f) { return `<div><b>${esc2(f.field)}</b> ${esc2(f.v || "")} — ${esc2(f.why)}${f.sugg && f.sugg.length ? ` → <b>${esc2(f.sugg.map(function (v) { return v || "blank"; }).join(" or "))}</b>?` : ""}</div>`; }).join("")}</td></tr>`;
+    }).join("") + `</table></div>` + (L.length > show.length ? `<div class="btns"><button class="b" onclick="S.chkAll=true;render()">Show all ${L.length}</button></div>` : "");
   return h;
 }
 async function costLoad(force) {
@@ -13100,7 +13808,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.68", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.69", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -13166,6 +13874,7 @@ async function loadShared(force) {
     S.shared.at = Date.now();
   } catch (e) { S.shared.err = e.message || String(e); }
   S.shared.busy = false;
+  chkAfterList();          // 13.69
   render();
 }
 /* The OT-list approval id from a stored label or from the ticked boxes. */
@@ -13671,6 +14380,7 @@ function viewReview() {
   h += batchPanel();
   h += `<div class="warn">Check every value against the sheet before issuing. Handwriting recognition can misread digits.</div>`;
   h += cagNumberPanel(D);
+  h += chkPanel(D);                     // 13.69
   h += readByPanel(D);
   h += unsurePanel();
   h += `<span data-jump="d1"></span>` + diagramPanel(D);
@@ -14104,6 +14814,7 @@ function viewPtcaReview() {
   h += batchPanel();
   h += `<div class="warn">PTCA & stenting report. Check every value against the sheet before issuing — handwriting recognition can misread digits.</div>`;
   h += ptcaNumberPanel(P);
+  h += chkPanel(P);                     // 13.69
   h += ptcaDiagramTopPanel(P);
   h += readByPanel(P);
   h += unsurePanel();
@@ -14945,6 +15656,7 @@ async function openBatchCase(caseId) {
   S.batch.open = "";
   if (S.batch.canEdit) sheetApi("batchMark", { caseId: caseId, mark: "opened", by: S.cfg.userName || "" }).catch(function () {});
   if (restored) {
+    try { chkCase(ptca ? S.P : S.D, ptca ? "PTCA" : "CAG", "saved"); } catch (e) {}     // 13.69
     accStartRestored(ptca ? S.P : S.D, ptca ? "PTCA" : "CAG", "b:" + j.caseId);
     // the draft / registry copy already holds the merged, corrected case
     S.step = ptca ? "ptcaReview" : "review";
@@ -17546,6 +18258,7 @@ window.addEventListener("DOMContentLoaded", function () {
   setTimeout(mcMaybeRefresh, 800);
   setTimeout(function () { batchPushPrompts(false); }, 2500);
   setTimeout(function () { loadRosters(false).then(function (ok) { if (ok && S.step === "settings") render(); }); }, 1200);
+  setTimeout(function () { learnLoad(false); }, 2200);          // 13.69: the corrections learned
   setInterval(mcMaybeRefresh, 5 * 60000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { mcMaybeRefresh(); loadRosters(false); } });
 });
