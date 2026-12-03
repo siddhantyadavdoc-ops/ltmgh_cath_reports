@@ -9913,13 +9913,22 @@ function chkIndex() {
     if (ip > 0) ix.ipd.push(Object.assign({ n: ip, as: "IPD " + ip }, who));
     if (op > 0) ix.opd.push(Object.assign({ n: op, as: "OPD " + op }, who));
   });
+  // a saved case whose date does not fit its cath / CAG number (06/01/26 among November's
+  // numbers) is itself in doubt: it is left out when the range of a day is worked out
+  const odd = {};
+  ix.cath.forEach(function (e) {
+    if (!isFinite(e.t)) return;
+    const near = ix.cath.filter(function (x) { return x !== e && isFinite(x.t) && Math.abs(x.n - e.n) <= 12; }).map(function (x) { return x.t; }).sort(function (a, b) { return a - b; });
+    if (near.length >= 3 && Math.abs(e.t - near[Math.floor(near.length / 2)]) > 12 * CHK_DAY) odd[e.id] = 1;
+  });
+  ["cath", "ap", "ipd", "opd"].forEach(function (k) { ix[k].forEach(function (e) { if (odd[e.id]) e.odd = true; }); });
   S._chkIx = ix;
   return ix;
 }
 /* the numbers saved within `days` of a day: their 10th–90th percentile */
 function chkRangeAt(list, t, days, notName) {
   if (!isFinite(t)) return null;
-  const v = list.filter(function (e) { return isFinite(e.t) && Math.abs(e.t - t) <= days * CHK_DAY && !(notName && pdSameName(e.name, notName)); })
+  const v = list.filter(function (e) { return isFinite(e.t) && !e.odd && Math.abs(e.t - t) <= days * CHK_DAY && !(notName && pdSameName(e.name, notName)); })
     .map(function (e) { return e.n; }).sort(function (a, b) { return a - b; });
   if (v.length < 4) return null;
   const q = function (f) { return v[Math.round(f * (v.length - 1))]; };
@@ -9927,7 +9936,7 @@ function chkRangeAt(list, t, days, notName) {
 }
 /* the day the serials near this one were done (median of the saved cases within ±span) */
 function chkDayOfSerial(list, n, span, notName) {
-  const t = list.filter(function (e) { return isFinite(e.t) && Math.abs(e.n - n) <= span && !(notName && pdSameName(e.name, notName)); })
+  const t = list.filter(function (e) { return isFinite(e.t) && !e.odd && Math.abs(e.n - n) <= span && !(notName && pdSameName(e.name, notName)); })
     .map(function (e) { return e.t; }).sort(function (a, b) { return a - b; });
   if (t.length < 3) return NaN;
   return t[Math.floor(t.length / 2)];
@@ -10004,9 +10013,12 @@ function chkCase(root, type, mode) {
     else serial = chkCagSerial(root.cagNo);
     const tE = ix && serial ? chkDayOfSerial(ix.cath, serial, 12, root.name) : NaN;
     const fitsSerial = function (v) { const t = chkDateOf(v); return isFinite(t) && isFinite(tE) && Math.abs(t - tE) <= 12 * CHK_DAY; };
-    // 1. the case's own date: in the weeks before the sheets were uploaded (unless it fits its number)
+    // 1. the case's own date: in the weeks before the sheets were uploaded (unless it fits its
+    //    number) — not for an old case scanned late, whose number is far below the recent ones
     const dPaths = ptca ? ["date", "util.date"] : ["date"];
-    if (ref) dPaths.forEach(function (p) {
+    const rgNow = ix && ref ? chkRangeAt(ix.cath, ref.t, 7) : null;
+    const lateScan = !!(serial && rgNow && serial < rgNow.lo - 60);
+    if (ref && !lateScan) dPaths.forEach(function (p) {
       if (fitsSerial(chkGet(root, p))) return;
       dateFix(p, ref.t - 30 * CHK_DAY, ref.t + CHK_DAY, ref.t, ref.why + chkDayText(ref.t) + ", so the procedure was in the weeks before", "date", ref.t - 75 * CHK_DAY);
     });
