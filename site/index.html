@@ -13904,7 +13904,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.71", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.72", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16088,14 +16088,16 @@ function techRecentUpsHtml() {
   if (!ups || !ups.length) return "";
   const days = [];
   ups.forEach(function (u) { const d = String(u.uploaded).slice(0, 10); let g = days.filter(function (x) { return x.d === d; })[0]; if (!g) { g = { d: d, list: [] }; days.push(g); } g.list.push(u); });
+  const failedN = ups.filter(function (u) { return u.status === "failed" && !u.photoGone; }).length;
   return `<details class="ups"${S.tech.upsOpen !== false ? " open" : ""} ontoggle="S.tech.upsOpen=this.open"><summary><b>Already uploaded — last 3 days (${ups.length})</b> <span class="hint">check here before photographing again; tap a photo to see it</span></summary>
+    ${failedN ? `<div class="btns" style="margin:6px 0"><button class="b primary" onclick="techRetryFailed()" ${S.tech.retrying ? "disabled" : ""}>${S.tech.retrying ? "Retrying…" : "↻ Retry all " + failedN + " failed photo" + (failedN === 1 ? "" : "s")}</button> <span class="hint">failed because Google refused (credit, limit, fault)? Retry reads them again — nothing is counted twice</span></div>` : ""}
     ${days.map(function (g) {
       return `<div class="dayh">${g.d === techTodayIso() ? "Today" : esc2(techDate(g.d))} · ${g.list.length} photo${g.list.length === 1 ? "" : "s"}</div><div class="strip">${g.list.map(function (u) {
         const st = techUpState(u), who = [u.number ? "PTCA " + u.number : "", u.patient].filter(Boolean).join(" ");
         const title = (UP_KIND_NAME[u.purpose] || "Photo") + " · " + techUpTime(u) + (who ? " · " + who : "") + (u.by ? " · by " + u.by : "");
         return `<div class="up1">${u.photoGone ? `<div class="tthumb"></div>` : techThumb(u.fileId, title, { cap: UP_KIND_NAME[u.purpose] || "" })}
           <div><b>${esc2(String(u.uploaded).slice(11, 16))}</b> <span class="st ${st[0]}">${st[1]}</span></div>
-          ${who ? `<div class="hint">${esc2(who)}</div>` : ""}${u.by ? `<div class="hint">by ${esc2(u.by)}</div>` : ""}${u.status === "failed" && u.error ? `<div class="hint" style="color:#991b1b">${esc2(u.error)}</div>` : ""}</div>`;
+          ${who ? `<div class="hint">${esc2(who)}</div>` : ""}${u.by ? `<div class="hint">by ${esc2(u.by)}</div>` : ""}${u.status === "failed" && u.error ? `<div class="hint" style="color:#991b1b">${esc2(u.error)}</div>` : ""}${u.status === "failed" && !u.photoGone ? `<div><button class="b" style="padding:2px 10px;margin-top:3px" onclick="techRetryFailed(['${esc2(u.id)}'])" ${S.tech.retrying ? "disabled" : ""}>↻ Retry</button></div>` : ""}</div>`;
       }).join("")}</div>`;
     }).join("")}</details>`;
 }
@@ -18211,6 +18213,29 @@ async function techUpRetry(id) {
   if (!confirm("Read this photo again from the start? Its stickers are read afresh at the next scan.")) return;
   try { await sheetApi("stentRetry", { id: id, by: S.cfg.userName || "" }, 40000); S.tech.upAt = 0; S.tech.statusAt = 0; techSay("Queued — " + techNightNote(true) + ", or press Read now (full price)."); techLoad(true); }
   catch (e) { techSay(e.message || String(e), true); }
+}
+/* 13.72: failed photos of the strip read again — one (ids given) or all of the last 3 days.
+   They are queued, then (if the person agrees) read at once, at the full price. */
+async function techRetryFailed(ids) {
+  const T = S.tech;
+  if (T.retrying) return;
+  const n = ids && ids.length ? ids.length : ((T.inv && T.inv.recentUps) || []).filter(function (u) { return u.status === "failed" && !u.photoGone; }).length;
+  if (!n) return;
+  T.retrying = true; render();
+  let r;
+  try { r = await sheetApi("stentRetryAll", { ids: ids || [], by: S.cfg.userName || "" }, 60000); }
+  catch (e) { T.retrying = false; techSay(e.message || String(e), true); render(); return; }
+  T.retrying = false; T.upAt = 0; T.statusAt = 0; T.invAt = 0;
+  const skipped = (r.skipped || []).map(function (x) { return (x.file || x.id) + ": " + x.reason; });
+  const k = r.kinds || {}, usedN = k.used || 0, invN = (r.queued || 0) - usedN;
+  const said = (r.queued ? r.queued + " photo" + (r.queued === 1 ? "" : "s") + " queued again" : "Nothing was queued") + (skipped.length ? " — not retried: " + skipped.join("; ") : "") + ".";
+  if (!r.queued) { techSay(said, true); await techLoad(true); return; }
+  techSay(said + " " + techNightNote(true) + ".");
+  await techLoad(true);
+  if (confirm(said + "\n\nRead " + (r.queued === 1 ? "it" : "them") + " now (full price)?\n\nOK = read now · Cancel = leave for tonight (half price)")) {
+    if (invN > 0) await techInvScanNow();
+    if (usedN > 0) await techScanNow();
+  }
 }
 async function techUpDismiss(id) {
   if (!confirm("Take this photo off the list of failures?")) return;
