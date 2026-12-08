@@ -16889,6 +16889,11 @@ function techDayResultHtml(p) {
       less.map(function (d) { return `<div>${esc2(d.what)} — sheets ${d.sheets}, photo ${d.photo}</div>`; }).join("");
     h += `</div>`;
   }
+  // 13.72: a device on the photo that was not used but given back to the company
+  const T2 = S.tech, mineBx = ((T2.inv && T2.inv.boxes) || []).filter(function (b) { return b.status === "used" && (b.same === p.id || b.up === p.id); });
+  if (mineBx.length) h += `<details class="boxlist" style="margin-top:6px"><summary><b>Devices matched on this photo (${mineBx.length})</b> <span class="hint">one not used — given back to the company?</span></summary>` +
+    mineBx.map(function (b) { return techBoxRowHtml(b, `<button class="b" onclick="techDayReturn('${esc2(b.id)}','${esc2(p.id)}')" ${T2.saving ? "disabled" : ""}>Returned to the company — not used</button>`); }).join("") + `</details>`;
+  if ((r.returned || []).length) h += `<div class="hint" style="margin-top:4px">↩ Returned to the company, not used: ${esc2(r.returned.map(function (x) { return x.what; }).join("; "))}.</div>`;
   if (noBox.length) h += `<div class="hint" style="margin-top:4px"><b>Not on the shelf list:</b> ${esc2(noBox.join("; "))}.
     These boxes were bought before the stock photos began, or were never photographed. The stock count is not affected (it comes from the sheets); only this box's LOT and expiry tracking is missing. Nothing to do — photograph new boxes when they arrive.</div>`;
   return h + `</div>`;
@@ -16921,6 +16926,15 @@ function techDayHtml() {
     h += `</details>`;
   }
   return h + `</div>`;
+}
+/* 13.72: a device on a stock-out photo that was given back to the company, not used */
+async function techDayReturn(boxId, upId) {
+  if (!confirm("This device was NOT used — it was given back to the company?\n\nIts box leaves the stock as returned, and it is no longer compared with the day's utilization sheets.")) return;
+  const T = S.tech; T.saving = true; render();
+  try { const r = await sheetApi("dayReturn", { id: boxId, up: upId, by: S.cfg.userName || "" }, 60000); T.invSaid = r.said || "Saved."; }
+  catch (e) { T.invSaid = "Not saved: " + (e.message || e); }
+  T.saving = false; T.invAt = 0; T.statusAt = 0;
+  await techLoad(true);
 }
 async function techWeeklySet(id, n) {
   if (!confirm("Set the count of this size to " + n + " (what the weekly photos show)?")) return;
