@@ -13904,7 +13904,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.72", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.73", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16045,7 +16045,7 @@ function techAddPhotosHtml() {
   return `<div class="card techadd"><b>Add photos</b>
     <div class="techaddg">${TECH_ADD.map(function (a) {
       const id = "qa_" + (a[0] || "used"), arg = a[0] ? `,'${a[0]}'` : "";
-      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span>${techLastUpHtml(a[0] || "used")}${a[0] === "day" ? techDayForHtml() : ""}</div>
+      return `<div class="techaddr" style="--ac:${a[3]}"><div><b>${a[1]}</b><span class="hint">${esc2(a[2])}</span>${techLastUpHtml(a[0] || "used")}${techLastPhotosHtml(a[0] || "used")}${a[0] === "day" ? techDayForHtml() : ""}</div>
         <input type="file" accept="image/*" capture="environment" id="${id}c" hidden onchange="techUpload(this${arg})">
         <input type="file" accept="image/*${a[0] === "stock" || !a[0] ? ",application/pdf,.pdf" : ""}" multiple id="${id}f" hidden onchange="techUpload(this${arg})">
         <div class="btns" style="margin:0"><button class="b primary" onclick="document.getElementById('${id}c').click()" ${busy}>Take a photo</button>
@@ -16053,6 +16053,16 @@ function techAddPhotosHtml() {
     }).join("")}</div>
     ${said ? `<p class="hint" style="color:var(--live)">${esc2(said)}</p>` : (T.invSaid || T.upSaid) ? `<p class="hint" style="color:var(--live)">${esc2(T.invSaid || T.upSaid)}</p>` : ""}
     ${techRecentUpsHtml()}</div>`;
+}
+/* 13.73: each kind's last 4 photos however old, and its Drive folders — the way into the folders is from here */
+function techLastPhotosHtml(kind) {
+  const inv = S.tech.inv || {}, mine = (inv.lastUps && inv.lastUps[kind]) || [], fo = (inv.folders || []).filter(function (x) { return x.k === kind; })[0];
+  const th = mine.length ? `<div class="ups" style="margin:2px 0;border:0;padding:0"><div class="strip">${mine.map(function (u) {
+    const st = techUpState(u), title = (UP_KIND_NAME[u.purpose] || "Photo") + " · " + techUpTime(u) + (u.by ? " · by " + u.by : "");
+    return `<div class="up1">${u.photoGone ? `<div class="tthumb"></div>` : techThumb(u.fileId, title)}<div><b>${esc2(techUpTime(u))}</b> <span class="st ${st[0]}">${st[1]}</span></div></div>`;
+  }).join("")}</div></div>` : "";
+  const fl = fo ? `<div class="btns" style="margin:2px 0 0;gap:6px"><a class="b" href="${esc2(fo.inUrl)}" target="_blank" rel="noopener">📁 ${esc2(fo.inName || fo.label)} folder</a>${fo.doneUrl ? `<a class="b" href="${esc2(fo.doneUrl)}" target="_blank" rel="noopener">📁 ${esc2(fo.doneName || "Processed")}</a>` : ""}</div>` : "";
+  return th + fl;
 }
 /* 13.64: which day's devices the stock-out photo shows — it is often taken the next morning.
    Before 1 pm the app assumes yesterday; the technician can change it. */
@@ -16105,7 +16115,7 @@ function techRecentUpsHtml() {
 function techInvTake(j) {
   const T = S.tech;
   T.inv = { items: j.items || [], start: j.start || "", moves: j.moves || [], moveCount: j.moveCount || 0, pending: j.pending || [],
-    review: j.review || [], noSheet: j.noSheet || [], boxes: j.boxes || [], catalog: j.catalog || {}, boxNoMatch: j.boxNoMatch || [], boxFix: j.boxFix || null, stockPhotos: j.stockPhotos || [],
+    review: j.review || [], lastUps: j.lastUps || {}, folders: j.folders || [], noSheet: j.noSheet || [], boxes: j.boxes || [], catalog: j.catalog || {}, boxNoMatch: j.boxNoMatch || [], boxFix: j.boxFix || null, stockPhotos: j.stockPhotos || [],
     dayLast: j.dayLast || "", weeklyLast: j.weeklyLast || "", dayPhotos: j.dayPhotos || [], weeklyResult: j.weeklyResult || null, ptcaToday: !!j.ptcaToday, recentUps: j.recentUps || null };
   T.invAt = Date.now();
   // 13.45: new stent stickers (or the first opening) — the sheet brings the inventory in line
