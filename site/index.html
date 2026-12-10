@@ -6927,8 +6927,8 @@ function editBanner() {
 }
 
 /* ============================ prompts ============================ */
-/* 13.62: the corner markers printed from CAG proforma v2.8 / PTCA v2.7 on */
-const MARKER_NOTE = `PRINTED CORNER MARKERS: newer printings carry a small black-and-white square pattern in each of the four page corners. They are alignment marks for software, never data — not ticks, not handwriting, not part of any field. Ignore them.
+/* 13.62: the corner markers printed from CAG proforma v2.8 / PTCA v2.7 on; 13.78: two edge markers from CAG v2.9 / PTCA v2.8 on */
+const MARKER_NOTE = `PRINTED MARKERS: newer printings carry a small black-and-white square pattern in each of the four page corners, and the newest (CAG v2.9, PTCA v2.8) two more along the page edges (one at the top or left edge, one halfway down the right edge). They are alignment marks for software, never data — not ticks, not handwriting, not part of any field. Ignore them.
 
 `;
 const UNSURE_RULE = `
@@ -13904,7 +13904,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.73", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.81", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15331,6 +15331,27 @@ async function batchRetry(caseId) {
   catch (e) { flash("err", "Could not re-queue: " + (e.message || e)); }
   S.batch.at = 0; loadBatch(true);
 }
+/* 13.81: every failed case of one type goes back to the inbox in one go, to be read
+   in the next night scan (the half-price queue, while it is on) */
+async function batchRetryAll(type) {
+  const b = S.batch;
+  const n = (b.list || []).filter(function (c) { return c.status === "failed" && (batchIsPtca(c) ? "PTCA" : "CAG") === type && !c.filesRemoved; }).length;
+  if (!n) { flash("ok", "No failed " + type + " cases to read again."); return; }
+  if (!confirm("Read all " + n + " failed " + type + " cases again? Their files go back to the inbox and are read in the next night scan (at half price while the night queue is on).")) return;
+  b.retrying = type; renderList("batchLists", batchListsHtml());
+  let done = 0, skipped = [];
+  try {
+    for (let round = 0; round < 6; round++) {
+      const j = await sheetApi("batchRetryAll", { type: type }, 240000);
+      done += Number(j.retried) || 0;
+      if (j.skipped && j.skipped.length) skipped = skipped.concat(j.skipped);
+      if (!(Number(j.left) > 0)) break;
+    }
+    flash(skipped.length ? "err" : "ok", "Queued again: " + done + " " + type + " case(s) will be read at the next night scan." +
+      (skipped.length ? " " + skipped.length + " could not go back: " + skipped.map(function (x) { return (x.name || x.caseId) + " (" + x.why + ")"; }).join("; ") : ""));
+  } catch (e) { flash("err", "Could not re-queue the failed " + type + " cases: " + (e.message || e) + (done ? " — " + done + " were queued before this." : "")); }
+  b.retrying = ""; S.batch.at = 0; loadBatch(true);
+}
 async function batchDismiss(caseId) {
   if (!confirm("Remove this case from the lists? (Its files stay in Drive under Failed / Processed.)")) return;
   try { await sheetApi("batchMark", { caseId: caseId, mark: "dismissed", by: S.cfg.userName || "" }); }
@@ -15418,6 +15439,7 @@ const NAV_ICON = {
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",   // an echo image: the ultrasound sector, apex at the top
 };
 function navSvg(k, size) {
   return `<svg width="${size || 20}" height="${size || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k]}"/></svg>`;
@@ -15432,6 +15454,8 @@ function navItems() {
     { k: "cam", t: "Scan on this phone", s: "Scan", on: step === "capture" || (review && !S.batchCase), go: "navGo('capture')", main: true },
     { k: "list", t: "View cases", s: "Cases", on: step === "registry", go: "navGo('registry')", main: true },
     { k: "cal", t: "OT list", s: "OT", on: step === "ot", go: "navGo('ot')", main: true },
+    // 13.74: the echo scanner — its own pages (echo.html) on the same sheet, key and settings
+    { k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true, main: true },
   ];
   if (techOn()) out.push({ k: "box", t: "Stents & inventory", s: "Stents", on: step === "tech", go: "navGo('tech')" });
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
@@ -15462,6 +15486,8 @@ function navHtml() {
   const items = navItems();
   const one = function (x, cls, label) {
     const badge = x.n ? `<span class="nb">${x.n}</span>` : "";
+    // 13.74: the echo pages open in this tab (same app, same settings)
+    if (x.href && x.same) return `<a class="${cls}" href="${esc2(x.href)}">${navSvg(x.k)}<span>${esc2(label)}</span>${badge}</a>`;
     if (x.href) return `<a class="${cls}" href="${esc2(x.href)}" target="_blank" rel="noopener">${navSvg(x.k)}<span>${esc2(label)}</span>${cls === "navi" ? `<span class="nx">${navSvg("ext", 14)}</span>` : ""}</a>`;
     return `<button type="button" class="${cls}${x.on ? " on" : ""}" ${x.on ? `aria-current="page"` : ""} onclick="${x.go}">${navSvg(x.k)}<span>${esc2(label)}</span>${badge}</button>`;
   };
@@ -15552,6 +15578,11 @@ function batchListsHtml() {
     return (c.errors || []).length ? `<ul class="sortnote">` + c.errors.map(function (e) { return `<li class="att">${esc2(batchErrText(e))}</li>`; }).join("") + `</ul>` : "";
   };
   const opening = b.open;
+  // 13.81: one button per proforma type on the Failed list
+  const retryAllBtn = function (type, items) {
+    const n = items.filter(function (c) { return !c.filesRemoved; }).length;
+    return b.canEdit && n ? `<button class="b primary" style="margin-left:10px" onclick="batchRetryAll('${type}')" ${b.retrying || b.busy ? "disabled" : ""}>${b.retrying === type ? "Queuing…" : "Re-read all " + n + " failed " + type}</button>` : "";
+  };
   // one row per case, by status
   // 13.46: one row shape for every list — columns on a PC, a card on a phone
   const typeTag = function (c) { const p = batchIsPtca(c); return `<span class="tag" style="background:${p ? "#1f5fc2" : "#1c7a55"}">${p ? "PTCA" : "CAG"}</span>`; };
@@ -15595,7 +15626,7 @@ function batchListsHtml() {
     const groups = [["CAG", cag, "#1c7a55"], ["PTCA", ptca, "#1f5fc2"]];
     if (ptcaFirst) groups.reverse();
     groups.forEach(function (g) {
-      h += `<div class="subhead"><span><span class="tag" style="background:${g[2]}">${g[0]}</span> ${g[1].length} ${g[1].length === 1 ? "case" : "cases"}</span></div>`;
+      h += `<div class="subhead"><span><span class="tag" style="background:${g[2]}">${g[0]}</span> ${g[1].length} ${g[1].length === 1 ? "case" : "cases"}</span>${title === "Failed" ? retryAllBtn(g[0], g[1]) : ""}</div>`;
       if (!g[1].length) h += `<p class="hint" style="margin:2px 0 6px">No ${g[0]} cases here.</p>`;
       else h += bhead + (cap ? g[1].slice(0, cap) : g[1]).map(row).join("") + (cap && g[1].length > cap ? `<p class="hint">Showing the latest ${cap} of ${g[1].length}.</p>` : "");
     });
@@ -15632,7 +15663,7 @@ function batchListsHtml() {
     // failed keeps the CAG / PTCA split, as before
     [["CAG", items.filter(function (c) { return !batchIsPtca(c); }), "#1c7a55"], ["PTCA", items.filter(batchIsPtca), "#1f5fc2"]].forEach(function (g) {
       if (!g[1].length) return;
-      h += `<div class="subhead"><span><span class="tag" style="background:${g[2]}">${g[0]}</span> ${g[1].length} ${g[1].length === 1 ? "case" : "cases"}</span></div>` + bhead + g[1].map(row).join("");
+      h += `<div class="subhead"><span><span class="tag" style="background:${g[2]}">${g[0]}</span> ${g[1].length} ${g[1].length === 1 ? "case" : "cases"}</span>${retryAllBtn(g[0], g[1])}</div>` + bhead + g[1].map(row).join("");
     });
   } else h += bhead + items.map(row).join("");
   return h + `</div>`;
@@ -18428,7 +18459,7 @@ setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
 UTIL_PX,UTIL_IMG_COL,UTIL_ROWS,UV,UV_STEPS,utilStoredUrl,utilReadHtml,utilSheetPanel,openUtilView,utilZoom,closeUtilView,currentUtilImage,noteUtilUrl,utilLink,
 PTCA_REVIEWERS,PROMPT_Q4,PROMPT_U,UTIL_VESSELS,blankUtilGrid,blankUtilCol,PTCA_SEG_GROUPS,PTCA_TO_TOKENS,segSiteInfo,segRangePhrase,segGroupOf,ptcaToVessels,splitDevices,deviceDia,stentParts,utilLookup,utilBalloonsOf,utilAllBalloons,utilStentsOf,pickPodBalloon,deriveTargets,prdMapText,podMapText,stentMapText,techniqueSentences,togUtilCol,rebuildPlan,stripWirePrefix,lcFirst,stentLabel,lesionSiteOf,
-openBatch,loadBatch,batchRunNow,batchOpenAndScan,batchScanSummary,BATCH_ROUNDS_MAX,batchRetry,batchDismiss,openBatchCase,batchToggleBig,batchPushPrompts,batchListsHtml,batchPanel,viewBatch,batchPromptSet,noTemperature,geminiRequest,mcCheckNow,mcChoose,mcCleanCat,mcDismissNote,mcRefresh,mcMaybeRefresh,mcApply,mcBoot,mcDue,mcLastFive,mcDeviceCheck,mcBlock,mcSettingsHtml,mcActiveCat,mcUsable,mcDefault,mcSheetCheckText,MODELS,MODEL_STATE,getModelFallbackChain,runModelChain,modelLabel,shortError,modelFailure});
+openBatch,loadBatch,batchRunNow,batchOpenAndScan,batchScanSummary,BATCH_ROUNDS_MAX,batchRetry,batchRetryAll,batchDismiss,openBatchCase,batchToggleBig,batchPushPrompts,batchListsHtml,batchPanel,viewBatch,batchPromptSet,noTemperature,geminiRequest,mcCheckNow,mcChoose,mcCleanCat,mcDismissNote,mcRefresh,mcMaybeRefresh,mcApply,mcBoot,mcDue,mcLastFive,mcDeviceCheck,mcBlock,mcSettingsHtml,mcActiveCat,mcUsable,mcDefault,mcSheetCheckText,MODELS,MODEL_STATE,getModelFallbackChain,runModelChain,modelLabel,shortError,modelFailure});
 </script>
 
 
