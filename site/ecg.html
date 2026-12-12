@@ -29,6 +29,7 @@ input,select{font:inherit;padding:6px 8px;border:1px solid var(--hair);border-ra
 .ok{color:var(--live);font-weight:600}.bad{color:var(--wine);font-weight:600}
 .bar{height:10px;border-radius:5px;background:var(--hair);overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:var(--live);transition:width .2s}
+.bar>i.check{background:var(--steel)}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);text-align:left;border-bottom:1.5px solid var(--hair);padding:4px 6px}
 td{border-bottom:1px solid var(--hair);padding:5px 6px;vertical-align:top}
@@ -69,6 +70,11 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <section>
   <h3>ECGs <small id="sumLine"></small></h3>
   <div class="row"><button id="upNow">Upload new ECGs</button><button class="alt" id="upPdf">Upload ECG PDFs from this computer</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none"><span class="note" id="upNote">Sends the ECGs waiting in the ICU PC's outbox (C:\ECG\outbox) now, instead of waiting for the PC's 15-minute upload. The first time, choose that folder; it is remembered after that.</span></div>
+  <div id="upPanel" style="display:none;margin:4px 0 12px;padding:10px 12px;border:1px solid var(--hair);border-radius:8px;background:var(--panel)">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:6px"><b id="upStage">Uploading</b><span id="upCount"></span></div>
+    <div class="bar" style="height:14px"><i id="upBar"></i></div>
+    <div class="note" id="upDetail" style="margin-top:6px"></div>
+  </div>
   <div class="row">
     <input id="sq" size="20" placeholder="Name (part of a name)">
     <label class="note">from <input id="sfrom" type="date"></label>
@@ -110,7 +116,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.89";
+const APP_VERSION = "13.90";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -310,15 +316,34 @@ $("chk").onclick = async () => {
   if (notes.length) log("Decoder check:\n" + notes.join("\n"));
 };
 $("go").onclick = () => doUpload();
+/* 13.90: the progress panel under "Upload new ECGs": stage, bar, counts, time left */
+const UP = { t0: 0, phase: "" };
+function upShow(stage, done, total, sent, dup, bad, cur) {
+  $("upPanel").style.display = "block";
+  const pct = total ? Math.round(100 * done / total) : 0;
+  $("upBar").style.width = pct + "%"; $("upBar").className = UP.phase === "check" ? "check" : "";
+  $("upStage").textContent = stage;
+  $("upCount").textContent = done + " of " + total + " (" + pct + "%)";
+  let left = "";
+  if (UP.phase === "send" && done > 2 && done < total) {
+    const per = (performance.now() - UP.t0) / done, s = Math.round(per * (total - done) / 1000);
+    left = " · about " + (s >= 90 ? Math.round(s / 60) + " min" : s + " s") + " left";
+  }
+  $("upDetail").textContent = sent + " uploaded · " + dup + " already there" + (bad ? " · " + bad + " failed" : "") + left + (cur ? " · " + cur : "");
+  $("barfill").style.width = pct + "%";
+}
+window.addEventListener("beforeunload", (e) => { if (S.busy) { e.preventDefault(); e.returnValue = ""; } });
 async function doUpload() {
-  if (S.busy) return; S.busy = true; $("go").disabled = true;
+  if (S.busy) return; S.busy = true; $("go").disabled = true; $("upNow").disabled = true; $("upPdf").disabled = true;
   const fill = $("barfill"); let sent = 0, dup = 0, bad = 0;
   try {
     $("prog").textContent = "Asking the registry which ECGs it already has…";
     const known = new Set((await api("ecgKnown")).shas);
     const todo = [];
-    let decMs = 0, decN = 0;
+    let decMs = 0, decN = 0, seen = 0;
+    UP.phase = "check";
     for (const p of S.pairs) {
+      seen++; if (seen % 5 === 0 || seen === S.pairs.length) upShow("Checking which ECGs are new", seen, S.pairs.length, 0, dup, bad, p.stem);
       if (!p.json) {                                            // 13.88: a bare PDF
         let buf; try { buf = await (await getFile(p.pdf)).arrayBuffer(); } catch (e) { log("✗ " + p.stem + ": cannot read the PDF"); bad++; continue; }
         if (known.has(await sha1hex(buf))) { dup++; continue; }
@@ -338,8 +363,12 @@ async function doUpload() {
       todo.push({ p, d });
     }
     let i = 0;
+    UP.phase = "send"; UP.t0 = performance.now();
+    upShow(todo.length ? "Uploading new ECGs" : "Nothing new to upload", 0, todo.length, sent, dup, bad, "");
     for (const t of todo) {
       i++; fill.style.width = Math.round(100 * i / Math.max(1, todo.length)) + "%";
+      upShow("Uploading new ECGs", i - 1, todo.length, sent, dup, bad, t.d.name || t.p.stem);
+      if (i > 1 && (i - 1) % 25 === 0) refreshSummary();
       $("prog").textContent = "Uploading " + i + " of " + todo.length + " (" + (t.d.name || t.p.stem) + ")…";
       let pdfB64 = "";
       if (t.buf) pdfB64 = b64(t.buf);
@@ -354,10 +383,15 @@ async function doUpload() {
       if (!r) { log("✗ " + t.p.stem + ": " + (err && err.message)); bad++; continue; }
       if (r.duplicate) dup++; else sent++;
     }
+    UP.phase = "done"; upShow("Finished", todo.length, todo.length, sent, dup, bad, "");
+    $("upBar").style.width = "100%";
     $("prog").innerHTML = "Done: <b>" + sent + "</b> uploaded, " + dup + " already there" + (bad ? ', <span class="bad">' + bad + " failed (see below)</span>" : "") + "." + (decN ? " " + decN + " PDF" + (decN === 1 ? "" : "s") + " read in the browser, " + Math.round(decMs / decN) + " ms each." : "");
     if (sent) { try { await api("ecgRematch"); } catch (e) {} }
   } catch (e) { $("prog").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
-  S.busy = false; $("go").disabled = false; refresh();
+  S.busy = false; $("go").disabled = false; $("upNow").disabled = false; $("upPdf").disabled = false; refresh();
+}
+async function refreshSummary() {
+  try { const sm = await api("ecgSummary"); $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : ""); } catch (e) {}
 }
 
 $("clean").onclick = async () => {
