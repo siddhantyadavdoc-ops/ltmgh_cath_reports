@@ -13867,12 +13867,17 @@ function regListHtml() {
       <div class="btns" style="margin:0">
         <button class="b live" onclick="downloadSharedDocx('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regDl === c.id ? "Fetching\u2026" : "Word report"}</button>
         ${sh.canEdit ? `<button class="b" onclick="editSharedCase('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening\u2026" : "Edit"}</button>` : ""}
-        ${diagramLink(c.diagram)}${utilLink(c.util)}
+        ${diagramLink(c.diagram)}${utilLink(c.util)}${ecgLink(c)}
         ${sh.canEdit ? `<button class="b danger" onclick="removeShared('${esc2(c.id)}')">Remove</button>` : ""}
       </div></div>`;
   }).join("") + (shown.length > 60 ? `<p class="hint">Showing the latest 60 of ${shown.length} \u2014 narrow the search to see others.</p>` : "");
 }
 function renderList(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; else render(); }
+/* 13.84: the case's ECG graphs (ecg.html redraws them from the stored samples); shown once the registry has matched an ECG to the case */
+function ecgLink(c) {
+  if (!c || !c.ecg || !/^https:\/\//.test(String(c.ecg))) return "";
+  return `<a class="b" href="ecg.html?case=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">ECG</a>`;
+}
 /* the stored 1200 px diagram, opened from its Drive link */
 function diagramLink(url) {
   url = String(url || "").trim();

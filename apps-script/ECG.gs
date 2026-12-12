@@ -11,6 +11,11 @@
  *   ecgRematch  – tries the unmatched ones again (new cases may have been saved since)
  *   ecgLink     – a person links an ECG to a case by hand, or unlinks it
  *   ecgSummary  – counts
+ *   ecgWave     – one ECG's decoded waveform (from its Drive file), to draw the graph from
+ *   ecgForCase  – the ECGs matched or linked to one case (case id "CAG 2026!12")
+ *
+ * 13.84: a matched ECG writes a link ("ECG view" column) on its case's row in the CAG/PTCA tab; the link opens site/ecg.html?case=<id>.
+ *   Optional script property ECG_VIEW_URL (default https://ltmghcathreportsv13.netlify.app/ecg.html).
  *
  * MATCHING (the rules used on the first 1,432 ECGs)
  *   Every name word of the ECG (3+ letters, honorifics and common words dropped) must resemble a word of the
@@ -168,6 +173,58 @@ var ECG = (function () {
     return { status: "matched", caseId: hits[0].id, cand: cand };
   }
 
+  /* ---------- 13.84: the link on the case's row, the waveform, the case's ECGs ---------- */
+  var VIEW_COL = "ECG view";
+  function viewUrl_() { return props_().getProperty("ECG_VIEW_URL") || "https://ltmghcathreportsv13.netlify.app/ecg.html"; }
+  function caseLink_(caseId) { return viewUrl_() + "?case=" + encodeURIComponent(caseId); }
+  /* write the link on the case's own row (tab "CAG 2026", row 12 for id "CAG 2026!12"); never throws */
+  function markCase_(caseId) {
+    try {
+      var m = /^(.+)!(\d+)$/.exec(String(caseId || ""));
+      if (!m) return;
+      var tab = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(m[1]), row = Number(m[2]);
+      if (!tab || row < 2 || row > tab.getLastRow() || !/^(CAG|PTCA) \d{4}$/.test(m[1])) return;
+      var head = tab.getLastColumn() ? tab.getRange(1, 1, 1, tab.getLastColumn()).getValues()[0].map(String) : [];
+      var col = head.indexOf(VIEW_COL) + 1;
+      if (!col) { col = head.length + 1; ensureCols(tab, col); tab.getRange(1, col).setValue(VIEW_COL); }
+      var want = caseLink_(caseId);
+      if (String(tab.getRange(row, col).getValue()) !== want) tab.getRange(row, col).setValue(want);
+    } catch (err) { /* a link that cannot be written must never cost an ECG its place */ }
+  }
+  /* take the link off a case that no longer has an ECG (after an unlink or a re-link) */
+  function unmarkIfEmpty_(caseId) {
+    try {
+      var id = String(caseId || "");
+      if (!id || forCase_({ caseId: id }).rows.length) return;
+      var m = /^(.+)!(\d+)$/.exec(id);
+      var tab = m && SpreadsheetApp.getActiveSpreadsheet().getSheetByName(m[1]), row = m ? Number(m[2]) : 0;
+      if (!tab || row < 2 || row > tab.getLastRow() || !tab.getLastColumn()) return;
+      var col = tab.getRange(1, 1, 1, tab.getLastColumn()).getValues()[0].map(String).indexOf(VIEW_COL) + 1;
+      if (col && String(tab.getRange(row, col).getValue()) === caseLink_(id)) tab.getRange(row, col).setValue("");
+    } catch (err) { /* leave it */ }
+  }
+  function waveOf_(req) {
+    var row = knownMap_(sheet_())[String(req.sha1 || "").toLowerCase()];
+    if (!row) throw new Error("no such ECG");
+    var r = sheet_().getRange(row, 1, 1, HEAD.length).getValues()[0];
+    var m = /\/d\/([\w-]+)/.exec(String(r[C.Waveform] || ""));
+    if (!m) throw new Error("this ECG has no stored waveform");
+    var d = JSON.parse(DriveApp.getFileById(m[1]).getBlob().getDataAsString());
+    var w = d.waveform || {};
+    return { ecg: Object.assign(rowObj_(r, row), { machineId: d.machine_id || "", measurements: d.measurements || {}, reading: d.machine_reading || [] }),
+             fs: w.fs || 500, units: w.units || "uV", gain: w.gain_pt_per_mV || 0, limbSeconds: w.limb_leads_seconds || [0, 5],
+             chestSeconds: w.chest_leads_seconds || [5, 10], leads: w.leads || {} };
+  }
+  function forCase_(req) {
+    var id = String(req.caseId || ""), rs = rows_(sheet_()), out = [];
+    for (var i = 0; i < rs.length; i++) {
+      var s = String(rs[i][C.Status]);
+      if (String(rs[i][C["Case id"]]) === id && (s === "matched" || s === "linked")) out.push(rowObj_(rs[i], i + 2));
+    }
+    out.sort(function (a, b) { return String(a.recorded) < String(b.recorded) ? -1 : 1; });
+    return { rows: out };
+  }
+
   /* ---------- actions ---------- */
   function known_() {
     var m = knownMap_(sheet_());
@@ -200,6 +257,7 @@ var ECG = (function () {
                (d.machine_reading || []).join(" ; ").slice(0, 400), st, pdfLink, dataLink, v.status, v.caseId, v.cand,
                (d.problems && d.problems.length) ? "decode: " + d.problems.join("; ").slice(0, 200) : "", new Date()];
     sh.appendRow(row);
+    if (v.caseId) markCase_(v.caseId);
     return { duplicate: false, status: v.status, caseId: v.caseId };
   }
   function rowObj_(r, rowNo) {
@@ -235,6 +293,7 @@ var ECG = (function () {
       }
       if (v.status === s && v.cand === String(rs[i][C.Candidates])) continue;
       sh.getRange(i + 2, C.Status + 1, 1, 3).setValues([[v.status, v.caseId, v.cand]]);
+      if (v.caseId) markCase_(v.caseId);
       changed++;
     }
     return { changed: changed, expired: expired };
@@ -242,9 +301,11 @@ var ECG = (function () {
   function link_by_hand_(req) {
     var sh = sheet_(), row = knownMap_(sh)[String(req.sha1 || "")];
     if (!row) throw new Error("no such ECG");
-    var cid = String(req.caseId || "");
+    var cid = String(req.caseId || ""), oldCid = String(sh.getRange(row, C["Case id"] + 1).getValue() || "");
     if (cid) sh.getRange(row, C.Status + 1, 1, 2).setValues([["linked", cid]]);
     else sh.getRange(row, C.Status + 1, 1, 2).setValues([["waiting", ""]]);
+    if (oldCid && oldCid !== cid) unmarkIfEmpty_(oldCid);
+    if (cid) markCase_(cid);
     return { row: row };
   }
 
@@ -264,6 +325,8 @@ var ECG = (function () {
       else if (action === "ecgSummary") r = summary_();
       else if (action === "ecgRematch") r = rematch_();
       else if (action === "ecgLink") r = link_by_hand_(req);
+      else if (action === "ecgWave") r = waveOf_(req);
+      else if (action === "ecgForCase") r = forCase_(req);
       else return out({ ok: false, error: "unknown ECG action " + action });
       return out(Object.assign({ ok: true }, r));
     } catch (err) {

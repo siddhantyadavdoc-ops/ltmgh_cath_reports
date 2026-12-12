@@ -88,5 +88,26 @@ rm = post("ecgRematch");
 const exp = post("ecgList", { status: "expired" }).rows;
 ok(rm.expired >= 1 && exp.length >= 1 && post("ecgSummary").total === 8, "old waiting ECGs expire but stay stored", { rm, n: exp.length });
 
+console.log("\n== 13.84: graph data, the case's ECGs, the link on the registry row");
+const madh = post("ecgList", { status: "matched" }).rows.filter((x) => x.name === "MADHURI" || x.name === "MD MADHURI");
+ok(madh.length >= 1, "MADHURI's ECGs are listed");
+const wv = post("ecgWave", { sha1: madh[0].sha1 });
+ok(wv.ok && wv.fs === 500 && JSON.stringify(wv.leads.I) === "[1,2,3]" && wv.ecg.name, "ecgWave returns the stored samples", wv);
+ok(post("ecgWave", { sha1: "0".repeat(40) }).ok === false, "an unknown ECG is refused");
+ok(post("ecgWave", { sha1: madh[0].sha1 }, true, "wrong").ok === false, "ecgWave needs the edit key");
+const fc = post("ecgForCase", { caseId: "CAG 2026!2" });
+ok(fc.ok && fc.rows.length >= 1 && fc.rows.every((x) => x.caseId === "CAG 2026!2"), "ecgForCase lists the case's ECGs", fc);
+const hdr = sim.rows("CAG 2026")[0], vcol = hdr.indexOf("ECG view");
+ok(vcol >= 0, "the registry tab got an ECG view column", hdr);
+const r2 = sim.rows("CAG 2026")[1];
+ok(/^https:\/\/.+\/ecg\.html\?case=CAG%202026!2$/.test(r2[vcol]), "the case's row carries the link", r2[vcol]);
+ok(sim.rows("CAG 2026")[2][vcol] === "", "a case with no ECG has no link");
+const lc = sim.sandbox.listCases().find((c) => c.id === "CAG 2026!2");
+ok(lc && /ecg\.html\?case=/.test(lc.ecg), "listCases hands the link to the app", lc && lc.ecg);
+/* saving the case again must keep the link */
+sim.sandbox.appendCase({ headers: head, values: ["03/12/2026", "2201/2026", "MADHURI DEVI", "55", "F", "CAD, Anterior Wall MI (02/12/26), Killip 1", "DVD"], type: "CAG", year: "2026" });
+const after = sim.rows("CAG 2026");
+ok(after[1][6] === "DVD" && /ecg\.html\?case=CAG%202026!2$/.test(after[1][vcol]), "re-saving the case keeps its ECG link", after[1]);
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

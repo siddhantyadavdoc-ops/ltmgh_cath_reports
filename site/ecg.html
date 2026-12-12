@@ -37,6 +37,10 @@ td{border-bottom:1px solid var(--hair);padding:5px 6px;vertical-align:top}
 .pill.ambiguous{background:#fff4dc;color:#8a5d00;border-color:#f0d9a0}
 .pill.waiting{background:var(--panel);color:var(--steel)}
 .pill.expired{background:var(--wineSoft);color:var(--wine);border-color:#e8c3c9}
+#viewer canvas{max-width:100%;height:auto;border:1px solid var(--hair);border-radius:6px;background:#fff}
+#viewer .meta{font-size:13px;margin:4px 0 8px}
+#viewer .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+#viewer .tabs button.on{background:var(--slate,#1c2b3a);color:#fff}
 pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:8px 10px;font-size:12px;max-height:200px;overflow:auto;margin:0;white-space:pre-wrap}
 </style>
 </head>
@@ -48,6 +52,14 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 </header>
 
 <div class="warn" style="margin-bottom:14px">These are patient ECGs. Use this page only on the hospital PC, signed in to the department's account, and only once the hospital has approved storing them in Drive.</div>
+
+<section id="viewer" style="display:none">
+  <h3 id="vTitle">ECG</h3>
+  <div class="tabs" id="vTabs"></div>
+  <div class="meta" id="vMeta"></div>
+  <canvas id="vCanvas" width="1130" height="830"></canvas>
+  <div class="row" style="margin-top:6px"><button class="alt small" id="vPng">Save as picture</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
+</section>
 
 <section id="cfg">
   <h3>Connection <small id="cfgState"></small></h3>
@@ -75,7 +87,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 </div>
 <script>
 "use strict";
-const APP_VERSION = "13.82";
+const APP_VERSION = "13.84";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -258,18 +270,96 @@ async function refresh() {
       let act = "";
       if (x.status === "ambiguous") act = cands.map((c) => '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="' + esc(c) + '">' + esc(c) + "</button>").join(" ");
       else if (x.status === "linked") act = '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="">Unlink</button>';
+      act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
       if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
       tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + esc(x.caseId) + "</td><td>" + act + "</td>";
       tb.appendChild(tr);
     });
+    tb.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, ""); });
     tb.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
   } catch (e) { $("sumLine").textContent = e.message; }
 }
 $("refresh").onclick = refresh; $("flt").onchange = refresh;
 $("rematch").onclick = async () => { $("rmNote").textContent = "…"; try { const r = await api("ecgRematch"); $("rmNote").textContent = r.changed + " changed, " + r.expired + " expired"; refresh(); } catch (e) { $("rmNote").textContent = e.message; } };
 
-loadCfg(); refresh();
-window.__ecg = { stLevels, pairUp, APP_VERSION };
+/* ---------- 13.84 · the graph: redrawn from the stored raw samples, nothing is kept as a picture ---------- */
+const WAVES = new Map();
+const LIMB = ["I", "II", "III", "aVR", "aVL", "aVF"], CHEST = ["V1", "V2", "V3", "V4", "V5", "V6"];
+function drawEcg(cv, w) {
+  const ctx = cv.getContext("2d"), mm = 4.4, fs = w.fs || 500, colW = 5 * 25 * mm, rowH = 30 * mm, padL = 6, top = 26;
+  const W = Math.round(padL * 2 + colW * 2 + 14), H = Math.round(top + rowH * 6 + 24);
+  cv.width = W; cv.height = H;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+  const gx = [padL, padL + colW + 14];
+  for (let c = 0; c < 2; c++) {
+    const x0 = gx[c], y0 = top, wd = colW, ht = rowH * 6;
+    for (let i = 0; i <= wd / mm; i++) { ctx.strokeStyle = i % 5 === 0 ? "#f1a9a9" : "#fbe0e0"; ctx.lineWidth = i % 5 === 0 ? 0.9 : 0.5; ctx.beginPath(); ctx.moveTo(x0 + i * mm, y0); ctx.lineTo(x0 + i * mm, y0 + ht); ctx.stroke(); }
+    for (let j = 0; j <= ht / mm; j++) { ctx.strokeStyle = j % 5 === 0 ? "#f1a9a9" : "#fbe0e0"; ctx.lineWidth = j % 5 === 0 ? 0.9 : 0.5; ctx.beginPath(); ctx.moveTo(x0, y0 + j * mm); ctx.lineTo(x0 + wd, y0 + j * mm); ctx.stroke(); }
+  }
+  ctx.fillStyle = "#333"; ctx.font = "12px system-ui,sans-serif";
+  ctx.fillText("25 mm/s · 10 mm/mV · limb leads 0–5 s (left), chest leads 5–10 s (right)", padL, 16);
+  const sets = [LIMB, CHEST], sec = [w.limbSeconds || [0, 5], w.chestSeconds || [5, 10]];
+  sets.forEach((names, c) => names.forEach((nm, r) => {
+    const a = w.leads[nm]; if (!a || !a.length) return;
+    const x0 = gx[c], yTop = top + r * rowH, yMid = yTop + rowH / 2;
+    const sorted = Array.from(a).sort((p, q) => p - q), base = sorted[sorted.length >> 1];   // a lead sits on its own median
+    ctx.save();                                           // no clipping: tall complexes overlap the next lead, as on paper, so no peak is cut off
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.beginPath();
+    const pxPerUv = 10 * mm / 1000;                      // 10 mm per mV, samples in microvolts
+    for (let i = 0; i < a.length; i++) {
+      const x = x0 + (i / fs) * 25 * mm, y = yMid - (a[i] - base) * pxPerUv;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "#000"; ctx.font = "bold 13px system-ui,sans-serif"; ctx.fillText(nm, x0 + 4, yTop + 14);
+  }));
+}
+function ecgMeta(e) {
+  const m = e.measurements || {}, bits = [];
+  if (e.recorded) bits.push(esc(e.recorded));
+  if (e.age) bits.push("age " + esc(e.age));
+  if (m.hr_bpm) bits.push("HR " + esc(m.hr_bpm));
+  if (m.pr_ms) bits.push("PR " + esc(m.pr_ms) + " ms");
+  if (m.qrs_ms) bits.push("QRS " + esc(m.qrs_ms) + " ms");
+  if (m.qtc_ms) bits.push("QTc " + esc(m.qtc_ms) + " ms");
+  const reading = (e.reading && e.reading.length ? e.reading.join(" ; ") : e.machine) || "";
+  return bits.join(" · ") + (reading ? "<br>Machine reading: " + esc(reading) : "") + '<br><span class="note">The machine\'s own reading is shown for reference; it is not a diagnosis.</span>';
+}
+async function showWave(sha) {
+  $("vNote").textContent = "Loading…";
+  try {
+    let w = WAVES.get(sha);
+    if (!w) { w = await api("ecgWave", { sha1: sha }, 90000); WAVES.set(sha, w); }
+    drawEcg($("vCanvas"), w);
+    $("vMeta").innerHTML = "<b>" + esc(w.ecg.name) + "</b> — " + ecgMeta(w.ecg);
+    $("vNote").textContent = "";
+    document.querySelectorAll("#vTabs button").forEach((b) => b.classList.toggle("on", b.dataset.s === sha));
+  } catch (e) { $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+}
+function showEcgs(rows, first, title) {
+  $("viewer").style.display = "block";
+  $("vTitle").textContent = title || "ECG";
+  $("vTabs").innerHTML = rows.length > 1 ? rows.map((r, i) => '<button class="alt small" data-s="' + esc(r.sha1) + '">' + esc(String(r.recorded || ("ECG " + (i + 1))).slice(0, 16)) + "</button>").join("") : "";
+  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => showWave(b.dataset.s); });
+  showWave(first || rows[0].sha1);
+  try { $("viewer").scrollIntoView(); } catch (e) {}
+}
+$("vClose").onclick = () => { $("viewer").style.display = "none"; };
+$("vPng").onclick = () => { const a = document.createElement("a"); a.href = $("vCanvas").toDataURL("image/png"); a.download = "ecg.png"; a.click(); };
+async function openFromAddress() {
+  const q = new URLSearchParams(location.search), cs = q.get("case"), sh = q.get("sha");
+  if (!S.url) return;
+  try {
+    if (cs) {
+      const r = await api("ecgForCase", { caseId: cs });
+      if (!r.rows.length) { $("viewer").style.display = "block"; $("vTitle").textContent = "ECG for " + cs; $("vNote").textContent = "No ECG is matched to this case yet."; return; }
+      showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || cs));
+    } else if (sh) showEcgs([{ sha1: sh }], sh, "ECG");
+  } catch (e) { $("viewer").style.display = "block"; $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+}
+
+loadCfg(); refresh(); openFromAddress();
+window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
 </script>
 </body>
 </html>
