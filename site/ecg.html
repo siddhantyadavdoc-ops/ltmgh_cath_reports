@@ -68,7 +68,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 
 <section>
   <h3>ECGs <small id="sumLine"></small></h3>
-  <div class="row"><button id="upNow">Upload new ECGs</button><span class="note" id="upNote">Sends the ECGs waiting in the ICU PC's outbox (C:\ECG\outbox) now, instead of waiting for the PC's 15-minute upload. The first time, choose that folder; it is remembered after that.</span></div>
+  <div class="row"><button id="upNow">Upload new ECGs</button><button class="alt" id="upPdf">Upload ECG PDFs from this computer</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none"><span class="note" id="upNote">Sends the ECGs waiting in the ICU PC's outbox (C:\ECG\outbox) now, instead of waiting for the PC's 15-minute upload. The first time, choose that folder; it is remembered after that.</span></div>
   <div class="row">
     <input id="sq" size="20" placeholder="Name (part of a name)">
     <label class="note">from <input id="sfrom" type="date"></label>
@@ -84,9 +84,11 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 </section>
 
 <details id="upBox" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Upload from a folder <small class="note">— normally not needed, the ICU PC sends ECGs by itself</small></summary>
+  <p class="note">On any computer you can also drop EDAN ECG PDFs onto this page, or choose them with “Upload ECG PDFs from this computer”. They are read in the browser the same way the ICU PC reads them; an ECG already in the registry is skipped.</p>
   <div class="row"><button id="pick">Choose the ECG folder (C:\ECG\outbox)</button><span class="note" id="picked"></span></div>
   <div class="row"><button id="go" disabled>Upload new ECGs</button><button class="alt" id="clean" disabled>Remove uploaded files from the folder</button></div>
   <div class="bar"><i id="barfill"></i></div>
+  <div class="row"><button class="alt small" id="chk">Check the browser decoder against the ICU PC's</button><span class="note" id="chkNote">Choose a folder that holds ECG PDFs and the PC's decoded files (*.pdf.json, any sub-folder). Each PDF is read here and compared, value by value, with the PC's result; nothing is uploaded.</span></div>
   <p class="note" id="prog">Choose the folder first. Each ECG is sent once; ones already in the registry are skipped.</p>
   <pre id="log" style="display:none"></pre>
 </details>
@@ -104,9 +106,10 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
   <div class="bar"><i id="oBar"></i></div><p class="note" id="oNote">No offline folder connected.</p>
 </details>
 </div>
+<script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.87";
+const APP_VERSION = "13.88";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -191,6 +194,8 @@ function pairUp(files) {
     const pdfPath = f.path.replace(/\.json$/i, "");
     pairs.push({ stem: f.name.replace(/\.pdf\.json$/i, ""), json: f, pdf: by[pdfPath] || null });
   });
+  // 13.88: a PDF without the PC's decoded file is read in the browser
+  files.forEach((f) => { if (/\.pdf$/i.test(f.name) && !by[f.path + ".json"]) pairs.push({ stem: f.name.replace(/\.pdf$/i, ""), json: null, pdf: f }); });
   return pairs;
 }
 async function readFolderFiles(list) {   // fallback: <input webkitdirectory>
@@ -256,6 +261,53 @@ async function uploadNow(ask) {
   } catch (e) { if (e && e.name !== "AbortError") $("upNote").textContent = "Could not open the folder: " + e.message; }
 }
 $("upNow").onclick = () => uploadNow(true);
+/* ---------- 13.88 · ECG PDFs from any computer: chosen or dropped, read in the browser ---------- */
+async function uploadFiles(list) {
+  const pdfs = Array.from(list).filter((f) => /\.pdf$/i.test(f.name));
+  if (!pdfs.length) { $("upNote").textContent = "No PDF among those files."; return; }
+  if (S.busy) return;
+  S.dir = null; S.pairs = pdfs.map((f) => ({ stem: f.name.replace(/\.pdf$/i, ""), json: null, pdf: { name: f.name, path: f.name, file: f } }));
+  $("picked").textContent = pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + " chosen"; $("clean").disabled = true;
+  $("upBox").open = true; $("upNote").textContent = "Reading and uploading " + pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + "…";
+  await doUpload();
+  $("upNote").textContent = $("prog").textContent;
+}
+$("upPdf").onclick = () => $("pdfIn").click();
+$("pdfIn").onchange = () => { const f = $("pdfIn").files; if (f && f.length) uploadFiles(f); $("pdfIn").value = ""; };
+document.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); uploadFiles(e.dataTransfer.files); });
+
+/* the check: every PDF read here against the PC's decoded file with the same fingerprint */
+function sameEcg(a, b) {
+  const d = [];
+  for (const k of ["recorded", "machine_id", "name", "age"]) if (String(a[k] || "") !== String(b[k] || "")) d.push(k);
+  if (JSON.stringify(a.measurements || {}) !== JSON.stringify(b.measurements || {})) d.push("measurements");
+  if (JSON.stringify(a.machine_reading || []) !== JSON.stringify(b.machine_reading || [])) d.push("machine reading");
+  let n = 0, mx = 0; const A = (a.waveform || {}).leads || {}, B = (b.waveform || {}).leads || {};
+  for (const l of EcgDecode.LEADS) { const x = A[l] || [], y = B[l] || []; if (x.length !== y.length) { d.push(l + " length"); continue; } for (let i = 0; i < y.length; i++) if (x[i] !== y[i]) { n++; mx = Math.max(mx, Math.abs(x[i] - y[i])); } }
+  if (n) d.push(n + " samples (max " + mx + " µV)");
+  return d;
+}
+$("chk").onclick = async () => {
+  if (!window.showDirectoryPicker) { $("chkNote").textContent = "Needs Edge or Chrome."; return; }
+  let h; try { h = await window.showDirectoryPicker({ mode: "read" }); } catch (e) { return; }
+  const files = []; await walk(h, "", files);
+  const pcBySha = new Map(), pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
+  $("chkNote").textContent = "Reading the PC's decoded files…";
+  for (const f of files.filter((f) => /\.pdf\.json$/i.test(f.name))) { try { const d = JSON.parse(await (await getFile(f)).text()); if (d.sha1) pcBySha.set(d.sha1, d); } catch (e) {} }
+  let same = 0, diff = 0, alone = 0, failed = 0, ms = 0, n = 0; const notes = [];
+  for (const f of pdfs) {
+    const buf = await (await getFile(f)).arrayBuffer(), sha = await sha1hex(buf), pc = pcBySha.get(sha);
+    if (!pc) { alone++; continue; }
+    const t0 = performance.now(); let d;
+    try { d = await EcgDecode.decodePdfBytes(buf, f.name); } catch (e) { failed++; notes.push(f.name + ": " + e.message); continue; }
+    ms += performance.now() - t0; n++;
+    const dd = sameEcg(d, pc); if (dd.length) { diff++; if (notes.length < 20) notes.push(f.name + ": " + dd.join(", ")); } else same++;
+    $("chkNote").textContent = "Checked " + n + "…";
+  }
+  $("chkNote").textContent = n + " ECGs compared: " + same + " identical, " + diff + " different" + (failed ? ", " + failed + " could not be read" : "") + (alone ? " (" + alone + " PDFs had no PC file to compare with)" : "") + (n ? ". Reading took " + Math.round(ms / n) + " ms per ECG here." : ".");
+  if (notes.length) log("Decoder check:\n" + notes.join("\n"));
+};
 $("go").onclick = () => doUpload();
 async function doUpload() {
   if (S.busy) return; S.busy = true; $("go").disabled = true;
@@ -264,7 +316,19 @@ async function doUpload() {
     $("prog").textContent = "Asking the registry which ECGs it already has…";
     const known = new Set((await api("ecgKnown")).shas);
     const todo = [];
+    let decMs = 0, decN = 0;
     for (const p of S.pairs) {
+      if (!p.json) {                                            // 13.88: a bare PDF
+        let buf; try { buf = await (await getFile(p.pdf)).arrayBuffer(); } catch (e) { log("✗ " + p.stem + ": cannot read the PDF"); bad++; continue; }
+        if (known.has(await sha1hex(buf))) { dup++; continue; }
+        $("prog").textContent = "Reading " + p.stem + "…";
+        const t0 = performance.now(); let d;
+        try { d = await EcgDecode.decodePdfBytes(buf, p.pdf.name); } catch (e) { log("✗ " + p.stem + ": not an EDAN ECG PDF (" + e.message + ")"); bad++; continue; }
+        decMs += performance.now() - t0; decN++;
+        if (d.problems.length) { log("✗ " + p.stem + ": " + d.problems.join("; ")); bad++; continue; }
+        todo.push({ p, d, buf });
+        continue;
+      }
       const jf = await getFile(p.json); let d;
       try { d = JSON.parse(await jf.text()); } catch (e) { log("✗ " + p.stem + ": the decoded file is unreadable"); bad++; continue; }
       if (!d.sha1) { log("✗ " + p.stem + ": no checksum in the decoded file"); bad++; continue; }
@@ -277,7 +341,8 @@ async function doUpload() {
       i++; fill.style.width = Math.round(100 * i / Math.max(1, todo.length)) + "%";
       $("prog").textContent = "Uploading " + i + " of " + todo.length + " (" + (t.d.name || t.p.stem) + ")…";
       let pdfB64 = "";
-      if (t.p.pdf) {
+      if (t.buf) pdfB64 = b64(t.buf);
+      else if (t.p.pdf) {
         const buf = await (await getFile(t.p.pdf)).arrayBuffer();
         if ((await sha1hex(buf)) !== t.d.sha1) { log("✗ " + t.p.stem + ": the PDF does not match its decoded file"); bad++; continue; }
         pdfB64 = b64(buf);
@@ -288,7 +353,7 @@ async function doUpload() {
       if (!r) { log("✗ " + t.p.stem + ": " + (err && err.message)); bad++; continue; }
       if (r.duplicate) dup++; else sent++;
     }
-    $("prog").innerHTML = "Done: <b>" + sent + "</b> uploaded, " + dup + " already there" + (bad ? ', <span class="bad">' + bad + " failed (see below)</span>" : "") + ".";
+    $("prog").innerHTML = "Done: <b>" + sent + "</b> uploaded, " + dup + " already there" + (bad ? ', <span class="bad">' + bad + " failed (see below)</span>" : "") + "." + (decN ? " " + decN + " PDF" + (decN === 1 ? "" : "s") + " read in the browser, " + Math.round(decMs / decN) + " ms each." : "");
     if (sent) { try { await api("ecgRematch"); } catch (e) {} }
   } catch (e) { $("prog").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
   S.busy = false; $("go").disabled = false; refresh();
@@ -301,6 +366,7 @@ $("clean").onclick = async () => {
     const list = S.pairs.slice();
     const sure = [];
     for (const p of list) {
+      if (!p.json) continue;                                    // 13.88: bare PDFs in someone's folder are never removed
       const d = JSON.parse(await (await getFile(p.json)).text());
       if (known.has(d.sha1)) sure.push(p);
     }
