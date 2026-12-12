@@ -53,7 +53,7 @@ function makeSim(opts) {
     const m = DATE_RE.exec(v.trim());
     if (m) {
       let d;
-      if (m[4]) d = new FakeDate(Number(m[4]), Number(m[5]) - 1, Number(m[6]));
+      if (m[4]) { const t = (m[7] || "").trim().split(":").map(Number); d = new FakeDate(Number(m[4]), Number(m[5]) - 1, Number(m[6]), t[0] || 0, t[1] || 0, t[2] || 0); }   // a typed time is kept, as Sheets does
       else if (m[9]) d = new FakeDate(2026, Number(m[10]) - 1, Number(m[9]));          // "10-12" → a day of this year
       else { let y = Number(m[3]); if (y < 100) y += 2000; if (Number(m[2]) > 12) return v; d = new FakeDate(y, Number(m[2]) - 1, Number(m[1])); }
       return d;

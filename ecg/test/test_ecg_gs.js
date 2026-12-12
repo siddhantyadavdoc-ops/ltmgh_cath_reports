@@ -180,5 +180,33 @@ ok(post("ecgList", { q: "keeper" }).rows[0].pdf, "a young ECG keeps its PDF");
 props.setProperty("ECG_PDF_DAYS", "0"); sim.clock.now = Date.parse("2029-01-01T05:00:00Z");
 const r0 = post("ecgRematch"); ok(r0.pdfsBinned === 0 && post("ecgList", { q: "keeper" }).rows[0].pdf, "ECG_PDF_DAYS=0 keeps PDFs for ever", r0);
 
+{
+console.log("\n== 13.89: the same ECG sent again (new export, new SHA-1) is recognised by time and patient ID");
+sim.clock.now = Date.parse("2026-12-12T05:00:00Z");
+const send = (name, rec, mid, salt) => { const d = dec(name, rec, { machine_id: mid }); return post("ecgUpload", { sha1: sha(name + rec + mid + (salt || "")), stem: "s" + salt, decoded: d, pdfB64: Buffer.from("%PDF" + salt).toString("base64") }); };
+const n0 = post("ecgSummary").total;
+const a1 = send("ANJALI", "2026-12-12 06:24:17", "129", "a"); ok(a1.ok && !a1.duplicate, "first copy stored", a1);
+const a2 = send("ANJALI", "2026-12-12 06:24:17", "129", "b"); ok(a2.ok && a2.duplicate === true && a2.sameAs > 1, "re-export with another SHA-1: duplicate", a2);
+const a3 = send("ANJALI", "2026-12-12 6:24:17", "129", "c"); ok(a3.duplicate === true, "time written without the leading zero: still the same", a3);
+const a4 = send("ANJALI", "2026-12-12 06:24:17", "130", "d"); ok(a4.ok && !a4.duplicate, "same second, another patient ID: a different ECG", a4);
+const a6 = send("BHARAT", "2026-12-12 06:24:17", "129", "f"); ok(a6.ok && !a6.duplicate, "same second and ID, another name: a different ECG", a6);
+const a5 = send("ANJALI", "2026-12-12 06:24:18", "129", "e"); ok(!a5.duplicate, "a second later: a different ECG", a5);
+ok(post("ecgSummary").total === n0 + 4, "four stored, two refused", post("ecgSummary").total - n0);
+/* rows stored twice before this check: cleaned once */
+const ecgTab = sim.sandbox.sheet("ECG");
+const at = sim.rows("ECG").findIndex((r) => r[4] === "ANJALI" && r[3] === "129") + 1;
+const r0 = ecgTab.getRange(at, 1, 1, 21).getValues()[0];
+const copy1 = r0.slice(); copy1[0] = "9".repeat(40); copy1[14] = ""; copy1[15] = "";
+const copy2 = copy1.slice();
+ecgTab.appendRow(copy1); ecgTab.appendRow(copy2);                         // one re-export, and that row twice (two uploads at once)
+const dd = post("ecgDedupe", { dry: true }); ok(dd.ok && dd.count === 2, "dry run finds 2 extra copies", dd);
+const before = post("ecgSummary");
+const dr = post("ecgDedupe", {}); ok(dr.deleted === 2 && dr.remaining === 0, "both deleted", dr);
+const aft = post("ecgSummary"); ok(aft.deleted === before.deleted + 2 && aft.total === before.total, "rows kept, marked deleted", aft);
+const notes = sim.rows("ECG").filter((r) => /duplicate of row \d+/.test(r[19])); ok(notes.length === 2, "the note says which row it duplicates", notes.map((r) => r[19]));
+ok(sim.rows("ECG").filter((r) => r[4] === "ANJALI" && r[3] === "129" && r[16] !== "deleted").length === 2, "one live copy of the ECG left (plus the different ECG a second later)");
+ok(post("ecgDedupe", { dry: true }).count === 0, "nothing left to clean");
+
+}
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

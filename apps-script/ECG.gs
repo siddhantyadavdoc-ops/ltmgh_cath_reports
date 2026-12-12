@@ -14,6 +14,7 @@
  *   ecgWave     – one ECG's decoded waveform (from its Drive file), to draw the graph from
  *   ecgForCase  – the ECGs matched or linked to one case (case id "CAG 2026!12")
  *
+ *   ecgDedupe   – 13.89: deletes the later copy of an ECG stored twice (same recording time and patient ID, or same SHA-1); {dry}
  *   ecgDelete   – bin chosen ECGs' files in Drive (the row stays, as "deleted", so a re-sent ECG is not stored again)
  *   ecgPurge    – the same for old ECGs: {days >= 30, onlyUnmatched, dry}
  *   ecgList     – search: q (name), from/to (day recorded), ipd (IPD / OPD / CAG / PTCA number, through the matched case), status, offset, limit
@@ -83,6 +84,27 @@ var ECG = (function () {
     if (sh.getLastRow() < 2) return m;
     var v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
     for (var i = 0; i < v.length; i++) { var s = String(v[i][0] || "").trim(); if (s) m[s] = i + 2; }
+    return m;
+  }
+
+  /* 13.89: one ECG = one recording time, one patient ID and name. The machine stamps each PDF with the time it was
+     exported, so the same ECG sent twice has a different SHA-1; the time and ID it was recorded with do not change. */
+  function sheetTz_() { try { return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || Session.getScriptTimeZone(); } catch (e) { return Session.getScriptTimeZone(); } }
+  function recNorm_(v) {
+    if (v instanceof Date) v = Utilities.formatDate(v, sheetTz_(), "yyyy-MM-dd HH:mm:ss");   // Sheets turned the typed time into a date
+    var m = /(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2})\D(\d{1,2})\D(\d{1,2})/.exec(String(v == null ? "" : v));
+    if (!m) return "";
+    return [m[1], pad2_(+m[2]), pad2_(+m[3])].join("-") + " " + [pad2_(+m[4]), pad2_(+m[5]), pad2_(+m[6])].join(":");
+  }
+  function ecgKey_(recorded, mid, name) {
+    var r = recNorm_(recorded), up = function (x) { return String(x == null ? "" : x).trim().toUpperCase().replace(/\s+/g, " "); };
+    return r ? r + "|" + up(mid) + "|" + up(name) : "";
+  }
+  function keyMap_(sh) {
+    var m = {};
+    if (sh.getLastRow() < 2) return m;
+    var v = sh.getRange(2, C.Recorded + 1, sh.getLastRow() - 1, 3).getValues();          // Recorded, Machine ID, Name
+    for (var i = 0; i < v.length; i++) { var k = ecgKey_(v[i][0], v[i][1], v[i][2]); if (k && !m[k]) m[k] = i + 2; }
     return m;
   }
 
@@ -288,6 +310,8 @@ var ECG = (function () {
     var sh = sheet_(), have = knownMap_(sh);
     if (have[sha]) return { duplicate: true };
     var d = req.decoded || {}, meas = d.measurements || {};
+    var k = ecgKey_(d.recorded, d.machine_id, d.name), same = k ? keyMap_(sh)[k] : 0;
+    if (same) return { duplicate: true, sameAs: same };       // 13.89: the same ECG sent again
     var stem = String(req.stem || d.source || sha).replace(/[^\w.\-]+/g, "_").replace(/\.pdf$/i, "").slice(0, 80);
     var rec = String(d.recorded || "");
     var dayName = /^\d{4}-\d\d-\d\d/.test(rec) ? rec.slice(0, 10) : (/^\d{4}-\d\d-\d\d$/.test(String(req.day || "")) ? req.day : dayStr_(new Date()));
@@ -371,6 +395,27 @@ var ECG = (function () {
     sh.getRange(rowNo, C.Status + 1, 1, 2).setValues([["deleted", ""]]);
     sh.getRange(rowNo, C.Note + 1).setValue("deleted " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
     if (old) unmarkIfEmpty_(old);
+  }
+  /* 13.89: rows stored twice before the time-and-ID check: the later copy is deleted (files to the Drive bin, row kept) */
+  function dedupe_(req) {
+    var sh = sheet_(), rs = rows_(sh);
+    var seen = {}, seenSha = {}, dup = [];
+    for (var i = 0; i < rs.length; i++) {
+      if (String(rs[i][C.Status]) === "deleted") continue;
+      var k = ecgKey_(rs[i][C.Recorded], rs[i][C["Machine ID"]], rs[i][C.Name]), sha = String(rs[i][C.SHA1]);
+      var first = (k && seen[k]) || seenSha[sha];
+      if (first) dup.push([i, first]);
+      else { if (k) seen[k] = i + 2; seenSha[sha] = i + 2; }
+    }
+    if (req.dry) return { count: dup.length };
+    var n = 0;
+    for (var j = 0; j < dup.length && n < 100; j++, n++) {
+      var i2 = dup[j][0];
+      var keepStatus = String(sh.getRange(dup[j][1], C.Status + 1).getValue());
+      deleteRow_(sh, i2 + 2, rs[i2]);
+      sh.getRange(i2 + 2, C.Note + 1).setValue("duplicate of row " + dup[j][1] + " (" + keepStatus + ")");
+    }
+    return { deleted: n, remaining: dup.length - n };
   }
   function delete_(req) {
     var shas = (req.sha1s || []).map(function (x) { return String(x).toLowerCase(); }).slice(0, 100);
@@ -461,6 +506,7 @@ var ECG = (function () {
       else if (action === "ecgWaves") r = waves_(req);
       else if (action === "ecgPdf") r = pdf_(req);
       else if (action === "ecgDelete") r = delete_(req);
+      else if (action === "ecgDedupe") r = dedupe_(req);
       else if (action === "ecgPurge") r = purge_(req);
       else return out({ ok: false, error: "unknown ECG action " + action });
       return out(Object.assign({ ok: true }, r));
