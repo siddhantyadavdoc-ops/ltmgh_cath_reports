@@ -32,7 +32,7 @@ async function run(cfg, answers) {
   ok(r.w.S.ecgN === 3, "badge count " + r.w.S.ecgN);
   const items = r.w.navItems(), e = items.find(x => x.k === "ecg");
   ok(e && e.href === "ecg.html" && e.n === 3 && !e.main, "menu item " + JSON.stringify(e));
-  ok(/ECG import/.test(r.w.navHtml()), "menu html has the entry");
+  ok(/ECG scans/.test(r.w.navHtml()), "menu html has the entry");
   // 2 within 10 minutes: no second round unless forced
   const n0 = r.calls.length; await r.w.ecgAuto(false); ok(r.calls.length === n0, "not repeated within 10 min");
   await r.w.ecgAuto(true); ok(r.calls.length === n0 + 2, "forced run repeats");

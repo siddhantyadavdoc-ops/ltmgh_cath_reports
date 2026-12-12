@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>ECG import · LTMGH Cardiology</title>
+<title>ECG scans</title>
 <style>
 :root{--ink:#1a1a1a;--slate:#3d3d3d;--steel:#5f6470;--dim:#9a9ea8;--hair:#dcdee3;--panel:#f7f8fa;--paper:#fff;
   --wine:#8a1c2b;--wineSoft:#fbeff1;--live:#1c7a55;--amber:#d9960f;--blue:#1f5fc2}
@@ -47,7 +47,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <body>
 <div id="app">
 <header>
-  <div><h1>ECG import</h1><p>From the ICU PC's outbox to the registry — <span id="ver"></span></p></div>
+  <div><h1>ECG scans</h1><p>Every ECG from the ICU PC, searchable — <span id="ver"></span></p></div>
   <a href="index.html">← back to the scanner</a>
 </header>
 
@@ -67,27 +67,40 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 </section>
 
 <section>
-  <h3>1 · Upload new ECGs <small id="sumLine"></small></h3>
+  <h3>ECGs <small id="sumLine"></small></h3>
+  <div class="row">
+    <input id="sq" size="20" placeholder="Name (part of a name)">
+    <label class="note">from <input id="sfrom" type="date"></label>
+    <label class="note">to <input id="sto" type="date"></label>
+    <input id="snum" size="16" placeholder="IPD / OPD / CAG / PTCA no.">
+    <select id="flt"><option value="">All</option><option value="matched">Matched to a case</option><option value="unmatched">Not matched to a case</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="expired">Expired</option><option value="deleted">Deleted</option></select>
+    <button id="search">Search</button><button class="alt" id="clearS">Clear</button>
+  </div>
+  <p class="note">An ECG carries only a name, age and time, so an IPD / OPD / CAG / PTCA number finds the ECGs of the case that has it. ECGs not yet matched to a case are all kept and found by name and date. Click a row for its graph.</p>
+  <div class="row"><button class="alt" id="refresh">Refresh</button><button class="alt" id="rematch">Try matching again</button><span class="note" id="rmNote"></span><span class="note" id="found"></span></div>
+  <div style="overflow-x:auto"><table id="tbl"><thead><tr><th>Recorded</th><th>Name</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="row" style="margin-top:8px"><button class="alt" id="more" style="display:none">Show more</button></div>
+</section>
+
+<details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Upload from a folder <small class="note">— normally not needed, the ICU PC sends ECGs by itself</small></summary>
   <div class="row"><button id="pick">Choose the ECG folder (C:\ECG\outbox)</button><span class="note" id="picked"></span></div>
   <div class="row"><button id="go" disabled>Upload new ECGs</button><button class="alt" id="clean" disabled>Remove uploaded files from the folder</button></div>
   <div class="bar"><i id="barfill"></i></div>
   <p class="note" id="prog">Choose the folder first. Each ECG is sent once; ones already in the registry are skipped.</p>
   <pre id="log" style="display:none"></pre>
-</section>
+</details>
 
-<section>
-  <h3>2 · Review <small>newest first</small></h3>
-  <div class="row">
-    <select id="flt"><option value="">All</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="matched">Matched</option><option value="linked">Linked by hand</option><option value="expired">Expired</option></select>
-    <button class="alt" id="refresh">Refresh</button><button class="alt" id="rematch">Try matching again</button>
-    <span class="note" id="rmNote"></span>
-  </div>
-  <div style="overflow-x:auto"><table id="tbl"><thead><tr><th>Recorded</th><th>Name</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
-</section>
+<details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Storage and deleting old ECGs</summary>
+  <p class="note" id="stor">…</p>
+  <p class="note">ECGs are kept for ever unless you delete them here. A deleted ECG's PDF and waveform go to the Drive bin (recoverable there for 30 days) and its row stays marked "deleted", so the same ECG is not stored again if the machine sends it again. ECGs matched to a case are only deleted if you untick the box.</p>
+  <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:80px"> days
+    <label class="note"><input id="pUn" type="checkbox" checked> only ECGs not matched to a case</label>
+    <button class="alt" id="pCount">Count them</button><button id="pGo" disabled>Delete these</button><span class="note" id="pNote"></span></div>
+</details>
 </div>
 <script>
 "use strict";
-const APP_VERSION = "13.84";
+const APP_VERSION = "13.85";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -257,30 +270,71 @@ $("clean").onclick = async () => {
 };
 
 /* ---------- review ---------- */
-async function refresh() {
+const PAGE = 100;
+let shown = 0, lastQ = null;
+function queryNow() {
+  return { q: $("sq").value.trim(), from: $("sfrom").value, to: $("sto").value, ipd: $("snum").value.trim(), status: $("flt").value };
+}
+function rowHtml(x) {
+  const tr = document.createElement("tr"); tr.style.cursor = "pointer";
+  const cands = String(x.cand || "").split(" | ").filter(Boolean);
+  let act = "";
+  if (x.status === "ambiguous") act = cands.map((c) => '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="' + esc(c) + '">' + esc(c) + "</button>").join(" ");
+  else if (x.status === "linked") act = '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="">Unlink</button>';
+  if (x.status !== "deleted") act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
+  if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
+  if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '">Delete</button>';
+  const c = x.case ? esc(x.case.name) + '<br><span class="note">' + [x.case.type, x.case.cag && "CAG " + x.case.cag, x.case.ptca && "PTCA " + x.case.ptca, x.case.ipd && "IPD " + x.case.ipd, x.case.opd && "OPD " + x.case.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : esc(x.caseId);
+  tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + c + "</td><td>" + act + "</td>";
+  if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
+  tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
+  tr.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
+  tr.querySelectorAll("button[data-d]").forEach((b) => { b.onclick = async () => {
+    if (!confirm("Delete this ECG (" + x.name + ", " + x.recorded + ")?\n\nIts PDF and waveform go to the Drive bin. The row stays, marked deleted.")) return;
+    b.disabled = true; try { await api("ecgDelete", { sha1s: [b.dataset.d] }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
+  return tr;
+}
+async function refresh(more) {
   if (!S.url) return;
   try {
+    if (!more) { shown = 0; lastQ = queryNow(); }
     const sm = await api("ecgSummary");
-    $("sumLine").textContent = sm.total + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired";
-    const r = await api("ecgList", { status: $("flt").value, limit: 300 });
-    const tb = $("tbl").tBodies[0]; tb.innerHTML = "";
-    r.rows.forEach((x) => {
-      const tr = document.createElement("tr");
-      const cands = String(x.cand || "").split(" | ").filter(Boolean);
-      let act = "";
-      if (x.status === "ambiguous") act = cands.map((c) => '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="' + esc(c) + '">' + esc(c) + "</button>").join(" ");
-      else if (x.status === "linked") act = '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="">Unlink</button>';
-      act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
-      if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
-      tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + esc(x.caseId) + "</td><td>" + act + "</td>";
-      tb.appendChild(tr);
-    });
-    tb.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, ""); });
-    tb.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
+    $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : "");
+    $("stor").textContent = "About " + Math.round((sm.stored != null ? sm.stored : sm.total) * 0.8) + " MB in Drive (an estimate: roughly 0.7 MB for the PDF and 0.15 MB for the waveform of each ECG).";
+    const r = await api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown }));
+    const tb = $("tbl").tBodies[0]; if (!more) tb.innerHTML = "";
+    r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
+    shown += r.rows.length;
+    $("found").textContent = r.total + " found" + (r.total > shown ? ", showing " + shown : "");
+    $("more").style.display = r.more ? "inline-block" : "none";
   } catch (e) { $("sumLine").textContent = e.message; }
 }
-$("refresh").onclick = refresh; $("flt").onchange = refresh;
+$("refresh").onclick = () => refresh(); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);
+["sq", "snum"].forEach((id) => { $(id).onkeydown = (ev) => { if (ev.key === "Enter") refresh(); }; });
+$("clearS").onclick = () => { ["sq", "sfrom", "sto", "snum", "flt"].forEach((id) => { $(id).value = ""; }); refresh(); };
 $("rematch").onclick = async () => { $("rmNote").textContent = "…"; try { const r = await api("ecgRematch"); $("rmNote").textContent = r.changed + " changed, " + r.expired + " expired"; refresh(); } catch (e) { $("rmNote").textContent = e.message; } };
+
+/* ---------- delete old ECGs: count first, then confirm ---------- */
+let pending = null;
+$("pCount").onclick = async () => {
+  $("pGo").disabled = true; pending = null;
+  const days = Number($("pDays").value);
+  if (!(days >= 30)) { $("pNote").textContent = "Choose 30 days or more."; return; }
+  try {
+    const r = await api("ecgPurge", { days, onlyUnmatched: $("pUn").checked, dry: true });
+    $("pNote").textContent = r.count + " ECGs (about " + r.estMB + " MB) would be deleted.";
+    if (r.count) { pending = { days, onlyUnmatched: $("pUn").checked, count: r.count }; $("pGo").disabled = false; }
+  } catch (e) { $("pNote").textContent = e.message; }
+};
+$("pGo").onclick = async () => {
+  if (!pending) return;
+  if (!confirm("Delete " + pending.count + " ECGs older than " + pending.days + " days" + (pending.onlyUnmatched ? " that are not matched to a case" : ", INCLUDING ones matched to cases") + "?\n\nTheir PDFs and waveforms go to the Drive bin; the rows stay marked deleted.")) return;
+  $("pGo").disabled = true; let n = 0;
+  try {
+    for (let g = 0; g < 200; g++) { const r = await api("ecgPurge", { days: pending.days, onlyUnmatched: pending.onlyUnmatched }, 120000); n += r.deleted; $("pNote").textContent = n + " deleted…"; if (!r.remaining) break; }
+    $("pNote").textContent = n + " ECGs deleted."; pending = null; refresh();
+  } catch (e) { $("pNote").textContent = e.message + " (" + n + " deleted so far)"; }
+};
 
 /* ---------- 13.84 · the graph: redrawn from the stored raw samples, nothing is kept as a picture ---------- */
 const WAVES = new Map();
