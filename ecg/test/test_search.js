@@ -26,7 +26,7 @@ const mk = (i, st) => ({ sha1: String(i).padStart(40, "0"), name: "PATIENT " + i
   ok(/CASE NAME/.test($("tbl").tBodies[0].rows[1].textContent) && /IPD IPD-1/.test($("tbl").tBodies[0].rows[1].textContent), "matched row shows the case, its numbers");
   ok($("more").style.display !== "none", "show more offered");
   ok(/10 stored/.test($("sumLine").textContent) && /2 deleted/.test($("sumLine").textContent), "summary line: " + $("sumLine").textContent);
-  ok(/About 8 MB/.test($("stor").textContent), "storage estimate: " + $("stor").textContent);
+  ok(/10 ECGs stored/.test($("stor").textContent) && /90 days/.test($("stor").textContent), "storage text: " + $("stor").textContent);
   // search fields go to the script
   $("sq").value = "ram"; $("sfrom").value = "2026-12-01"; $("sto").value = "2026-12-05"; $("snum").value = "5512"; $("flt").value = "unmatched";
   $("search").click(); await wait(300);

@@ -156,5 +156,29 @@ const aft = post("ecgSummary"); ok(aft.matched === before.matched && aft.linked 
 ok(aft.deleted === before.deleted + pr.deleted && aft.total === before.total, "rows stay, counted as deleted", aft);
 const pr2 = post("ecgPurge", { days: 60, onlyUnmatched: false, dry: true }); ok(pr2.count >= 1, "with onlyUnmatched off, matched ones are counted too", pr2);
 
+console.log("\n== 13.86: batch waveforms, PDFs, the 90-day PDF rule");
+const keep = post("ecgList", { status: "matched" }).rows.filter((x) => x.pdf);
+ok(keep.length >= 2, "matched ECGs still have their PDF", keep.length);
+const pd = post("ecgPdf", { sha1: keep[0].sha1 }); ok(pd.ok && pd.pdfB64.length > 0 && /\.pdf$/.test(pd.name), "ecgPdf returns the stored PDF", pd.ok);
+ok(post("ecgPdf", { sha1: "0".repeat(40) }).ok === false, "ecgPdf of an unknown ECG refused");
+const wm = post("ecgWaves", { sha1s: [keep[0].sha1, keep[1].sha1, "1".repeat(40)] });
+ok(wm.ok && wm.waves.length === 2 && wm.missing.length === 1 && wm.waves[0].sha1 === keep[0].sha1 && wm.waves[0].leads.I.length === 3, "ecgWaves: two waveforms, one missing", wm);
+ok(post("ecgWaves", { sha1s: Array(20).fill(keep[0].sha1) }).waves.length === 8, "at most 8 per call");
+ok(post("ecgWaves", { sha1s: [keep[0].sha1] }, true, "wrong").ok === false, "ecgWaves needs the edit key");
+sim.clock.now = Date.parse("2027-06-01T05:00:00Z");
+const props = sim.sandbox.PropertiesService.getScriptProperties();
+const kp = up("KEEPER FINCH", "2027-05-20 08:00:00", "keeper1");
+const rt = post("ecgRematch"); ok(rt.ok && rt.pdfsBinned >= 2, "rematch bins old PDFs", rt);
+const gone = post("ecgList", { status: "matched" }).rows.filter((x) => x.pdf);
+ok(!gone.some((x) => x.sha1 === keep[0].sha1), "an old ECG no longer lists a PDF");
+ok(post("ecgWave", { sha1: keep[0].sha1 }).ok, "but its waveform is still there");
+ok(post("ecgPdf", { sha1: keep[0].sha1 }).ok === false, "and ecgPdf says the PDF is no longer kept");
+ok(!Object.values(sim.allFiles).some((f) => f._f && /^20261203-052410-480426\.pdf$/.test(f._f.name) && !f._f.trashed), "the old PDF file is in the Drive bin");
+ok(Object.values(sim.allFiles).some((f) => f._f && /^20261203-052410-480426\.json$/.test(f._f.name) && !f._f.trashed), "the waveform file is not");
+const nrow = post("ecgList", { q: "madhuri" }).rows[0]; ok(/PDF binned after 90 days/.test(nrow.note), "a note says so", nrow.note);
+ok(post("ecgList", { q: "keeper" }).rows[0].pdf, "a young ECG keeps its PDF");
+props.setProperty("ECG_PDF_DAYS", "0"); sim.clock.now = Date.parse("2029-01-01T05:00:00Z");
+const r0 = post("ecgRematch"); ok(r0.pdfsBinned === 0 && post("ecgList", { q: "keeper" }).rows[0].pdf, "ECG_PDF_DAYS=0 keeps PDFs for ever", r0);
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

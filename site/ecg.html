@@ -96,6 +96,11 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
   <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:80px"> days
     <label class="note"><input id="pUn" type="checkbox" checked> only ECGs not matched to a case</label>
     <button class="alt" id="pCount">Count them</button><button id="pGo" disabled>Delete these</button><span class="note" id="pNote"></span></div>
+  <h4 style="margin:14px 0 4px">Offline copy</h4>
+  <p class="note">Keep all ECG data on this computer, in a folder of your choice. Once the folder is connected, graphs are drawn from it first (instantly, with no internet), and the list can be searched from it when the registry cannot be reached. PDFs are only kept in the registry for 90 days; the waveforms are kept for ever, and a copy here keeps them even if they are ever deleted from the registry. Needs Edge or Chrome.</p>
+  <div class="row"><button class="alt" id="oConnect">Connect an offline folder</button><button class="alt" id="oAllow" style="display:none">Allow access to the folder</button><button id="oDown" disabled>Download all ECG data to it</button>
+    <label class="note"><input id="oPdf" type="checkbox" checked> also the PDFs still kept</label></div>
+  <div class="bar"><i id="oBar"></i></div><p class="note" id="oNote">No offline folder connected.</p>
 </details>
 </div>
 <script>
@@ -298,10 +303,13 @@ async function refresh(more) {
   if (!S.url) return;
   try {
     if (!more) { shown = 0; lastQ = queryNow(); }
-    const sm = await api("ecgSummary");
-    $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : "");
-    $("stor").textContent = "About " + Math.round((sm.stored != null ? sm.stored : sm.total) * 0.8) + " MB in Drive (an estimate: roughly 0.7 MB for the PDF and 0.15 MB for the waveform of each ECG).";
-    const r = await api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown }));
+    let sm; try { sm = await api("ecgSummary"); } catch (e) { if (!OFF.dir || !OFF.index.length) throw e; sm = null; }
+    if (!sm) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)";
+    else $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : "");
+    if (sm) $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
+    let r;
+    try { r = await api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown })); }
+    catch (e) { if (!OFF.dir || !OFF.index.length) throw e; r = searchOffline(lastQ, PAGE, shown); }
     const tb = $("tbl").tBodies[0]; if (!more) tb.innerHTML = "";
     r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
     shown += r.rows.length;
@@ -379,14 +387,116 @@ function ecgMeta(e) {
   const reading = (e.reading && e.reading.length ? e.reading.join(" ; ") : e.machine) || "";
   return bits.join(" · ") + (reading ? "<br>Machine reading: " + esc(reading) : "") + '<br><span class="note">The machine\'s own reading is shown for reference; it is not a diagnosis.</span>';
 }
+/* ---------- 13.86 · the offline folder: index.json, waveforms/<sha1>.json, pdf/<sha1>.pdf, index.csv ---------- */
+const OFF = { dir: null, index: [], byId: new Map(), name: "" };
+const hasIDB = () => typeof indexedDB !== "undefined";
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open("ecg-offline", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k) { try { const d = await idb(); return await new Promise((res) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } }
+async function idbSet(k, v) { try { const d = await idb(); await new Promise((res) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
+async function subDir(name, create) { return OFF.dir.getDirectoryHandle(name, { create: !!create }); }
+async function readJson(dir, name) { try { return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text()); } catch (e) { return null; } }
+async function writeFile(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }
+async function hasFile(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { return false; } }
+async function offlineAttach(handle) {
+  OFF.dir = handle; OFF.name = handle.name;
+  const idx = await readJson(handle, "index.json");
+  OFF.index = Array.isArray(idx) ? idx : []; OFF.byId = new Map(OFF.index.map((x) => [x.sha1, x]));
+  $("oDown").disabled = false; $("oAllow").style.display = "none";
+  $("oNote").textContent = "Connected: folder “" + handle.name + "” — " + OFF.index.length + " ECGs listed in it.";
+}
+async function offlineRestore() {
+  if (!hasIDB()) return;
+  const h = await idbGet("dir"); if (!h) return;
+  try {
+    const p = await h.queryPermission({ mode: "readwrite" });
+    if (p === "granted") await offlineAttach(h);
+    else { OFF.pending = h; $("oAllow").style.display = "inline-block"; $("oNote").textContent = "An offline folder (“" + h.name + "”) was connected before — press Allow to use it again."; }
+  } catch (e) {}
+}
+$("oConnect").onclick = async () => {
+  if (!window.showDirectoryPicker) { $("oNote").textContent = "This browser cannot open a folder — use Edge or Chrome."; return; }
+  try { const h = await window.showDirectoryPicker({ mode: "readwrite" }); await idbSet("dir", h); await offlineAttach(h); } catch (e) { if (e && e.name !== "AbortError") $("oNote").textContent = e.message; }
+};
+$("oAllow").onclick = async () => { try { if ((await OFF.pending.requestPermission({ mode: "readwrite" })) === "granted") await offlineAttach(OFF.pending); } catch (e) { $("oNote").textContent = e.message; } };
+async function offlineWave(sha) {
+  if (!OFF.dir) return null;
+  try { const d = await subDir("waveforms"); return await readJson(d, sha + ".json"); } catch (e) { return null; }
+}
+function csvCell(v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+async function writeIndex() {
+  OFF.index.sort((a, b) => String(b.recorded).localeCompare(String(a.recorded)));
+  await writeFile(OFF.dir, "index.json", JSON.stringify(OFF.index));
+  const head = ["recorded", "name", "age", "hr", "status", "case", "ipd", "opd", "cag", "ptca", "machine reading", "waveform file"];
+  const lines = [head.join(",")].concat(OFF.index.map((x) => [x.recorded, x.name, x.age, x.hr, x.status, x.case && x.case.name, x.case && x.case.ipd, x.case && x.case.opd, x.case && x.case.cag, x.case && x.case.ptca, x.machine, "waveforms/" + x.sha1 + ".json"].map(csvCell).join(",")));
+  await writeFile(OFF.dir, "index.csv", lines.join("\r\n"));
+}
+const b64bytes = (t) => { const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+$("oDown").onclick = async () => {
+  if (!OFF.dir) return;
+  const bar = $("oBar"), note = $("oNote"); $("oDown").disabled = true; const t0 = performance.now();
+  try {
+    note.textContent = "Reading the list…";
+    const rows = []; let off = 0;
+    for (;;) { const r = await api("ecgList", { limit: 500, offset: off }); rows.push(...r.rows); off += r.rows.length; if (!r.more || !r.rows.length) break; }
+    const wd = await subDir("waveforms", true), pd = await subDir("pdf", true);
+    const todo = []; for (const x of rows) if (!(await hasFile(wd, x.sha1 + ".json"))) todo.push(x);
+    let done = 0, bad = 0;
+    for (let i = 0; i < todo.length; i += 8) {
+      const chunk = todo.slice(i, i + 8);
+      let r; try { r = await api("ecgWaves", { sha1s: chunk.map((x) => x.sha1) }, 240000); } catch (e) { bad += chunk.length; note.textContent = "A batch failed: " + e.message; continue; }
+      for (const w of r.waves) { await writeFile(wd, w.sha1 + ".json", JSON.stringify(w)); done++; }
+      bad += r.missing.length;
+      bar.style.width = Math.round(100 * Math.min(i + 8, todo.length) / Math.max(1, todo.length)) + "%";
+      note.textContent = "Downloaded " + done + " of " + todo.length + " new waveforms…";
+    }
+    let pdfs = 0;
+    if ($("oPdf").checked) for (const x of rows) {
+      if (!x.pdf || (await hasFile(pd, x.sha1 + ".pdf"))) continue;
+      try { const r = await api("ecgPdf", { sha1: x.sha1 }, 120000); await writeFile(pd, x.sha1 + ".pdf", b64bytes(r.pdfB64)); pdfs++; } catch (e) { /* kept for the next run */ }
+      note.textContent = "Downloaded " + done + " waveforms, " + pdfs + " PDFs…";
+    }
+    rows.forEach((x) => { const e = { sha1: x.sha1, name: x.name, age: x.age, recorded: x.recorded, hr: x.hr, machine: x.machine, status: x.status, caseId: x.caseId, case: x.case || null }; OFF.byId.set(x.sha1, e); });
+    OFF.index = Array.from(OFF.byId.values());
+    await writeIndex();
+    bar.style.width = "100%";
+    note.textContent = "Done in " + Math.round((performance.now() - t0) / 1000) + " s: " + done + " new waveforms" + ($("oPdf").checked ? ", " + pdfs + " new PDFs" : "") + (bad ? ", " + bad + " could not be read (try again)" : "") + ". The folder now lists " + OFF.index.length + " ECGs.";
+  } catch (e) { note.textContent = e.message; }
+  $("oDown").disabled = false;
+};
+/* the same search as the registry's, over the offline index (used when the registry cannot be reached) */
+function dayOf(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; }
+function searchOffline(q, limit, offset) {
+  const words = String(q.q || "").toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w.length >= 2), num = String(q.ipd || "").trim().toUpperCase();
+  const from = q.from ? dayOf(q.from) : 0, to = q.to ? dayOf(q.to) : 0, st = q.status || "";
+  const hit = OFF.index.filter((x) => {
+    const s = x.status;
+    if (st === "unmatched") { if (!["waiting", "ambiguous", "expired"].includes(s)) return false; }
+    else if (st === "matched") { if (s !== "matched" && s !== "linked") return false; }
+    else if (st) { if (s !== st) return false; } else if (s === "deleted") return false;
+    if (words.length && !words.every((w) => String(x.name || "").toUpperCase().includes(w))) return false;
+    const d = dayOf(x.recorded); if ((from || to) && (!d || (from && d < from) || (to && d > to))) return false;
+    if (num && !(x.case && [x.case.ipd, x.case.opd, x.case.cag, x.case.ptca].some((v) => String(v || "").toUpperCase().includes(num)))) return false;
+    return true;
+  }).sort((a, b) => String(b.recorded).localeCompare(String(a.recorded)));
+  return { rows: hit.slice(offset, offset + limit), total: hit.length, more: hit.length > offset + limit, offline: true };
+}
+
+/* ---------- the viewer: the offline folder first, the registry second; the time each took is shown ---------- */
+async function getWave(sha) {
+  const t0 = performance.now();
+  let w = WAVES.get(sha), from = "this page's memory";
+  if (!w) { w = await offlineWave(sha); if (w) from = "the offline folder"; }
+  if (!w) { w = await api("ecgWave", { sha1: sha }, 90000); from = "the registry"; }
+  WAVES.set(sha, w);
+  return { w, from, ms: performance.now() - t0 };
+}
 async function showWave(sha) {
   $("vNote").textContent = "Loading…";
   try {
-    let w = WAVES.get(sha);
-    if (!w) { w = await api("ecgWave", { sha1: sha }, 90000); WAVES.set(sha, w); }
-    drawEcg($("vCanvas"), w);
-    $("vMeta").innerHTML = "<b>" + esc(w.ecg.name) + "</b> — " + ecgMeta(w.ecg);
-    $("vNote").textContent = "";
+    const g = await getWave(sha), t1 = performance.now();
+    drawEcg($("vCanvas"), g.w);
+    $("vMeta").innerHTML = "<b>" + esc(g.w.ecg.name) + "</b> — " + ecgMeta(g.w.ecg);
+    $("vNote").textContent = "Read from " + g.from + " in " + (g.ms < 1000 ? Math.round(g.ms) + " ms" : (g.ms / 1000).toFixed(1) + " s") + ", drawn in " + Math.max(1, Math.round(performance.now() - t1)) + " ms.";
     document.querySelectorAll("#vTabs button").forEach((b) => b.classList.toggle("on", b.dataset.s === sha));
   } catch (e) { $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
 }
@@ -405,14 +515,19 @@ async function openFromAddress() {
   if (!S.url) return;
   try {
     if (cs) {
-      const r = await api("ecgForCase", { caseId: cs });
+      let r;
+      try { r = await api("ecgForCase", { caseId: cs }); }
+      catch (e) {
+        if (!OFF.dir || !OFF.index.length) throw e;
+        r = { rows: OFF.index.filter((x) => x.caseId === cs && (x.status === "matched" || x.status === "linked")).sort((a, b) => String(a.recorded).localeCompare(String(b.recorded))) };
+      }
       if (!r.rows.length) { $("viewer").style.display = "block"; $("vTitle").textContent = "ECG for " + cs; $("vNote").textContent = "No ECG is matched to this case yet."; return; }
       showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || cs));
     } else if (sh) showEcgs([{ sha1: sh }], sh, "ECG");
   } catch (e) { $("viewer").style.display = "block"; $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
 }
 
-loadCfg(); refresh(); openFromAddress();
+loadCfg(); offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
 window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
 </script>
 </body>

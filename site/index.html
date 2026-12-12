@@ -6923,7 +6923,10 @@ function editBanner() {
       <button class="b" onclick="openOtherCopy()">Open that copy instead</button></p>`;
   }
   if (ed.warn) h += `<p class="bad">${esc2(ed.warn)}</p>`;
-  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button></div></div>`;
+  // 13.86: a case that has an ECG shows its graphs (rebuilt from the stored waveforms)
+  const sc = (S.shared.cases || []).filter(function (x) { return ed.sheetOrig && x.id === ed.sheetOrig.id; })[0];
+  const ecgB = sc ? ecgLink(sc) : "";
+  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button>${ecgB}</div></div>`;
 }
 
 /* ============================ prompts ============================ */

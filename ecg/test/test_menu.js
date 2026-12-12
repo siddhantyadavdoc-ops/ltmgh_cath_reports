@@ -42,5 +42,13 @@ async function run(cfg, answers) {
   // 4 no edit key: nothing sent, no entry
   r = await run({ sheetUrl: URL, editKey: "" }, {});
   ok(!r.calls.some(c => /app=ecg/.test(c.u)), "no ECG call without the edit key"); ok(!r.w.navItems().some(x => x.k === "ecg"), "no entry without the edit key");
+  // 13.86: the proforma's edit banner shows an ECG button when the case has one
+  r = await run({ sheetUrl: URL, editKey: "k1" }, {});
+  const w = r.w; w.S.D = w.S.D || {};
+  w.S.edit = { obj: w.S.D, ptype: "CAG", source: "shared", label: "X", sheetOrig: { id: "CAG 2026!2" }, localOrig: {}, savedAt: "", note: "", warn: "", sheetMsg: "", other: null };
+  w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "https://x.test/ecg.html?case=CAG%202026!2" }];
+  ok(/href="ecg\.html\?case=CAG%202026!2"/.test(w.editBanner()), "edit banner has the ECG button");
+  w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "" }];
+  ok(!/ecg\.html/.test(w.editBanner()), "no ECG button for a case without one");
   console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
 })();
