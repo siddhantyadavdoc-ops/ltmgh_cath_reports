@@ -15439,7 +15439,8 @@ const NAV_ICON = {
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
-  echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",   // an echo image: the ultrasound sector, apex at the top
+  echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",
+  ecg: "M3 12h4l2-6 4 12 2-6h6",                                     // 13.83: a heartbeat line   // an echo image: the ultrasound sector, apex at the top
 };
 function navSvg(k, size) {
   return `<svg width="${size || 20}" height="${size || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k]}"/></svg>`;
@@ -15458,11 +15459,36 @@ function navItems() {
     { k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true, main: true },
   ];
   if (techOn()) out.push({ k: "box", t: "Stents & inventory", s: "Stents", on: step === "tech", go: "navGo('tech')" });
+  // 13.83: ECG import page; the badge counts ECGs where two patients fit and a person must choose
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG import", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
   out.push({ k: "gear", t: "Settings", s: "Settings", on: step === "settings" || step === "logs", go: "navGo('settings')" });
   return out;
+}
+/* 13.83 — the ECG import runs by itself: on opening the app, and again when the window comes back into view
+   (not more than once in 10 min) it asks the sheet to match waiting ECGs to cases and counts those that need a person.
+   Silent: with an older script, no edit key or no connection the menu simply shows no number. */
+const ECGAUTO = { at: 0, busy: false };
+async function ecgAuto(force) {
+  if (ECGAUTO.busy || !S.cfg.sheetUrl || !S.cfg.editKey || sheetUrlProblem(S.cfg.sheetUrl)) return;
+  if (!force && Date.now() - ECGAUTO.at < 10 * 60000) return;
+  ECGAUTO.busy = true; ECGAUTO.at = Date.now();
+  try {
+    const u = S.cfg.sheetUrl + (S.cfg.sheetUrl.indexOf("?") >= 0 ? "&" : "?") + "app=ecg";
+    const call = async function (action) {
+      const ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 30000);
+      try {
+        const j = JSON.parse(await (await fetch(u, { method: "POST", body: JSON.stringify({ action: action, key: S.cfg.editKey }), signal: ctrl.signal })).text());
+        return j && j.ok ? j : null;
+      } finally { clearTimeout(t); }
+    };
+    await call("ecgRematch");
+    const sm = await call("ecgSummary");
+    if (sm) { S.ecgN = sm.ambiguous || 0; S.ecgWaiting = sm.waiting || 0; S.ecgTotal = sm.total || 0; navPaint(); }
+  } catch (e) { /* silent */ }
+  finally { ECGAUTO.busy = false; }
 }
 function navGo(where) {
   S.navMore = false;
@@ -18437,8 +18463,9 @@ window.addEventListener("DOMContentLoaded", function () {
   setTimeout(function () { batchPushPrompts(false); }, 2500);
   setTimeout(function () { loadRosters(false).then(function (ok) { if (ok && S.step === "settings") render(); }); }, 1200);
   setTimeout(function () { learnLoad(false); }, 2200);          // 13.69: the corrections learned
+  setTimeout(function () { ecgAuto(true); }, 3000);              // 13.83
   setInterval(mcMaybeRefresh, 5 * 60000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { mcMaybeRefresh(); loadRosters(false); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { mcMaybeRefresh(); loadRosters(false); ecgAuto(false); } });
 });
 
 // Anything that throws inside an inline onclick used to fail silently — the
