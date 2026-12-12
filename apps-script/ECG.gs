@@ -280,6 +280,11 @@ var ECG = (function () {
   function upload_(req) {
     var sha = String(req.sha1 || "").toLowerCase();
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("bad sha1");
+    var lock = LockService.getScriptLock();             // 13.87: the PC and the page can send the same ECG at once
+    if (!lock.tryLock(60000)) throw new Error("the registry is busy; try again");
+    try { return uploadLocked_(req, sha); } finally { lock.releaseLock(); }
+  }
+  function uploadLocked_(req, sha) {
     var sh = sheet_(), have = knownMap_(sh);
     if (have[sha]) return { duplicate: true };
     var d = req.decoded || {}, meas = d.measurements || {};

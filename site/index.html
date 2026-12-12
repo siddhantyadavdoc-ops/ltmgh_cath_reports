@@ -15448,7 +15448,8 @@ const NAV_ICON = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",
-  ecg: "M3 12h4l2-6 4 12 2-6h6",                                     // 13.83: a heartbeat line   // an echo image: the ultrasound sector, apex at the top
+  ecg: "M3 12h4l2-6 4 12 2-6h6",
+  up: "M12 16V4M6 10l6-6 6 6M4 20h16",                              // 13.87: an upload arrow                                     // 13.83: a heartbeat line   // an echo image: the ultrasound sector, apex at the top
 };
 function navSvg(k, size) {
   return `<svg width="${size || 20}" height="${size || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k]}"/></svg>`;
@@ -15469,6 +15470,7 @@ function navItems() {
   if (techOn()) out.push({ k: "box", t: "Stents & inventory", s: "Stents", on: step === "tech", go: "navGo('tech')" });
   // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "Upload", href: "ecg.html?upload=1", same: true });   // 13.87
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
