@@ -26,6 +26,10 @@ input,select{font:inherit;padding:6px 8px;border:1px solid var(--hair);border-ra
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 .note{font-size:13px;color:var(--steel)}
 .warn{background:var(--wineSoft);border:1px solid #e8c3c9;color:var(--wine);border-radius:8px;padding:9px 12px;font-size:13px}
+.alert{border-radius:8px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.alert.red{background:#fde8ea;border:2px solid var(--wine);color:var(--wine)}
+.alert.amber{background:#fff4dc;border:1px solid #f0d9a0;color:#7a5200}
+.alert b{display:block;margin-bottom:2px}
 .ok{color:var(--live);font-weight:600}.bad{color:var(--wine);font-weight:600}
 .bar{height:10px;border-radius:5px;background:var(--hair);overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:var(--live);transition:width .2s}
@@ -52,6 +56,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
   <a href="index.html">← back to the scanner</a>
 </header>
 
+<div id="alerts"></div>
 <div class="warn" style="margin-bottom:14px">These are patient ECGs. Use this page only on the hospital PC, signed in to the department's account, and only once the hospital has approved storing them in Drive.</div>
 
 <section id="viewer" style="display:none">
@@ -116,7 +121,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.90";
+const APP_VERSION = "13.91";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -260,6 +265,7 @@ async function uploadNow(ask) {
     const h = await outboxHandle(ask);
     if (!h) { $("upNote").textContent = "Press “Upload new ECGs” to start."; return; }
     await loadFolder(h);
+    checkPc();
     $("upBox").open = true;
     if (!S.pairs.length) { $("upNote").textContent = "No new ECGs in “" + h.name + "” — the PC may already have sent them."; $("prog").textContent = ""; return; }
     $("upNote").textContent = "Uploading from “" + h.name + "”…";
@@ -332,6 +338,63 @@ function upShow(stage, done, total, sent, dup, bad, cur) {
   $("upDetail").textContent = sent + " uploaded · " + dup + " already there" + (bad ? " · " + bad + " failed" : "") + left + (cur ? " · " + cur : "");
   $("barfill").style.width = pct + "%";
 }
+/* ---------- 13.91 · alerts: the ICU PC's receiver (read from its outbox folder) and this page's last upload ---------- */
+const ALERT = { pc: null, page: null };
+const fmtT = (d) => d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+function alertsRender() {
+  const box = $("alerts"); box.innerHTML = "";
+  for (const a of [ALERT.pc, ALERT.page]) {
+    if (!a) continue;
+    const d = document.createElement("div"); d.className = "alert " + a.level;
+    d.innerHTML = "<div><b>" + esc(a.title) + "</b>" + esc(a.text) + "</div>";
+    if (a.btn) { const b = document.createElement("button"); b.className = "alt small"; b.textContent = a.btn; b.onclick = a.act; d.appendChild(b); }
+    box.appendChild(d);
+  }
+  document.title = (ALERT.pc && ALERT.pc.level === "red") || (ALERT.page && ALERT.page.level === "red") ? "⚠ ECG uploads failing" : "ECG scans";
+}
+const FAIL_AFTER_MIN = 30;     // not uploading for this long, with ECGs waiting, is a failure (shorter is normal while the cable is on the machine)
+async function checkPc() {
+  if (!window.showDirectoryPicker || !hasIDB()) return;
+  let h = null; try { h = await idbGet("outbox"); } catch (e) {}
+  if (!h || !/outbox/i.test(h.name)) { ALERT.pc = null; alertsRender(); return; }      // not the ICU PC
+  let perm = "prompt"; try { perm = await h.queryPermission({ mode: "readwrite" }); } catch (e) {}
+  if (perm !== "granted") {
+    ALERT.pc = { level: "amber", title: "Upload alerts are paused", text: "Allow this page to read the ICU PC's outbox so it can warn you when uploads fail.", btn: "Allow", act: async () => { try { await h.requestPermission({ mode: "readwrite" }); } catch (e) {} checkPc(); } };
+    alertsRender(); return;
+  }
+  let st = null;
+  try { st = JSON.parse(await (await (await h.getFileHandle("ecg_status.json")).getFile()).text()); } catch (e) {}
+  const now = Date.now();
+  if (!st) { ALERT.pc = { level: "red", title: "The ECG receiver has not reported", text: "There is no status file in the outbox. The receiver may not be running: in PowerShell (Administrator) run  Start-ScheduledTask \"ECG receiver\"  and then C:\\ECG\\app\\check_link.ps1." }; alertsRender(); return; }
+  const seen = new Date(st.pc_time).getTime(), up = st.upload || {}, waiting = up.waiting_in_outbox || 0;
+  if (!(now - seen < 10 * 60000)) {
+    ALERT.pc = { level: "red", title: "The ECG receiver is not running", text: "Its last sign of life was " + fmtT(new Date(seen)) + ". ECGs from the machine are not being received or uploaded. In PowerShell (Administrator) run  Start-ScheduledTask \"ECG receiver\"  and then C:\\ECG\\app\\check_link.ps1." };
+  } else if (up.state === "off") {
+    ALERT.pc = { level: "amber", title: "Automatic upload is not set up on this PC", text: "Run  python C:\\ECG\\app\\ecg_win.py --set-upload  once, then restart the receiver." };
+  } else if ((up.state === "offline" || up.state === "error") && waiting) {
+    let since = up.failing_since ? new Date(up.failing_since).getTime() : NaN;
+    if (isNaN(since)) { let k = Number(localStorage.getItem("ecgFailSeen") || 0); if (!k) { k = now; try { localStorage.setItem("ecgFailSeen", String(k)); } catch (e) {} } since = k; }
+    const why = up.state === "offline" ? "the registry cannot be reached (is the cable back in the wall socket? is the hospital internet up?)" : "the registry refused them" + (up.last_error ? " (" + up.last_error + ")" : "");
+    if (now - since >= FAIL_AFTER_MIN * 60000) ALERT.pc = { level: "red", title: "ECG uploads have been failing since " + fmtT(new Date(since)), text: waiting + " ECG" + (waiting === 1 ? " is" : "s are") + " waiting on this PC: " + why + ". Nothing is lost; they upload as soon as it works again.", btn: "Try now", act: () => uploadNow(true) };
+    else ALERT.pc = { level: "amber", title: "Not uploading right now", text: waiting + " ECG" + (waiting === 1 ? "" : "s") + " waiting: " + why + ". Normal while the cable is on the ECG machine; this turns red after " + FAIL_AFTER_MIN + " minutes." };
+  } else {
+    ALERT.pc = null; try { localStorage.removeItem("ecgFailSeen"); } catch (e) {}
+  }
+  alertsRender();
+}
+function pageResult(sent, dup, bad) {
+  try {
+    if (bad) localStorage.setItem("ecgLastFail", JSON.stringify({ at: Date.now(), bad, sent }));
+    else localStorage.removeItem("ecgLastFail");
+  } catch (e) {}
+  pageAlert();
+}
+function pageAlert() {
+  let f = null; try { f = JSON.parse(localStorage.getItem("ecgLastFail") || "null"); } catch (e) {}
+  ALERT.page = f ? { level: "red", title: f.bad + " ECG" + (f.bad === 1 ? "" : "s") + " failed to upload from this page (" + fmtT(new Date(f.at)) + ")", text: (f.sent ? f.sent + " were uploaded. " : "") + "The reasons are listed under “Upload from a folder”. Press Retry to send only what is missing.", btn: "Retry", act: () => uploadNow(true) } : null;
+  alertsRender();
+}
+setInterval(checkPc, 60000);
 window.addEventListener("beforeunload", (e) => { if (S.busy) { e.preventDefault(); e.returnValue = ""; } });
 async function doUpload() {
   if (S.busy) return; S.busy = true; $("go").disabled = true; $("upNow").disabled = true; $("upPdf").disabled = true;
@@ -384,6 +447,7 @@ async function doUpload() {
       if (r.duplicate) dup++; else sent++;
     }
     UP.phase = "done"; upShow("Finished", todo.length, todo.length, sent, dup, bad, "");
+    pageResult(sent, dup, bad);
     $("upBar").style.width = "100%";
     $("prog").innerHTML = "Done: <b>" + sent + "</b> uploaded, " + dup + " already there" + (bad ? ', <span class="bad">' + bad + " failed (see below)</span>" : "") + "." + (decN ? " " + decN + " PDF" + (decN === 1 ? "" : "s") + " read in the browser, " + Math.round(decMs / decN) + " ms each." : "");
     if (sent) { try { await api("ecgRematch"); } catch (e) {} }
@@ -678,6 +742,7 @@ async function openFromAddress() {
   } catch (e) { $("viewer").style.display = "block"; $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
 }
 
+pageAlert(); setTimeout(checkPc, 300);
 loadCfg(); offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
 if (new URLSearchParams(location.search).get("upload")) setTimeout(() => uploadNow(false), 600);
 window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
