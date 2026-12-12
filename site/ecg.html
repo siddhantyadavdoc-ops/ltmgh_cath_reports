@@ -99,6 +99,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
   <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:80px"> days
     <label class="note"><input id="pUn" type="checkbox" checked> only ECGs not matched to a case</label>
     <button class="alt" id="pCount">Count them</button><button id="pGo" disabled>Delete these</button><span class="note" id="pNote"></span></div>
+  <div class="row"><button class="alt" id="dupCount">Find ECGs stored twice</button><button id="dupGo" disabled>Delete the extra copies</button><span class="note" id="dupNote">The same ECG sent again (the machine re-exports it with a new file fingerprint) is now recognised by its recording time, patient ID and name. This finds copies stored before that; the first copy of each is kept.</span></div>
   <h4 style="margin:14px 0 4px">Offline copy</h4>
   <p class="note">Keep all ECG data on this computer, in a folder of your choice. Once the folder is connected, graphs are drawn from it first (instantly, with no internet), and the list can be searched from it when the registry cannot be reached. PDFs are only kept in the registry for 90 days; the waveforms are kept for ever, and a copy here keeps them even if they are ever deleted from the registry. Needs Edge or Chrome.</p>
   <div class="row"><button class="alt" id="oConnect">Connect an offline folder</button><button class="alt" id="oAllow" style="display:none">Allow access to the folder</button><button id="oDown" disabled>Download all ECG data to it</button>
@@ -109,7 +110,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.88";
+const APP_VERSION = "13.89";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -439,6 +440,16 @@ $("pCount").onclick = async () => {
     $("pNote").textContent = r.count + " ECGs (about " + r.estMB + " MB) would be deleted.";
     if (r.count) { pending = { days, onlyUnmatched: $("pUn").checked, count: r.count }; $("pGo").disabled = false; }
   } catch (e) { $("pNote").textContent = e.message; }
+};
+$("dupCount").onclick = async () => {
+  $("dupGo").disabled = true;
+  try { const r = await api("ecgDedupe", { dry: true }); $("dupNote").textContent = r.count + " extra cop" + (r.count === 1 ? "y" : "ies") + " found."; $("dupGo").disabled = !r.count; } catch (e) { $("dupNote").textContent = e.message; }
+};
+$("dupGo").onclick = async () => {
+  if (!confirm("Delete the extra copies? The first copy of each ECG is kept; the extra copies' files go to the Drive bin and their rows stay, marked deleted.")) return;
+  $("dupGo").disabled = true; let n = 0;
+  try { for (let g = 0; g < 50; g++) { const r = await api("ecgDedupe", {}, 120000); n += r.deleted; if (!r.remaining) break; } $("dupNote").textContent = n + " extra copies deleted."; refresh(); }
+  catch (e) { $("dupNote").textContent = e.message + " (" + n + " deleted so far)"; }
 };
 $("pGo").onclick = async () => {
   if (!pending) return;
