@@ -68,6 +68,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 
 <section>
   <h3>ECGs <small id="sumLine"></small></h3>
+  <div class="row"><button id="upNow">Upload new ECGs</button><span class="note" id="upNote">Sends the ECGs waiting in the ICU PC's outbox (C:\ECG\outbox) now, instead of waiting for the PC's 15-minute upload. The first time, choose that folder; it is remembered after that.</span></div>
   <div class="row">
     <input id="sq" size="20" placeholder="Name (part of a name)">
     <label class="note">from <input id="sfrom" type="date"></label>
@@ -82,7 +83,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
   <div class="row" style="margin-top:8px"><button class="alt" id="more" style="display:none">Show more</button></div>
 </section>
 
-<details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Upload from a folder <small class="note">— normally not needed, the ICU PC sends ECGs by itself</small></summary>
+<details id="upBox" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Upload from a folder <small class="note">— normally not needed, the ICU PC sends ECGs by itself</small></summary>
   <div class="row"><button id="pick">Choose the ECG folder (C:\ECG\outbox)</button><span class="note" id="picked"></span></div>
   <div class="row"><button id="go" disabled>Upload new ECGs</button><button class="alt" id="clean" disabled>Remove uploaded files from the folder</button></div>
   <div class="bar"><i id="barfill"></i></div>
@@ -105,7 +106,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 </div>
 <script>
 "use strict";
-const APP_VERSION = "13.85";
+const APP_VERSION = "13.87";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -204,6 +205,7 @@ $("pick").onclick = async () => {
     let files;
     if (window.showDirectoryPicker) {
       S.dir = await window.showDirectoryPicker({ mode: "readwrite" });
+      try { await idbSet("outbox", S.dir); } catch (e) {}
       files = []; await walk(S.dir, "", files);
     } else {
       const inp = document.createElement("input"); inp.type = "file"; inp.webkitdirectory = true; inp.multiple = true;
@@ -217,7 +219,45 @@ $("pick").onclick = async () => {
   } catch (e) { if (e && e.name !== "AbortError") $("prog").textContent = "Could not open the folder: " + e.message; }
 };
 
-$("go").onclick = async () => {
+/* ---------- 13.87 · "Upload new ECGs": the outbox folder is remembered, one press uploads ---------- */
+async function loadFolder(h) {
+  S.dir = h; const files = []; await walk(h, "", files);
+  S.pairs = pairUp(files);
+  $("picked").textContent = S.pairs.length + " decoded ECG" + (S.pairs.length === 1 ? "" : "s") + " in the folder";
+  $("go").disabled = !S.pairs.length; $("clean").disabled = !S.pairs.length;
+}
+async function outboxHandle(ask) {
+  let h = hasIDB() ? await idbGet("outbox") : null;
+  if (h) {
+    try {
+      let p = await h.queryPermission({ mode: "readwrite" });
+      if (p !== "granted" && ask) p = await h.requestPermission({ mode: "readwrite" });
+      if (p === "granted") return h;
+    } catch (e) { h = null; }
+    if (!ask) return null;
+  }
+  if (!ask || !window.showDirectoryPicker) return null;
+  h = await window.showDirectoryPicker({ mode: "readwrite" });
+  await idbSet("outbox", h);
+  return h;
+}
+async function uploadNow(ask) {
+  if (S.busy) return;
+  if (!window.showDirectoryPicker) { $("upBox").open = true; $("upNote").textContent = "This browser cannot remember a folder: use “Choose the ECG folder” below, or open this page in Edge or Chrome."; return; }
+  try {
+    const h = await outboxHandle(ask);
+    if (!h) { $("upNote").textContent = "Press “Upload new ECGs” to start."; return; }
+    await loadFolder(h);
+    $("upBox").open = true;
+    if (!S.pairs.length) { $("upNote").textContent = "No new ECGs in “" + h.name + "” — the PC may already have sent them."; $("prog").textContent = ""; return; }
+    $("upNote").textContent = "Uploading from “" + h.name + "”…";
+    await doUpload();
+    $("upNote").textContent = $("prog").textContent;
+  } catch (e) { if (e && e.name !== "AbortError") $("upNote").textContent = "Could not open the folder: " + e.message; }
+}
+$("upNow").onclick = () => uploadNow(true);
+$("go").onclick = () => doUpload();
+async function doUpload() {
   if (S.busy) return; S.busy = true; $("go").disabled = true;
   const fill = $("barfill"); let sent = 0, dup = 0, bad = 0;
   try {
@@ -252,7 +292,7 @@ $("go").onclick = async () => {
     if (sent) { try { await api("ecgRematch"); } catch (e) {} }
   } catch (e) { $("prog").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
   S.busy = false; $("go").disabled = false; refresh();
-};
+}
 
 $("clean").onclick = async () => {
   if (!S.dir) return;
@@ -528,6 +568,7 @@ async function openFromAddress() {
 }
 
 loadCfg(); offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
+if (new URLSearchParams(location.search).get("upload")) setTimeout(() => uploadNow(false), 600);
 window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
 </script>
 </body>
