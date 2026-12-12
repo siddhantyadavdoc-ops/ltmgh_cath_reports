@@ -377,6 +377,10 @@ async function checkPc() {
     const why = up.state === "offline" ? "the registry cannot be reached (is the cable back in the wall socket? is the hospital internet up?)" : "the registry refused them" + (up.last_error ? " (" + up.last_error + ")" : "");
     if (now - since >= FAIL_AFTER_MIN * 60000) ALERT.pc = { level: "red", title: "ECG uploads have been failing since " + fmtT(new Date(since)), text: waiting + " ECG" + (waiting === 1 ? " is" : "s are") + " waiting on this PC: " + why + ". Nothing is lost; they upload as soon as it works again.", btn: "Try now", act: () => uploadNow(true) };
     else ALERT.pc = { level: "amber", title: "Not uploading right now", text: waiting + " ECG" + (waiting === 1 ? "" : "s") + " waiting: " + why + ". Normal while the cable is on the ECG machine; this turns red after " + FAIL_AFTER_MIN + " minutes." };
+  } else if (up.held) {
+    const h0 = (up.held_list || [])[0] || {};
+    ALERT.pc = { level: "amber", title: up.held + " ECG" + (up.held === 1 ? "" : "s") + " could not be uploaded today", text: "Each was tried 3 times; the PC tries " + (up.held === 1 ? "it" : "them") + " again tomorrow, by itself. " + (h0.ecg ? "First: " + h0.ecg + (h0.error ? " — " + h0.error : "") + ". " : "") + "The others upload as usual." };
+    try { localStorage.removeItem("ecgFailSeen"); } catch (e) {}
   } else {
     ALERT.pc = null; try { localStorage.removeItem("ecgFailSeen"); } catch (e) {}
   }

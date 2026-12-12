@@ -62,6 +62,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   /* upload not set up */
   status = { pc_time: iso(now), upload: { state: "off" } };
   a = await A(); ok(/not set up/.test(a.textContent) && /--set-upload/.test(a.textContent), "upload not configured");
+  /* some ECGs held until tomorrow by the receiver */
+  status = { pc_time: iso(now), upload: { state: "ok", waiting_in_outbox: 2, held: 2, held_list: [{ ecg: "20261212-061020-121", tries: 3, error: "the PDF does not match its decoded file" }] } };
+  a = await A(); ok(a.querySelector(".alert.amber") && /2 ECGs could not be uploaded today/.test(a.textContent) && /again tomorrow/.test(a.textContent) && /061020-121 — the PDF does not match/.test(a.textContent), "held ECGs: amber, retried tomorrow", a.textContent);
   /* back to normal clears it */
   status = { pc_time: iso(now), upload: { state: "ok", waiting_in_outbox: 0 } };
   a = await A(); ok(a.textContent === "" && !/failing/.test(w.document.title), "recovered: alert gone");
