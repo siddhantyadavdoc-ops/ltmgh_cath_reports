@@ -11,6 +11,19 @@
  *   ecgRematch  – tries the unmatched ones again (new cases may have been saved since)
  *   ecgLink     – a person links an ECG to a case by hand, or unlinks it
  *   ecgSummary  – counts
+ *   ecgWave     – one ECG's decoded waveform (from its Drive file), to draw the graph from
+ *   ecgForCase  – the ECGs matched or linked to one case (case id "CAG 2026!12")
+ *
+ *   ecgDelete   – bin chosen ECGs' files in Drive (the row stays, as "deleted", so a re-sent ECG is not stored again)
+ *   ecgPurge    – the same for old ECGs: {days >= 30, onlyUnmatched, dry}
+ *   ecgList     – search: q (name), from/to (day recorded), ipd (IPD / OPD / CAG / PTCA number, through the matched case), status, offset, limit
+ *
+ *   ecgWaves    – up to 8 waveforms in one call (batch download)
+ *   ecgPdf      – one ECG's stored PDF as base64 (batch download, while the PDF is still kept)
+ *   PDFs are kept ECG_PDF_DAYS days (default 90; 0 = for ever), then binned by ecgRematch (40 per call); the waveform is kept for ever.
+ *
+ * 13.84: a matched ECG writes a link ("ECG view" column) on its case's row in the CAG/PTCA tab; the link opens site/ecg.html?case=<id>.
+ *   Optional script property ECG_VIEW_URL (default https://ltmghcathreportsv13.netlify.app/ecg.html).
  *
  * MATCHING (the rules used on the first 1,432 ECGs)
  *   Every name word of the ECG (3+ letters, honorifics and common words dropped) must resemble a word of the
@@ -138,7 +151,7 @@ var ECG = (function () {
     var list = [];
     listCases().forEach(function (c) {
       var proc = fixTypo_(day_(c.date));
-      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, proc: proc, dxd: dxDay_(c.dx) });
+      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx) });
     });
     try { cache.put("ecg_cases", JSON.stringify(list), 120); } catch (e) { /* too big to keep: fine */ }
     return list;
@@ -166,6 +179,97 @@ var ECG = (function () {
     if (Object.keys(distinct).length > 1) return { status: "ambiguous", caseId: "", cand: cand };
     hits.sort(function (a, b) { return (b.proc || 0) - (a.proc || 0); });   // one patient, several rows: the latest
     return { status: "matched", caseId: hits[0].id, cand: cand };
+  }
+
+  /* ---------- 13.84: the link on the case's row, the waveform, the case's ECGs ---------- */
+  var VIEW_COL = "ECG view";
+  function viewUrl_() { return props_().getProperty("ECG_VIEW_URL") || "https://ltmghcathreportsv13.netlify.app/ecg.html"; }
+  function caseLink_(caseId) { return viewUrl_() + "?case=" + encodeURIComponent(caseId); }
+  /* write the link on the case's own row (tab "CAG 2026", row 12 for id "CAG 2026!12"); never throws */
+  function markCase_(caseId) {
+    try {
+      var m = /^(.+)!(\d+)$/.exec(String(caseId || ""));
+      if (!m) return;
+      var tab = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(m[1]), row = Number(m[2]);
+      if (!tab || row < 2 || row > tab.getLastRow() || !/^(CAG|PTCA) \d{4}$/.test(m[1])) return;
+      var head = tab.getLastColumn() ? tab.getRange(1, 1, 1, tab.getLastColumn()).getValues()[0].map(String) : [];
+      var col = head.indexOf(VIEW_COL) + 1;
+      if (!col) { col = head.length + 1; ensureCols(tab, col); tab.getRange(1, col).setValue(VIEW_COL); }
+      var want = caseLink_(caseId);
+      if (String(tab.getRange(row, col).getValue()) !== want) tab.getRange(row, col).setValue(want);
+    } catch (err) { /* a link that cannot be written must never cost an ECG its place */ }
+  }
+  /* take the link off a case that no longer has an ECG (after an unlink or a re-link) */
+  function unmarkIfEmpty_(caseId) {
+    try {
+      var id = String(caseId || "");
+      if (!id || forCase_({ caseId: id }).rows.length) return;
+      var m = /^(.+)!(\d+)$/.exec(id);
+      var tab = m && SpreadsheetApp.getActiveSpreadsheet().getSheetByName(m[1]), row = m ? Number(m[2]) : 0;
+      if (!tab || row < 2 || row > tab.getLastRow() || !tab.getLastColumn()) return;
+      var col = tab.getRange(1, 1, 1, tab.getLastColumn()).getValues()[0].map(String).indexOf(VIEW_COL) + 1;
+      if (col && String(tab.getRange(row, col).getValue()) === caseLink_(id)) tab.getRange(row, col).setValue("");
+    } catch (err) { /* leave it */ }
+  }
+  function waveRow_(sh, row) {
+    var r = sh.getRange(row, 1, 1, HEAD.length).getValues()[0];
+    var m = /\/d\/([\w-]+)/.exec(String(r[C.Waveform] || ""));
+    if (!m) throw new Error("this ECG has no stored waveform");
+    var d = JSON.parse(DriveApp.getFileById(m[1]).getBlob().getDataAsString());
+    var w = d.waveform || {};
+    return { ecg: Object.assign(rowObj_(r, row), { machineId: d.machine_id || "", measurements: d.measurements || {}, reading: d.machine_reading || [] }),
+             fs: w.fs || 500, units: w.units || "uV", gain: w.gain_pt_per_mV || 0, limbSeconds: w.limb_leads_seconds || [0, 5],
+             chestSeconds: w.chest_leads_seconds || [5, 10], leads: w.leads || {} };
+  }
+  function waveOf_(req) {
+    var sh = sheet_(), row = knownMap_(sh)[String(req.sha1 || "").toLowerCase()];
+    if (!row) throw new Error("no such ECG");
+    return waveRow_(sh, row);
+  }
+  /* several at once: one round trip instead of eight; stops early when the script's time is running out */
+  function waves_(req) {
+    var shas = (req.sha1s || []).map(function (x) { return String(x).toLowerCase(); }).slice(0, 8);
+    var sh = sheet_(), map = knownMap_(sh), out = [], missing = [], t0 = Date.now();
+    for (var i = 0; i < shas.length; i++) {
+      if (Date.now() - t0 > 240000) { missing = missing.concat(shas.slice(i)); break; }
+      try { var w = waveRow_(sh, map[shas[i]]); w.sha1 = shas[i]; out.push(w); } catch (err) { missing.push(shas[i]); }
+    }
+    return { waves: out, missing: missing };
+  }
+  function pdf_(req) {
+    var sh = sheet_(), row = knownMap_(sh)[String(req.sha1 || "").toLowerCase()];
+    if (!row) throw new Error("no such ECG");
+    var m = /\/d\/([\w-]+)/.exec(String(sh.getRange(row, C.PDF + 1).getValue() || ""));
+    if (!m) throw new Error("the PDF is no longer kept");
+    var b = DriveApp.getFileById(m[1]).getBlob();
+    return { name: String(sh.getRange(row, C.File + 1).getValue() || "ecg.pdf"), pdfB64: Utilities.base64Encode(b.getBytes()) };
+  }
+  /* PDFs older than ECG_PDF_DAYS go to the Drive bin; the waveform stays */
+  function pdfDays_() { var v = props_().getProperty("ECG_PDF_DAYS"); return v === null || v === "" ? 90 : Math.max(0, Number(v) || 0); }
+  function trimPdfs_(sh, rs) {
+    var days = pdfDays_(), n = 0;
+    if (!days) return 0;
+    var cutoff = Date.now() - days * DAY;
+    for (var i = 0; i < rs.length && n < 40; i++) {
+      if (!rs[i][C.PDF] || String(rs[i][C.Status]) === "deleted") continue;
+      var d = day_(rs[i][C.Recorded]);
+      if (!d || d >= cutoff) continue;
+      binFile_(rs[i][C.PDF]);
+      sh.getRange(i + 2, C.PDF + 1).setValue("");
+      var note = String(rs[i][C.Note] || "");
+      sh.getRange(i + 2, C.Note + 1).setValue((note ? note + "; " : "") + "PDF binned after " + days + " days");
+      n++;
+    }
+    return n;
+  }
+  function forCase_(req) {
+    var id = String(req.caseId || ""), rs = rows_(sheet_()), out = [];
+    for (var i = 0; i < rs.length; i++) {
+      var s = String(rs[i][C.Status]);
+      if (String(rs[i][C["Case id"]]) === id && (s === "matched" || s === "linked")) out.push(rowObj_(rs[i], i + 2));
+    }
+    out.sort(function (a, b) { return String(a.recorded) < String(b.recorded) ? -1 : 1; });
+    return { rows: out };
   }
 
   /* ---------- actions ---------- */
@@ -200,26 +304,104 @@ var ECG = (function () {
                (d.machine_reading || []).join(" ; ").slice(0, 400), st, pdfLink, dataLink, v.status, v.caseId, v.cand,
                (d.problems && d.problems.length) ? "decode: " + d.problems.join("; ").slice(0, 200) : "", new Date()];
     sh.appendRow(row);
+    if (v.caseId) markCase_(v.caseId);
     return { duplicate: false, status: v.status, caseId: v.caseId };
   }
   function rowObj_(r, rowNo) {
-    return { row: rowNo, sha1: r[C.SHA1], file: r[C.File], recorded: String(r[C.Recorded] instanceof Date ? "" : r[C.Recorded]),
+    return { row: rowNo, sha1: r[C.SHA1], file: r[C.File], recorded: r[C.Recorded] instanceof Date ? Utilities.formatDate(r[C.Recorded], Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss") : String(r[C.Recorded] || ""),   // Sheets turns the typed time into a Date
              name: r[C.Name], age: r[C.Age], hr: r[C.HR], machine: String(r[C["Machine reading"]] || ""),
              st: String(r[C["ST mV (I II III aVR aVL aVF V1-V6)"]] || ""), pdf: r[C.PDF], wave: r[C.Waveform],
              status: r[C.Status], caseId: r[C["Case id"]], cand: r[C.Candidates], note: r[C.Note] };
   }
+  function caseInfo_(map, id) { var c = map[id]; return c ? { name: c.name, ipd: c.ipd || "", opd: c.opd || "", cag: c.cag || "", ptca: c.ptca || "", type: c.type } : null; }
+  /* search: name words (partial is fine), day range, IPD / OPD / CAG / PTCA number (an ECG has no number of its own,
+     so this finds the ECGs of the cases that carry it), status; newest first, paged */
   function list_(req) {
-    var want = String(req.status || ""), lim = Math.min(Number(req.limit) || 300, 1000);
-    var sh = sheet_(), rs = rows_(sh), out = [];
-    for (var i = rs.length - 1; i >= 0 && out.length < lim; i--) {
-      if (want && String(rs[i][C.Status]) !== want) continue;
-      out.push(rowObj_(rs[i], i + 2));
+    var want = String(req.status || ""), lim = Math.min(Number(req.limit) || 100, 500), off = Math.max(Number(req.offset) || 0, 0);
+    var words = String(req.q || "").toUpperCase().split(/[^A-Z0-9]+/).filter(function (w) { return w.length >= 2; });
+    var from = req.from ? day_(req.from) : 0, to = req.to ? day_(req.to) : 0;
+    var num = String(req.ipd || "").trim().toUpperCase();
+    var sh = sheet_(), rs = rows_(sh), out = [], total = 0, map = null, ids = null;
+    var needCases = !!num || rs.some(function (r) { return String(r[C["Case id"]]); });
+    if (needCases) { map = {}; cases_().forEach(function (c) { map[c.id] = c; }); }
+    if (num) {
+      ids = {};
+      cases_().forEach(function (c) {
+        if ([c.ipd, c.opd, c.cag, c.ptca].some(function (v) { return String(v || "").toUpperCase().indexOf(num) >= 0; })) ids[c.id] = 1;
+      });
     }
-    return { rows: out };
+    for (var i = rs.length - 1; i >= 0; i--) {
+      var st = String(rs[i][C.Status]);
+      if (want === "unmatched") { if (st !== "waiting" && st !== "ambiguous" && st !== "expired") continue; }
+      else if (want === "matched") { if (st !== "matched" && st !== "linked") continue; }
+      else if (want) { if (st !== want) continue; }
+      else if (st === "deleted") continue;
+      if (words.length) {
+        var nm = String(rs[i][C.Name] || "").toUpperCase();
+        if (!words.every(function (w) { return nm.indexOf(w) >= 0; })) continue;
+      }
+      if (from || to) {
+        var d = day_(rs[i][C.Recorded]);
+        if (!d || (from && d < from) || (to && d > to)) continue;
+      }
+      if (ids && !ids[String(rs[i][C["Case id"]])]) continue;
+      total++;
+      if (total <= off || out.length >= lim) continue;
+      var o = rowObj_(rs[i], i + 2);
+      if (map && o.caseId) o.case = caseInfo_(map, o.caseId);
+      out.push(o);
+    }
+    return { rows: out, total: total, more: total > off + out.length };
+  }
+  /* ---------- 13.85: deleting (only on purpose; files go to the Drive bin, the row stays so a re-sent ECG is not stored again) ---------- */
+  function binFile_(link) {
+    var m = /\/d\/([\w-]+)/.exec(String(link || ""));
+    if (!m) return;
+    try { DriveApp.getFileById(m[1]).setTrashed(true); } catch (err) { /* already gone */ }
+  }
+  function deleteRow_(sh, rowNo, r) {
+    var old = String(r[C["Case id"]] || "");
+    binFile_(r[C.PDF]); binFile_(r[C.Waveform]);
+    sh.getRange(rowNo, C.PDF + 1, 1, 2).setValues([["", ""]]);
+    sh.getRange(rowNo, C.Status + 1, 1, 2).setValues([["deleted", ""]]);
+    sh.getRange(rowNo, C.Note + 1).setValue("deleted " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
+    if (old) unmarkIfEmpty_(old);
+  }
+  function delete_(req) {
+    var shas = (req.sha1s || []).map(function (x) { return String(x).toLowerCase(); }).slice(0, 100);
+    if (!shas.length) throw new Error("no ECGs chosen");
+    var sh = sheet_(), map = knownMap_(sh), n = 0;
+    shas.forEach(function (sha) {
+      var row = map[sha];
+      if (!row) return;
+      var r = sh.getRange(row, 1, 1, HEAD.length).getValues()[0];
+      if (String(r[C.Status]) === "deleted") return;
+      deleteRow_(sh, row, r); n++;
+    });
+    return { deleted: n };
+  }
+  /* old ECGs: dry run first (counts), then the real thing, up to 100 per call (the caller repeats until remaining is 0) */
+  function purge_(req) {
+    var days = Number(req.days);
+    if (!(days >= 30)) throw new Error("ECGs younger than 30 days are never purged");
+    var onlyUn = req.onlyUnmatched !== false, cutoff = Date.now() - days * DAY;
+    var sh = sheet_(), rs = rows_(sh), hit = [];
+    for (var i = 0; i < rs.length; i++) {
+      var st = String(rs[i][C.Status]);
+      if (st === "deleted") continue;
+      if (onlyUn && (st === "matched" || st === "linked")) continue;
+      var d = day_(rs[i][C.Recorded]);
+      if (d && d < cutoff) hit.push(i);
+    }
+    if (req.dry) return { count: hit.length, estMB: Math.round(hit.length * 0.8) };
+    var n = 0;
+    for (var k = 0; k < hit.length && n < 100; k++, n++) deleteRow_(sh, hit[k] + 2, rs[hit[k]]);
+    return { deleted: n, remaining: hit.length - n };
   }
   function summary_() {
-    var rs = rows_(sheet_()), n = { total: rs.length, matched: 0, ambiguous: 0, waiting: 0, expired: 0, linked: 0 };
+    var rs = rows_(sheet_()), n = { total: rs.length, matched: 0, ambiguous: 0, waiting: 0, expired: 0, linked: 0, deleted: 0 };
     rs.forEach(function (r) { var s = String(r[C.Status]); if (n[s] !== undefined) n[s]++; });
+    n.stored = n.total - n.deleted;
     return n;
   }
   function rematch_() {
@@ -235,16 +417,21 @@ var ECG = (function () {
       }
       if (v.status === s && v.cand === String(rs[i][C.Candidates])) continue;
       sh.getRange(i + 2, C.Status + 1, 1, 3).setValues([[v.status, v.caseId, v.cand]]);
+      if (v.caseId) markCase_(v.caseId);
       changed++;
     }
-    return { changed: changed, expired: expired };
+    var pdfs = 0;
+    try { pdfs = trimPdfs_(sh, rs); } catch (err) { /* retried at the next call */ }
+    return { changed: changed, expired: expired, pdfsBinned: pdfs };
   }
   function link_by_hand_(req) {
     var sh = sheet_(), row = knownMap_(sh)[String(req.sha1 || "")];
     if (!row) throw new Error("no such ECG");
-    var cid = String(req.caseId || "");
+    var cid = String(req.caseId || ""), oldCid = String(sh.getRange(row, C["Case id"] + 1).getValue() || "");
     if (cid) sh.getRange(row, C.Status + 1, 1, 2).setValues([["linked", cid]]);
     else sh.getRange(row, C.Status + 1, 1, 2).setValues([["waiting", ""]]);
+    if (oldCid && oldCid !== cid) unmarkIfEmpty_(oldCid);
+    if (cid) markCase_(cid);
     return { row: row };
   }
 
@@ -264,6 +451,12 @@ var ECG = (function () {
       else if (action === "ecgSummary") r = summary_();
       else if (action === "ecgRematch") r = rematch_();
       else if (action === "ecgLink") r = link_by_hand_(req);
+      else if (action === "ecgWave") r = waveOf_(req);
+      else if (action === "ecgForCase") r = forCase_(req);
+      else if (action === "ecgWaves") r = waves_(req);
+      else if (action === "ecgPdf") r = pdf_(req);
+      else if (action === "ecgDelete") r = delete_(req);
+      else if (action === "ecgPurge") r = purge_(req);
       else return out({ ok: false, error: "unknown ECG action " + action });
       return out(Object.assign({ ok: true }, r));
     } catch (err) {

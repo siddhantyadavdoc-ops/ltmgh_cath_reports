@@ -32,7 +32,7 @@ async function run(cfg, answers) {
   ok(r.w.S.ecgN === 3, "badge count " + r.w.S.ecgN);
   const items = r.w.navItems(), e = items.find(x => x.k === "ecg");
   ok(e && e.href === "ecg.html" && e.n === 3 && !e.main, "menu item " + JSON.stringify(e));
-  ok(/ECG import/.test(r.w.navHtml()), "menu html has the entry");
+  ok(/ECG scans/.test(r.w.navHtml()), "menu html has the entry");
   // 2 within 10 minutes: no second round unless forced
   const n0 = r.calls.length; await r.w.ecgAuto(false); ok(r.calls.length === n0, "not repeated within 10 min");
   await r.w.ecgAuto(true); ok(r.calls.length === n0 + 2, "forced run repeats");
@@ -42,5 +42,13 @@ async function run(cfg, answers) {
   // 4 no edit key: nothing sent, no entry
   r = await run({ sheetUrl: URL, editKey: "" }, {});
   ok(!r.calls.some(c => /app=ecg/.test(c.u)), "no ECG call without the edit key"); ok(!r.w.navItems().some(x => x.k === "ecg"), "no entry without the edit key");
+  // 13.86: the proforma's edit banner shows an ECG button when the case has one
+  r = await run({ sheetUrl: URL, editKey: "k1" }, {});
+  const w = r.w; w.S.D = w.S.D || {};
+  w.S.edit = { obj: w.S.D, ptype: "CAG", source: "shared", label: "X", sheetOrig: { id: "CAG 2026!2" }, localOrig: {}, savedAt: "", note: "", warn: "", sheetMsg: "", other: null };
+  w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "https://x.test/ecg.html?case=CAG%202026!2" }];
+  ok(/href="ecg\.html\?case=CAG%202026!2"/.test(w.editBanner()), "edit banner has the ECG button");
+  w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "" }];
+  ok(!/ecg\.html/.test(w.editBanner()), "no ECG button for a case without one");
   console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
 })();

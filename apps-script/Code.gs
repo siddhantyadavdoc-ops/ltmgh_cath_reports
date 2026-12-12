@@ -689,6 +689,13 @@ function appendCase(req) {
     row[dcol] = diagramUrl;
   }
 
+  // 13.84 — the ECG link that ECG.gs wrote on this row stays when the case is saved again
+  var ecol = have.indexOf("ECG view");
+  if (ecol >= 0 && at) {
+    var oldE = cell(sh.getRange(at, ecol + 1).getValue());
+    if (/^https:\/\//.test(oldE)) row[ecol] = oldE;
+  }
+
   // 13.40 — the utilization sheet of a PTCA, by the same rules: a new photo is
   // filed in its own Drive folder and its link written to the row; a re-save
   // without one keeps the link the row already has
@@ -911,6 +918,7 @@ function listCases() {
         ptcaTo: g(r, "PTCA to"), savedBy: g(r, "Saved by"),
         height: g(r, "Height (cm)"), weight: g(r, "Weight (kg)"), caseStatus: g(r, "Case status"),
         diagram: g(r, DIAGRAM_COL),
+        ecg: g(r, "ECG view"),            // 13.84: link written by ECG.gs
         util: g(r, UTIL_COL),
       });
     });

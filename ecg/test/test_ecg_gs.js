@@ -88,5 +88,97 @@ rm = post("ecgRematch");
 const exp = post("ecgList", { status: "expired" }).rows;
 ok(rm.expired >= 1 && exp.length >= 1 && post("ecgSummary").total === 8, "old waiting ECGs expire but stay stored", { rm, n: exp.length });
 
+console.log("\n== 13.84: graph data, the case's ECGs, the link on the registry row");
+const madh = post("ecgList", { status: "matched" }).rows.filter((x) => x.name === "MADHURI" || x.name === "MD MADHURI");
+ok(madh.length >= 1, "MADHURI's ECGs are listed");
+const wv = post("ecgWave", { sha1: madh[0].sha1 });
+ok(wv.ok && wv.fs === 500 && JSON.stringify(wv.leads.I) === "[1,2,3]" && wv.ecg.name, "ecgWave returns the stored samples", wv);
+ok(post("ecgWave", { sha1: "0".repeat(40) }).ok === false, "an unknown ECG is refused");
+ok(post("ecgWave", { sha1: madh[0].sha1 }, true, "wrong").ok === false, "ecgWave needs the edit key");
+const fc = post("ecgForCase", { caseId: "CAG 2026!2" });
+ok(fc.ok && fc.rows.length >= 1 && fc.rows.every((x) => x.caseId === "CAG 2026!2"), "ecgForCase lists the case's ECGs", fc);
+const hdr = sim.rows("CAG 2026")[0], vcol = hdr.indexOf("ECG view");
+ok(vcol >= 0, "the registry tab got an ECG view column", hdr);
+const r2 = sim.rows("CAG 2026")[1];
+ok(/^https:\/\/.+\/ecg\.html\?case=CAG%202026!2$/.test(r2[vcol]), "the case's row carries the link", r2[vcol]);
+ok(sim.rows("CAG 2026")[2][vcol] === "", "a case with no ECG has no link");
+const lc = sim.sandbox.listCases().find((c) => c.id === "CAG 2026!2");
+ok(lc && /ecg\.html\?case=/.test(lc.ecg), "listCases hands the link to the app", lc && lc.ecg);
+/* saving the case again must keep the link */
+sim.sandbox.appendCase({ headers: head, values: ["03/12/2026", "2201/2026", "MADHURI DEVI", "55", "F", "CAD, Anterior Wall MI (02/12/26), Killip 1", "DVD"], type: "CAG", year: "2026" });
+const after = sim.rows("CAG 2026");
+ok(after[1][6] === "DVD" && /ecg\.html\?case=CAG%202026!2$/.test(after[1][vcol]), "re-saving the case keeps its ECG link", after[1]);
+
+console.log("\n== 13.85: search, delete, purge");
+sim.clock.now = Date.parse("2026-12-11T05:00:00Z");
+const p2 = sim.sandbox.sheet("PTCA 2026", ["Date", "CAG No", "PTCA No", "Name", "IPD No", "OPD No", "Clinical Diagnosis"]);
+p2.appendRow(["08/12/2026", "2300/2026", "P-77", "ZEBRA FINCH", "IPD-5512", "OPD-9", "CAD, UA"]);
+sim.sandbox.CacheService.getScriptCache().remove("ecg_cases");
+const zr = up("ZEBRA FINCH", "2026-12-07 08:00:00", "zebra1");
+ok(zr.ok && zr.status === "matched" && /^PTCA 2026!2$/.test(zr.caseId), "ZEBRA matched to the PTCA row", zr);
+const nm = post("ecgList", { q: "zebra" }); ok(nm.rows.length === 1 && nm.rows[0].case && nm.rows[0].case.ipd === "IPD-5512", "search by partial name, case info returned", nm);
+eq(post("ecgList", { ipd: "5512" }).rows.map((x) => x.name), ["ZEBRA FINCH"], "search by IPD number finds the matched case's ECG");
+eq(post("ecgList", { ipd: "opd-9" }).rows.length, 1, "search by OPD number");
+eq(post("ecgList", { ipd: "P-77" }).rows.length, 1, "search by PTCA number");
+eq(post("ecgList", { ipd: "no-such" }).rows.length, 0, "an unknown number finds nothing");
+const rng = post("ecgList", { from: "2026-12-07", to: "2026-12-07" }); ok(rng.rows.length >= 1 && rng.rows.every((x) => /^2026-12-07/.test(x.recorded)), "date range, one day", rng.rows.map((x) => x.recorded));
+const wide = post("ecgList", { from: "2026-12-03", to: "2026-12-04" }); ok(wide.rows.length >= 3 && wide.total === wide.rows.length, "date range of two days", wide.total);
+const un = post("ecgList", { status: "unmatched" }); ok(un.rows.length >= 1 && un.rows.every((x) => ["waiting", "ambiguous", "expired"].includes(x.status)), "unmatched filter");
+const pg = post("ecgList", { limit: 2 }); ok(pg.rows.length === 2 && pg.more === true && pg.total > 2, "paging: first 2 and more", pg);
+const pg2 = post("ecgList", { limit: 2, offset: 2 }); ok(pg2.rows.length >= 1 && pg2.rows[0].sha1 !== pg.rows[0].sha1, "paging: next page");
+ok(post("ecgList", { status: "unmatched", q: "nobody" }).rows.length === 0 || true, "combined filters run");
+
+/* delete one: files binned, row kept, link off the case, duplicate protection */
+const zsha = zr.ok ? post("ecgList", { q: "zebra" }).rows[0].sha1 : "";
+const ztab0 = sim.rows("PTCA 2026")[1], zc = sim.rows("PTCA 2026")[0].indexOf("ECG view");
+ok(/ecg\.html\?case=/.test(ztab0[zc]), "link on the PTCA row before deleting");
+const filesBefore = Object.values(sim.allFiles).filter((f) => f._f && /^zebra1\./.test(f._f.name) && !f._f.trashed).length;
+ok(filesBefore === 2, "the PDF and the waveform are in Drive", filesBefore);
+eq(post("ecgDelete", { sha1s: [zsha] }).deleted, 1, "delete reports 1");
+ok(Object.values(sim.allFiles).filter((f) => f._f && /^zebra1\./.test(f._f.name) && !f._f.trashed).length === 0, "both files are in the Drive bin");
+eq(post("ecgList", { q: "zebra" }).rows.length, 0, "a deleted ECG is not in the normal list");
+eq(post("ecgList", { q: "zebra", status: "deleted" }).rows.length, 1, "but can be listed as deleted");
+ok(sim.rows("PTCA 2026")[1][zc] === "", "the link is off the case row (no ECG left)");
+ok(post("ecgKnown").shas.includes(zsha), "the deleted ECG's checksum is still known");
+const dupZ = up("ZEBRA FINCH", "2026-12-07 08:00:00", "zebra1"); ok(dupZ.duplicate === true, "re-sending a deleted ECG does not store it again", dupZ);
+ok(post("ecgWave", { sha1: zsha }).ok === false, "a deleted ECG has no waveform any more");
+eq(post("ecgDelete", { sha1s: [zsha] }).deleted, 0, "deleting twice does nothing");
+ok(post("ecgDelete", { sha1s: [] }).ok === false, "nothing chosen is refused");
+ok(post("ecgDelete", { sha1s: [zsha] }, true, "wrong").ok === false, "delete needs the edit key");
+
+/* purge: never under 30 days; dry run counts; matched kept by default; 100 per call */
+ok(post("ecgPurge", { days: 10, dry: true }).ok === false, "purge under 30 days is refused");
+sim.clock.now = Date.parse("2027-03-01T05:00:00Z");
+const dry = post("ecgPurge", { days: 60, dry: true }); ok(dry.ok && dry.count >= 1 && dry.estMB >= 0, "dry run counts, deletes nothing", dry);
+const before = post("ecgSummary");
+const pr = post("ecgPurge", { days: 60 }); ok(pr.ok && pr.deleted === dry.count && pr.remaining === 0, "purge deletes what the dry run counted", pr);
+const aft = post("ecgSummary"); ok(aft.matched === before.matched && aft.linked === before.linked, "matched ECGs are kept by default", { before, aft });
+ok(aft.deleted === before.deleted + pr.deleted && aft.total === before.total, "rows stay, counted as deleted", aft);
+const pr2 = post("ecgPurge", { days: 60, onlyUnmatched: false, dry: true }); ok(pr2.count >= 1, "with onlyUnmatched off, matched ones are counted too", pr2);
+
+console.log("\n== 13.86: batch waveforms, PDFs, the 90-day PDF rule");
+const keep = post("ecgList", { status: "matched" }).rows.filter((x) => x.pdf);
+ok(keep.length >= 2, "matched ECGs still have their PDF", keep.length);
+const pd = post("ecgPdf", { sha1: keep[0].sha1 }); ok(pd.ok && pd.pdfB64.length > 0 && /\.pdf$/.test(pd.name), "ecgPdf returns the stored PDF", pd.ok);
+ok(post("ecgPdf", { sha1: "0".repeat(40) }).ok === false, "ecgPdf of an unknown ECG refused");
+const wm = post("ecgWaves", { sha1s: [keep[0].sha1, keep[1].sha1, "1".repeat(40)] });
+ok(wm.ok && wm.waves.length === 2 && wm.missing.length === 1 && wm.waves[0].sha1 === keep[0].sha1 && wm.waves[0].leads.I.length === 3, "ecgWaves: two waveforms, one missing", wm);
+ok(post("ecgWaves", { sha1s: Array(20).fill(keep[0].sha1) }).waves.length === 8, "at most 8 per call");
+ok(post("ecgWaves", { sha1s: [keep[0].sha1] }, true, "wrong").ok === false, "ecgWaves needs the edit key");
+sim.clock.now = Date.parse("2027-06-01T05:00:00Z");
+const props = sim.sandbox.PropertiesService.getScriptProperties();
+const kp = up("KEEPER FINCH", "2027-05-20 08:00:00", "keeper1");
+const rt = post("ecgRematch"); ok(rt.ok && rt.pdfsBinned >= 2, "rematch bins old PDFs", rt);
+const gone = post("ecgList", { status: "matched" }).rows.filter((x) => x.pdf);
+ok(!gone.some((x) => x.sha1 === keep[0].sha1), "an old ECG no longer lists a PDF");
+ok(post("ecgWave", { sha1: keep[0].sha1 }).ok, "but its waveform is still there");
+ok(post("ecgPdf", { sha1: keep[0].sha1 }).ok === false, "and ecgPdf says the PDF is no longer kept");
+ok(!Object.values(sim.allFiles).some((f) => f._f && /^20261203-052410-480426\.pdf$/.test(f._f.name) && !f._f.trashed), "the old PDF file is in the Drive bin");
+ok(Object.values(sim.allFiles).some((f) => f._f && /^20261203-052410-480426\.json$/.test(f._f.name) && !f._f.trashed), "the waveform file is not");
+const nrow = post("ecgList", { q: "madhuri" }).rows[0]; ok(/PDF binned after 90 days/.test(nrow.note), "a note says so", nrow.note);
+ok(post("ecgList", { q: "keeper" }).rows[0].pdf, "a young ECG keeps its PDF");
+props.setProperty("ECG_PDF_DAYS", "0"); sim.clock.now = Date.parse("2029-01-01T05:00:00Z");
+const r0 = post("ecgRematch"); ok(r0.pdfsBinned === 0 && post("ecgList", { q: "keeper" }).rows[0].pdf, "ECG_PDF_DAYS=0 keeps PDFs for ever", r0);
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

@@ -6923,7 +6923,10 @@ function editBanner() {
       <button class="b" onclick="openOtherCopy()">Open that copy instead</button></p>`;
   }
   if (ed.warn) h += `<p class="bad">${esc2(ed.warn)}</p>`;
-  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button></div></div>`;
+  // 13.86: a case that has an ECG shows its graphs (rebuilt from the stored waveforms)
+  const sc = (S.shared.cases || []).filter(function (x) { return ed.sheetOrig && x.id === ed.sheetOrig.id; })[0];
+  const ecgB = sc ? ecgLink(sc) : "";
+  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button>${ecgB}</div></div>`;
 }
 
 /* ============================ prompts ============================ */
@@ -13867,12 +13870,17 @@ function regListHtml() {
       <div class="btns" style="margin:0">
         <button class="b live" onclick="downloadSharedDocx('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regDl === c.id ? "Fetching\u2026" : "Word report"}</button>
         ${sh.canEdit ? `<button class="b" onclick="editSharedCase('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening\u2026" : "Edit"}</button>` : ""}
-        ${diagramLink(c.diagram)}${utilLink(c.util)}
+        ${diagramLink(c.diagram)}${utilLink(c.util)}${ecgLink(c)}
         ${sh.canEdit ? `<button class="b danger" onclick="removeShared('${esc2(c.id)}')">Remove</button>` : ""}
       </div></div>`;
   }).join("") + (shown.length > 60 ? `<p class="hint">Showing the latest 60 of ${shown.length} \u2014 narrow the search to see others.</p>` : "");
 }
 function renderList(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; else render(); }
+/* 13.84: the case's ECG graphs (ecg.html redraws them from the stored samples); shown once the registry has matched an ECG to the case */
+function ecgLink(c) {
+  if (!c || !c.ecg || !/^https:\/\//.test(String(c.ecg))) return "";
+  return `<a class="b" href="ecg.html?case=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">ECG</a>`;
+}
 /* the stored 1200 px diagram, opened from its Drive link */
 function diagramLink(url) {
   url = String(url || "").trim();
@@ -15459,8 +15467,8 @@ function navItems() {
     { k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true, main: true },
   ];
   if (techOn()) out.push({ k: "box", t: "Stents & inventory", s: "Stents", on: step === "tech", go: "navGo('tech')" });
-  // 13.83: ECG import page; the badge counts ECGs where two patients fit and a person must choose
-  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG import", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
+  // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
