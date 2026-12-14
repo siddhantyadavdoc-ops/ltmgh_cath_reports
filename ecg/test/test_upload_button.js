@@ -40,6 +40,11 @@ function shim(w) { w.idbGet = async (k) => kv.get(k); w.idbSet = async (k, v) =>
   ok(picked === 1, "first press asks for the folder once", picked);
   ok(new RegExp("Done: " + n + " uploaded").test($("upNote").textContent), "first press uploads all " + n, $("upNote").textContent);
   ok(sim.rows("ECG").length === n + 1, "rows in the registry", sim.rows("ECG").length);
+  /* 13.90: the progress panel */
+  ok($("upPanel").style.display === "block" && /Finished/.test($("upStage").textContent), "progress panel shown, finished", $("upStage").textContent);
+  ok(new RegExp("^" + n + " of " + n + " \\(100%\\)$").test($("upCount").textContent) && $("upBar").style.width === "100%", "count and full bar", $("upCount").textContent);
+  ok(new RegExp("^" + n + " uploaded · 0 already there").test($("upDetail").textContent), "uploaded and skipped counts", $("upDetail").textContent);
+  ok(!$("upNow").disabled, "buttons usable again after the upload");
   /* a new ECG arrives: the second press uses the remembered folder */
   const extra = "20261205-999999-1.pdf.json", src = JSON.parse(store.get([...store.keys()].find((k) => k.endsWith(".pdf.json"))).toString());
   src.sha1 = "f".repeat(40); src.name = "NEW PATIENT"; store.set(extra, Buffer.from(JSON.stringify(src)));
