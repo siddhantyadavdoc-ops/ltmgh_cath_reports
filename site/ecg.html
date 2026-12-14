@@ -6,122 +6,181 @@
 <meta name="robots" content="noindex,nofollow">
 <title>ECG scans</title>
 <style>
-:root{--ink:#1a1a1a;--slate:#3d3d3d;--steel:#5f6470;--dim:#9a9ea8;--hair:#dcdee3;--panel:#f7f8fa;--paper:#fff;
-  --wine:#8a1c2b;--wineSoft:#fbeff1;--live:#1c7a55;--amber:#d9960f;--blue:#1f5fc2}
+:root{--ink:#14161a;--slate:#3b3f47;--steel:#646a75;--dim:#9aa0ab;--hair:#e4e6eb;--hair2:#eef0f3;--panel:#f6f7f9;--paper:#fff;--bg:#f3f4f6;
+  --wine:#a11d33;--wineSoft:#fdf0f2;--live:#167a52;--liveSoft:#e8f5ee;--amber:#b7790b;--amberSoft:#fff6e0;--blue:#2457c5;--blueSoft:#eef3fd;
+  --r:12px;--shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#app{max-width:980px;margin:0 auto;padding:14px 14px 90px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 16px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:14px}
-header h1{margin:0;font-size:17px}
-header p{margin:2px 0 0;font-size:12px;color:var(--steel)}
-header a{font-size:13px;color:var(--blue)}
-section{margin-bottom:20px}
-h3{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--wine);font-weight:700;border-bottom:1px solid var(--hair);padding-bottom:5px;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
-h3 small{font-size:11px;letter-spacing:0;text-transform:none;color:var(--dim);font-weight:500}
-button{font:600 14px inherit;font-family:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
-button.alt{background:var(--panel);color:var(--slate);border-color:var(--hair)}
-button.small{padding:3px 9px;font-size:12px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+#app{max-width:1120px;margin:0 auto;padding:0 18px 80px}
+header{position:sticky;top:0;z-index:5;background:rgba(243,244,246,.92);backdrop-filter:blur(8px);display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:14px 0 12px;margin-bottom:6px}
+header h1{margin:0;font-size:20px;letter-spacing:-.01em}
+header p{margin:1px 0 0;font-size:12.5px;color:var(--steel)}
+header .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header a{font-size:13px;color:var(--steel);text-decoration:none;padding:7px 10px;border-radius:8px}
+header a:hover{background:var(--hair2);color:var(--ink)}
+.card{background:var(--paper);border:1px solid var(--hair);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:14px}
+section{margin-bottom:14px}
+h3{font-size:13px;color:var(--slate);font-weight:650;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h3 small{font-size:12px;color:var(--dim);font-weight:500}
+button{font:600 13.5px inherit;font-family:inherit;padding:8px 14px;border-radius:9px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s;white-space:nowrap}
+button:hover{background:#2a2e35}
+button.alt{background:var(--paper);color:var(--slate);border-color:var(--hair)}
+button.alt:hover{background:var(--panel);border-color:#d3d6dc}
+button.small{padding:4px 10px;font-size:12px;border-radius:7px}
 button:disabled{opacity:.45;cursor:default}
-input,select{font:inherit;padding:6px 8px;border:1px solid var(--hair);border-radius:6px;min-width:0}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
-.note{font-size:13px;color:var(--steel)}
-.warn{background:var(--wineSoft);border:1px solid #e8c3c9;color:var(--wine);border-radius:8px;padding:9px 12px;font-size:13px}
-.alert{border-radius:8px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-.alert.red{background:#fde8ea;border:2px solid var(--wine);color:var(--wine)}
-.alert.amber{background:#fff4dc;border:1px solid #f0d9a0;color:#7a5200}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input,select{font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--hair);border-radius:9px;min-width:0;background:var(--paper);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.note{font-size:12.5px;color:var(--steel)}
+.warn{font-size:12px;color:var(--steel);display:flex;gap:8px;align-items:center;margin:2px 0 14px}
+.warn:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wine);flex:none}
+.alert{border-radius:var(--r);padding:12px 14px;font-size:13.5px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--shadow)}
+.alert.red{background:#fdecee;border:1px solid #f0b8c1;border-left:4px solid var(--wine);color:#7d1426}
+.alert.amber{background:var(--amberSoft);border:1px solid #f1dca6;border-left:4px solid var(--amber);color:#6b4600}
 .alert b{display:block;margin-bottom:2px}
 .ok{color:var(--live);font-weight:600}.bad{color:var(--wine);font-weight:600}
-.bar{height:10px;border-radius:5px;background:var(--hair);overflow:hidden}
-.bar>i{display:block;height:100%;width:0;background:var(--live);transition:width .2s}
+.bar{height:8px;border-radius:999px;background:var(--hair2);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--live);border-radius:999px;transition:width .25s}
 .bar>i.check{background:var(--steel)}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);text-align:left;border-bottom:1.5px solid var(--hair);padding:4px 6px}
-td{border-bottom:1px solid var(--hair);padding:5px 6px;vertical-align:top}
-.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--hair)}
-.pill.matched,.pill.linked{background:#e7f4ee;color:var(--live);border-color:#bfe0cf}
-.pill.ambiguous{background:#fff4dc;color:#8a5d00;border-color:#f0d9a0}
+/* summary tiles */
+#sumLine{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--steel)}
+.chip{display:inline-flex;align-items:baseline;gap:5px;padding:5px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--hair2)}
+.chip b{font-size:14px;color:var(--ink)}
+.chip.g b{color:var(--live)}.chip.a b{color:var(--amber)}.chip.r b{color:var(--wine)}
+/* search */
+.search{display:grid;grid-template-columns:minmax(160px,1.4fr) auto auto minmax(150px,1fr) minmax(140px,.9fr) auto auto;gap:8px;align-items:center;margin-bottom:10px}
+.search label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--steel)}
+@media (max-width:900px){.search{grid-template-columns:1fr 1fr}.search #sq{grid-column:1/-1}}
+.listbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.listbar .l,.listbar .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--hair);border-radius:9px;overflow:hidden;background:var(--paper)}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--steel);padding:5px 11px;font-size:12.5px}
+.seg button+button{border-left:1px solid var(--hair)}
+.seg button.on{background:var(--ink);color:#fff}
+/* table */
+.tablewrap{overflow-x:auto;border:1px solid var(--hair);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--paper)}
+th{position:sticky;top:0;background:var(--panel);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--steel);text-align:left;border-bottom:1px solid var(--hair);padding:8px 10px;font-weight:600;white-space:nowrap}
+td{border-bottom:1px solid var(--hair2);padding:9px 10px;vertical-align:top}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:#fafbfc}
+tbody tr:last-child td{border-bottom:0}
+td.when{white-space:nowrap;color:var(--slate);font-variant-numeric:tabular-nums}
+td.when small{display:block;color:var(--dim)}
+td.who{min-width:120px}td.who b{font-weight:600}
+td.case{min-width:170px}
+.num{display:inline-block;margin-top:3px;font-size:11px;padding:1px 7px;border-radius:6px;background:var(--blueSoft);color:var(--blue);font-weight:600}
+td.read{color:var(--slate);min-width:220px;max-width:380px}
+td.read div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+td.read:hover div{-webkit-line-clamp:unset}
+td.acts{white-space:nowrap;text-align:right}
+td.acts button,td.acts a{margin-left:4px}
+td.acts a{font-size:12px;color:var(--blue);text-decoration:none}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pill.matched,.pill.linked{background:var(--liveSoft);color:var(--live)}
+.pill.ambiguous{background:var(--amberSoft);color:var(--amber)}
 .pill.waiting{background:var(--panel);color:var(--steel)}
-.pill.expired{background:var(--wineSoft);color:var(--wine);border-color:#e8c3c9}
-#viewer canvas{max-width:100%;height:auto;border:1px solid var(--hair);border-radius:6px;background:#fff}
-#viewer .meta{font-size:13px;margin:4px 0 8px}
+.pill.expired,.pill.deleted{background:var(--wineSoft);color:var(--wine)}
+.empty{padding:28px;text-align:center;color:var(--dim)}
+/* viewer */
+#viewer canvas{max-width:100%;height:auto;border:1px solid var(--hair);border-radius:10px;background:#fff}
+#viewer .meta{font-size:13px;margin:4px 0 10px;color:var(--slate)}
 #viewer .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
-#viewer .tabs button.on{background:var(--slate,#1c2b3a);color:#fff}
-pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:8px 10px;font-size:12px;max-height:200px;overflow:auto;margin:0;white-space:pre-wrap}
+#viewer .tabs button.on{background:var(--ink);color:#fff}
+/* tools */
+details.card{padding:0}
+details.card>summary{list-style:none;cursor:pointer;padding:14px 18px;font-weight:650;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:after{content:"›";font-size:18px;color:var(--dim);transition:transform .15s}
+details.card[open]>summary:after{transform:rotate(90deg)}
+details.card>summary small{font-weight:500;color:var(--dim);font-size:12px;margin-left:6px}
+details.card>.in{padding:0 18px 16px;border-top:1px solid var(--hair2)}
+details.card>.in>*:first-child{margin-top:14px}
+h4{font-size:13px;margin:16px 0 6px}
+pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;padding:9px 11px;font-size:12px;max-height:200px;overflow:auto;margin:0;white-space:pre-wrap}
+#upPanel{margin:12px 0 4px;padding:12px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--panel)}
 </style>
 </head>
 <body>
 <div id="app">
 <header>
-  <div><h1>ECG scans</h1><p>Every ECG from the ICU PC, searchable — <span id="ver"></span></p></div>
-  <a href="index.html">← back to the scanner</a>
+  <div><h1>ECG scans</h1><p>Every ECG from the ICU and ward machines · v<span id="ver"></span></p></div>
+  <div class="acts">
+    <button id="upNow">Upload new ECGs</button>
+    <button class="alt" id="upPdf">Upload PDFs</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none">
+    <a href="index.html">← Scanner</a>
+  </div>
 </header>
-
 <div id="alerts"></div>
-<div class="warn" style="margin-bottom:14px">These are patient ECGs. Use this page only on the hospital PC, signed in to the department's account, and only once the hospital has approved storing them in Drive.</div>
-
-<section id="viewer" style="display:none">
+<div class="warn">Patient ECGs — use only on the hospital PC, signed in to the department's account.</div>
+<p class="note" id="upNote" style="margin:-6px 0 10px">“Upload new ECGs” sends what is waiting in the ICU PC's outbox now; “Upload PDFs” sends EDAN PDFs from any computer. You can also drop PDFs onto this page.</p>
+<div id="upPanel" style="display:none">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:8px"><b id="upStage">Uploading</b><span id="upCount"></span></div>
+  <div class="bar" style="height:10px"><i id="upBar"></i></div>
+  <div class="note" id="upDetail" style="margin-top:8px"></div>
+</div>
+<section id="viewer" class="card" style="display:none">
   <h3 id="vTitle">ECG</h3>
   <div class="tabs" id="vTabs"></div>
   <div class="meta" id="vMeta"></div>
   <canvas id="vCanvas" width="1130" height="830"></canvas>
-  <div class="row" style="margin-top:6px"><button class="alt small" id="vPng">Save as picture</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
+  <div class="row" style="margin-top:10px;margin-bottom:0"><button class="alt small" id="vPng">Save as picture</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
 </section>
-
-<section id="cfg">
-  <h3>Connection <small id="cfgState"></small></h3>
-  <div class="row"><input id="url" size="48" placeholder="Google Sheet web-app URL (set in the scanner's Settings)"><input id="key" size="16" type="password" placeholder="edit key"><button class="alt" id="saveCfg">Save</button></div>
-</section>
-
-<section>
-  <h3>ECGs <small id="sumLine"></small></h3>
-  <div class="row"><button id="upNow">Upload new ECGs</button><button class="alt" id="upPdf">Upload ECG PDFs from this computer</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none"><span class="note" id="upNote">Sends the ECGs waiting in the ICU PC's outbox (C:\ECG\outbox) now, instead of waiting for the PC's 15-minute upload. The first time, choose that folder; it is remembered after that.</span></div>
-  <div id="upPanel" style="display:none;margin:4px 0 12px;padding:10px 12px;border:1px solid var(--hair);border-radius:8px;background:var(--panel)">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:6px"><b id="upStage">Uploading</b><span id="upCount"></span></div>
-    <div class="bar" style="height:14px"><i id="upBar"></i></div>
-    <div class="note" id="upDetail" style="margin-top:6px"></div>
-  </div>
-  <div class="row">
-    <input id="sq" size="20" placeholder="Name (part of a name)">
-    <label class="note">from <input id="sfrom" type="date"></label>
-    <label class="note">to <input id="sto" type="date"></label>
-    <input id="snum" size="16" placeholder="IPD / OPD / CAG / PTCA no.">
-    <select id="flt"><option value="">All</option><option value="matched">Matched to a case</option><option value="unmatched">Not matched to a case</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="expired">Expired</option><option value="deleted">Deleted</option></select>
+<section class="card">
+  <h3><span>ECGs</span><span id="sumLine"></span></h3>
+  <div class="search">
+    <input id="sq" placeholder="Search a name">
+    <label>From <input id="sfrom" type="date"></label>
+    <label>to <input id="sto" type="date"></label>
+    <input id="snum" placeholder="IPD / OPD / CAG / PTCA no.">
+    <select id="flt"><option value="">All ECGs</option><option value="matched">Matched to a case</option><option value="unmatched">Not matched</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="expired">Expired</option><option value="deleted">Deleted</option></select>
     <button id="search">Search</button><button class="alt" id="clearS">Clear</button>
   </div>
-  <p class="note">An IPD / OPD number finds the ECGs it was typed on (with the name or in the age box) and the ECGs of the case that has it; a CAG / PTCA number finds that case's ECGs. ECGs not yet matched to a case are all kept and found by name and date. Click a row for its graph.</p>
-  <div class="row"><button class="alt" id="refresh">Refresh</button><button class="alt" id="rematch">Try matching again</button><span class="note" id="rmNote"></span><span class="note" id="found"></span></div>
-  <div style="overflow-x:auto"><table id="tbl"><thead><tr><th>Recorded</th><th>Name</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
-  <div class="row" style="margin-top:8px"><button class="alt" id="more" style="display:none">Show more</button></div>
+  <div class="listbar">
+    <div class="l"><span class="note" id="found"></span><span class="note" id="rmNote"></span></div>
+    <div class="r">
+      <span class="note">Show</span>
+      <div class="seg" id="sizeSeg"><button data-n="20">20</button><button data-n="50">50</button><button data-n="100">100</button></div>
+      <button class="alt small" id="refresh">Refresh</button><button class="alt small" id="rematch">Match again</button>
+    </div>
+  </div>
+  <div class="tablewrap"><table id="tbl"><thead><tr><th>Recorded</th><th>Patient</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="row" style="margin:12px 0 0;justify-content:center"><button class="alt" id="more" style="display:none">Show more</button></div>
+  <p class="note" style="margin:12px 0 0">Click a row for its graph. An IPD / OPD number finds the ECGs it was typed on and the ECGs of the case that has it; ECGs not yet matched are all kept and found by name and date.</p>
 </section>
-
-<details id="upBox" style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Upload from a folder <small class="note">— normally not needed, the ICU PC sends ECGs by itself</small></summary>
-  <p class="note">On any computer you can also drop EDAN ECG PDFs onto this page, or choose them with “Upload ECG PDFs from this computer”. They are read in the browser the same way the ICU PC reads them; an ECG already in the registry is skipped.</p>
-  <div class="row"><button id="pick">Choose the ECG folder (C:\ECG\outbox)</button><span class="note" id="picked"></span></div>
+<details id="upBox" class="card"><summary><span>Upload from a folder <small>normally not needed — the ICU PC sends ECGs by itself</small></span></summary><div class="in">
+  <p class="note">Choose a folder of ECGs (the ICU PC's C:\ECG\outbox, or any folder of EDAN PDFs). PDFs are read in the browser the same way the ICU PC reads them; an ECG already in the registry is skipped.</p>
+  <div class="row"><button id="pick">Choose a folder</button><span class="note" id="picked"></span></div>
   <div class="row"><button id="go" disabled>Upload new ECGs</button><button class="alt" id="clean" disabled>Remove uploaded files from the folder</button></div>
   <div class="bar"><i id="barfill"></i></div>
-  <div class="row"><button class="alt small" id="chk">Check the browser decoder against the ICU PC's</button><span class="note" id="chkNote">Choose a folder that holds ECG PDFs and the PC's decoded files (*.pdf.json, any sub-folder). Each PDF is read here and compared, value by value, with the PC's result; nothing is uploaded.</span></div>
   <p class="note" id="prog">Choose the folder first. Each ECG is sent once; ones already in the registry are skipped.</p>
   <pre id="log" style="display:none"></pre>
-</details>
-
-<details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:600">Storage and deleting old ECGs</summary>
+  <h4>Check the browser decoder</h4>
+  <div class="row"><button class="alt small" id="chk">Check against the ICU PC's files</button><span class="note" id="chkNote">Choose a folder that holds ECG PDFs and the PC's decoded files (*.pdf.json, any sub-folder). Each PDF is read here and compared, value by value, with the PC's result; nothing is uploaded.</span></div>
+</div></details>
+<details class="card"><summary><span>Storage, duplicates and offline copy</span></summary><div class="in">
   <p class="note" id="stor">…</p>
+  <h4>Delete old ECGs</h4>
   <p class="note">ECGs are kept for ever unless you delete them here. A deleted ECG's PDF and waveform go to the Drive bin (recoverable there for 30 days) and its row stays marked "deleted", so the same ECG is not stored again if the machine sends it again. ECGs matched to a case are only deleted if you untick the box.</p>
-  <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:80px"> days
+  <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:90px"> days
     <label class="note"><input id="pUn" type="checkbox" checked> only ECGs not matched to a case</label>
     <button class="alt" id="pCount">Count them</button><button id="pGo" disabled>Delete these</button><span class="note" id="pNote"></span></div>
-  <div class="row"><button class="alt" id="dupCount">Find ECGs stored twice</button><button id="dupGo" disabled>Delete the extra copies</button><span class="note" id="dupNote">The same ECG sent again (the machine re-exports it with a new file fingerprint) is now recognised by its recording time, patient ID and name. This finds copies stored before that; the first copy of each is kept.</span></div>
-  <h4 style="margin:14px 0 4px">Offline copy</h4>
-  <p class="note">Keep all ECG data on this computer, in a folder of your choice. Once the folder is connected, graphs are drawn from it first (instantly, with no internet), and the list can be searched from it when the registry cannot be reached. PDFs are only kept in the registry for 90 days; the waveforms are kept for ever, and a copy here keeps them even if they are ever deleted from the registry. Needs Edge or Chrome.</p>
+  <h4>Duplicates</h4>
+  <div class="row"><button class="alt" id="dupCount">Find ECGs stored twice</button><button id="dupGo" disabled>Delete the extra copies</button><span class="note" id="dupNote">The same ECG sent again is recognised by its recording time, patient ID and name. This finds copies stored before that; the first copy of each is kept.</span></div>
+  <h4>Offline copy</h4>
+  <p class="note">Keep all ECG data in a folder on this computer. Graphs are then drawn from it first (instantly, with no internet), and the list can be searched from it when the registry cannot be reached. Needs Edge or Chrome.</p>
   <div class="row"><button class="alt" id="oConnect">Connect an offline folder</button><button class="alt" id="oAllow" style="display:none">Allow access to the folder</button><button id="oDown" disabled>Download all ECG data to it</button>
     <label class="note"><input id="oPdf" type="checkbox" checked> also the PDFs still kept</label></div>
   <div class="bar"><i id="oBar"></i></div><p class="note" id="oNote">No offline folder connected.</p>
-</details>
+</div></details>
+<details id="cfgBox" class="card"><summary><span>Connection <small id="cfgState"></small></span></summary><div class="in" id="cfg">
+  <div class="row"><input id="url" size="48" placeholder="Google Sheet web-app URL (set in the scanner's Settings)"><input id="key" size="16" type="password" placeholder="edit key"><button class="alt" id="saveCfg">Save</button></div>
+</div></details>
 </div>
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.92";
+const APP_VERSION = "13.93";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -133,7 +192,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</
 function loadCfg() {
   try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; S.url = c.sheetUrl || ""; S.key = c.editKey || ""; } catch (e) {}
   $("url").value = S.url; $("key").value = S.key;
-  $("cfgState").textContent = S.url ? "using the scanner's settings" : "not set";
+  $("cfgState").textContent = S.url ? "using the scanner's settings" : "not set — enter the sheet's web-app URL and edit key";
+  if (!S.url) $("cfgBox").open = true;
 }
 $("saveCfg").onclick = () => {
   S.url = $("url").value.trim(); S.key = $("key").value.trim();
@@ -260,13 +320,12 @@ async function outboxHandle(ask) {
 }
 async function uploadNow(ask) {
   if (S.busy) return;
-  if (!window.showDirectoryPicker) { $("upBox").open = true; $("upNote").textContent = "This browser cannot remember a folder: use “Choose the ECG folder” below, or open this page in Edge or Chrome."; return; }
+  if (!window.showDirectoryPicker) { $("upBox").open = true; $("upNote").textContent = "This browser cannot remember a folder: use “Choose a folder” under “Upload from a folder”, or open this page in Edge or Chrome."; return; }
   try {
     const h = await outboxHandle(ask);
     if (!h) { $("upNote").textContent = "Press “Upload new ECGs” to start."; return; }
     await loadFolder(h);
     checkPc();
-    $("upBox").open = true;
     if (!S.pairs.length) { $("upNote").textContent = "No new ECGs in “" + h.name + "” — the PC may already have sent them."; $("prog").textContent = ""; return; }
     $("upNote").textContent = "Uploading from “" + h.name + "”…";
     await doUpload();
@@ -281,7 +340,7 @@ async function uploadFiles(list) {
   if (S.busy) return;
   S.dir = null; S.pairs = pdfs.map((f) => ({ stem: f.name.replace(/\.pdf$/i, ""), json: null, pdf: { name: f.name, path: f.name, file: f } }));
   $("picked").textContent = pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + " chosen"; $("clean").disabled = true;
-  $("upBox").open = true; $("upNote").textContent = "Reading and uploading " + pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + "…";
+  $("upNote").textContent = "Reading and uploading " + pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + "…";
   await doUpload();
   $("upNote").textContent = $("prog").textContent;
 }
@@ -459,7 +518,7 @@ async function doUpload() {
   S.busy = false; $("go").disabled = false; $("upNow").disabled = false; $("upPdf").disabled = false; refresh();
 }
 async function refreshSummary() {
-  try { const sm = await api("ecgSummary"); $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : ""); } catch (e) {}
+  try { const sm = await api("ecgSummary"); $("sumLine").innerHTML = sumHtml(sm); } catch (e) {}
 }
 
 $("clean").onclick = async () => {
@@ -484,10 +543,26 @@ $("clean").onclick = async () => {
 };
 
 /* ---------- review ---------- */
-const PAGE = 100;
+/* 13.93: 20 rows by default; 50 or 100 on request (remembered); "Show more" adds the same number again */
+let PAGE = 20;
+try { const n = Number(localStorage.getItem("ecgPageSize")); if ([20, 50, 100].includes(n)) PAGE = n; } catch (e) {}
+function paintSize() { document.querySelectorAll("#sizeSeg button").forEach((b) => b.classList.toggle("on", Number(b.dataset.n) === PAGE)); }
+document.querySelectorAll("#sizeSeg button").forEach((b) => { b.onclick = () => { PAGE = Number(b.dataset.n); try { localStorage.setItem("ecgPageSize", String(PAGE)); } catch (e) {} paintSize(); refresh(); }; });
+paintSize();
 let shown = 0, lastQ = null;
 function queryNow() {
   return { q: $("sq").value.trim(), from: $("sfrom").value, to: $("sto").value, ipd: $("snum").value.trim(), status: $("flt").value };
+}
+function sumHtml(sm) {
+  const n = (sm.stored != null ? sm.stored : sm.total), chip = (v, t, c) => '<span class="chip' + (c ? " " + c : "") + '"><b>' + v + "</b> " + t + "</span>";
+  return chip(n, "stored") + chip(sm.matched + sm.linked, "matched", "g") + (sm.ambiguous ? chip(sm.ambiguous, "ambiguous", "a") : "") + chip(sm.waiting, "waiting") +
+    (sm.expired ? chip(sm.expired, "expired") : "") + (sm.deleted ? chip(sm.deleted, "deleted", "r") : "");
+}
+function whenHtml(rec) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/.exec(String(rec || ""));
+  if (!m) return esc(rec);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1];
+  return esc(Number(m[3]) + " " + mon + " " + m[1]) + "<small>" + esc(m[4].padStart(2, "0") + ":" + m[5]) + "</small>";
 }
 function rowHtml(x) {
   const tr = document.createElement("tr"); tr.style.cursor = "pointer";
@@ -497,9 +572,12 @@ function rowHtml(x) {
   else if (x.status === "linked") act = '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="">Unlink</button>';
   if (x.status !== "deleted") act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
   if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
-  if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '">Delete</button>';
-  const c = x.case ? esc(x.case.name) + '<br><span class="note">' + [x.case.type, x.case.cag && "CAG " + x.case.cag, x.case.ptca && "PTCA " + x.case.ptca, x.case.ipd && "IPD " + x.case.ipd, x.case.opd && "OPD " + x.case.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : esc(x.caseId);
-  tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + (x.nums ? '<br><span class="note">' + esc(x.nums) + "</span>" : "") + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + c + "</td><td>" + act + "</td>";
+  if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '" title="Delete this ECG">Delete</button>';
+  const cc = x.case, c = cc ? "<b>" + esc(cc.name) + '</b><br><span class="note">' + [cc.cag ? "CAG " + cc.cag : (cc.ptca ? "" : cc.type), cc.ptca && "PTCA " + cc.ptca, cc.ipd && "IPD/OPD " + cc.ipd, cc.opd && cc.opd !== cc.ipd && "OPD " + cc.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : '<span class="note">' + esc(x.caseId) + "</span>";
+  const shownName = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();   // the number shows as its own tag
+  const nm = shownName ? "<b>" + esc(shownName) + "</b>" : '<span class="note">no name</span>';
+  tr.innerHTML = '<td class="when">' + whenHtml(x.recorded) + '</td><td class="who">' + nm + (x.nums ? '<br><span class="num">' + esc(x.nums) + "</span>" : "") + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) +
+    '</td><td class="read" title="' + esc(x.machine) + '"><div>' + esc(x.machine) + '</div></td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span></td><td class="case">' + c + '</td><td class="acts">' + act + "</td>";
   if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
   tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
   tr.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
@@ -514,7 +592,7 @@ async function refresh(more) {
     if (!more) { shown = 0; lastQ = queryNow(); }
     let sm; try { sm = await api("ecgSummary"); } catch (e) { if (!OFF.dir || !OFF.index.length) throw e; sm = null; }
     if (!sm) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)";
-    else $("sumLine").textContent = (sm.stored != null ? sm.stored : sm.total) + " stored · " + (sm.matched + sm.linked) + " matched · " + sm.ambiguous + " ambiguous · " + sm.waiting + " waiting · " + sm.expired + " expired" + (sm.deleted ? " · " + sm.deleted + " deleted" : "");
+    else $("sumLine").innerHTML = sumHtml(sm);
     if (sm) $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
     let r;
     try { r = await api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown })); }
@@ -522,8 +600,10 @@ async function refresh(more) {
     const tb = $("tbl").tBodies[0]; if (!more) tb.innerHTML = "";
     r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
     shown += r.rows.length;
+    if (!shown) tb.innerHTML = '<tr><td colspan="8" class="empty">No ECGs found.</td></tr>';
     $("found").textContent = r.total + " found" + (r.total > shown ? ", showing " + shown : "");
     $("more").style.display = r.more ? "inline-block" : "none";
+    $("more").textContent = "Show " + Math.min(PAGE, Math.max(0, r.total - shown)) + " more";
   } catch (e) { $("sumLine").textContent = e.message; }
 }
 $("refresh").onclick = () => refresh(); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);

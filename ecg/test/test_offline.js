@@ -64,7 +64,7 @@ rows[2] = mkRow(3, { name: "ZEBRA FINCH", status: "matched", caseId: "PTCA 2026!
   $("sq").value = ""; $("snum").value = "5512"; $("search").click(); await wait(400);
   ok($("tbl").tBodies[0].rows.length === 1, "offline search by IPD number");
   $("snum").value = ""; $("sfrom").value = "2026-12-02"; $("sto").value = "2026-12-03"; $("search").click(); await wait(400);
-  ok($("tbl").tBodies[0].rows.length >= 2 && Array.from($("tbl").tBodies[0].rows).every((r) => /2026-12-0[23]/.test(r.cells[0].textContent)), "offline search by date range");
+  ok($("tbl").tBodies[0].rows.length >= 2 && Array.from($("tbl").tBodies[0].rows).every((r) => /^[23] Dec 2026/.test(r.cells[0].textContent)), "offline search by date range");
   $("sfrom").value = ""; $("sto").value = ""; $("flt").value = "matched"; $("search").click(); await wait(400);
   ok($("tbl").tBodies[0].rows.length === 1, "offline search by status");
   console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

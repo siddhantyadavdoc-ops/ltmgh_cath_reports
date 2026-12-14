@@ -27,6 +27,20 @@ const mk = (i, st) => ({ sha1: String(i).padStart(40, "0"), name: "PATIENT " + i
   ok($("more").style.display !== "none", "show more offered");
   ok(/10 stored/.test($("sumLine").textContent) && /2 deleted/.test($("sumLine").textContent), "summary line: " + $("sumLine").textContent);
   ok(/10 ECGs stored/.test($("stor").textContent) && /90 days/.test($("stor").textContent), "storage text: " + $("stor").textContent);
+  // 13.93: 20 rows by default; 50 / 100 on request, remembered
+  const first = calls.filter((c) => c.action === "ecgList")[0];
+  ok(first.limit === 20, "20 ECGs by default: " + first.limit);
+  ok(d.querySelector("#sizeSeg button.on").dataset.n === "20", "20 marked as chosen");
+  ok(/Show 20 more/.test($("more").textContent), "show more says how many: " + $("more").textContent);
+  d.querySelector('#sizeSeg button[data-n="50"]').click(); await wait(300);
+  const l50 = calls.filter((c) => c.action === "ecgList").pop();
+  ok(l50.limit === 50 && l50.offset === 0 && dom.window.localStorage.getItem("ecgPageSize") === "50", "50 chosen: a new list of 50, remembered");
+  ok(d.querySelector("#sizeSeg button.on").dataset.n === "50", "50 marked");
+  d.querySelector('#sizeSeg button[data-n="100"]').click(); await wait(300);
+  ok(calls.filter((c) => c.action === "ecgList").pop().limit === 100, "100 chosen");
+  d.querySelector('#sizeSeg button[data-n="20"]').click(); await wait(300);
+  ok(/<b>10<\/b> stored/.test($("sumLine").innerHTML) && /<b>4<\/b> matched/.test($("sumLine").innerHTML), "summary shown as tiles");
+  ok(/^4 Dec 2026/.test($("tbl").tBodies[0].rows[0].cells[0].textContent) || /Dec 2026/.test($("tbl").tBodies[0].rows[0].cells[0].textContent), "dates shown readably: " + $("tbl").tBodies[0].rows[0].cells[0].textContent);
   // search fields go to the script
   $("sq").value = "ram"; $("sfrom").value = "2026-12-01"; $("sto").value = "2026-12-05"; $("snum").value = "5512"; $("flt").value = "unmatched";
   $("search").click(); await wait(300);
