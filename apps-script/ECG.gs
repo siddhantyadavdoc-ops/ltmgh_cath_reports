@@ -14,6 +14,8 @@
  *   ecgWave     – one ECG's decoded waveform (from its Drive file), to draw the graph from
  *   ecgForCase  – the ECGs matched or linked to one case (case id "CAG 2026!12")
  *
+ * 13.92: IPD / OPD numbers typed with the name or in the age box are read (column "IPD/OPD on ECG"); a number
+ *   that belongs to a case near the ECG's date matches it directly ("by number"), before the name rules.
  *   ecgDedupe   – 13.89: deletes the later copy of an ECG stored twice (same recording time and patient ID, or same SHA-1); {dry}
  *   ecgDelete   – bin chosen ECGs' files in Drive (the row stays, as "deleted", so a re-sent ECG is not stored again)
  *   ecgPurge    – the same for old ECGs: {days >= 30, onlyUnmatched, dry}
@@ -46,11 +48,36 @@
 var ECG = (function () {
   var TAB = "ECG";
   var HEAD = ["SHA1", "File", "Recorded", "Machine ID", "Name", "Age", "HR", "PR", "QRS", "QT", "QTc", "Axes P/QRS/T",
-              "Machine reading", "ST mV (I II III aVR aVL aVF V1-V6)", "PDF", "Waveform", "Status", "Case id", "Candidates", "Note", "Uploaded"];
+              "Machine reading", "ST mV (I II III aVR aVL aVF V1-V6)", "PDF", "Waveform", "Status", "Case id", "Candidates", "Note", "Uploaded",
+              "IPD/OPD on ECG"];   // 13.92: numbers the technician typed with the name or in the age box
   var C = {}; HEAD.forEach(function (h, i) { C[h] = i; });
   var STOP = { MD: 1, MOHD: 1, MHD: 1, MR: 1, MRS: 1, MISS: 1, SHRI: 1, SMT: 1, BEGUM: 1, BAI: 1, KUMAR: 1, DEVI: 1,
                BIBI: 1, KHATUN: 1, THE: 1, AND: 1, BABY: 1, FEMALE: 1, MALE: 1, UNKNOWN: 1, PATIENT: 1, DR: 1, SIR: 1, MAA: 1,
-               BEN: 1, BHAI: 1, LAL: 1, PRASAD: 1, NAME: 1 };
+               BEN: 1, BHAI: 1, LAL: 1, PRASAD: 1, NAME: 1,
+               // 13.92: what technicians add to the name: drugs, places, timing, the words around a number
+               STK: 1, TNK: 1, EMS: 1, POST: 1, PRE: 1, REPEAT: 1, RPT: 1, RIGHT: 1, LEFT: 1, ECG: 1, ICU: 1, ICCU: 1,
+               CCU: 1, CASUALTY: 1, BED: 1, IPD: 1, OPD: 1, UHID: 1, REG: 1, OLD: 1, NEW: 1, STEMI: 1, NSTEMI: 1,
+               POSTERIOR: 1, SIDED: 1, LEADS: 1, CASE: 1, MLC: 1, WARD: 1 };
+  /* 13.92: IPD / OPD numbers typed with the name ("SURAJ 179758 STK", "RAM IPD-74838") or in the age box
+     ("74838" where the age goes). Returns the name without them, a real age (0-120) or "", and the numbers. */
+  function typed_(name, age) {
+    var nums = [], seen = {};
+    var add = function (n, from, label) { n = String(n).replace(/^0+/, ""); if (n.length >= 4 && !seen[n]) { seen[n] = 1; nums.push({ n: n, from: from, label: label || "" }); } };
+    var nm = String(name == null ? "" : name).toUpperCase();
+    nm = nm.replace(/\b(IPD|OPD|IP|OP|UHID|REG|CR)\s*(NO|NUMBER)?\s*[.:#\-\/]?\s*(\d{4,})/g, function (all, lab, no, n) { add(n, "name", lab === "IP" ? "IPD" : lab === "OP" ? "OPD" : lab); return " "; });
+    nm = nm.replace(/\d{4,}/g, function (n) { add(n, "name"); return " "; });
+    var ag = String(age == null ? "" : age).trim(), realAge = "";
+    if (/^\d+$/.test(ag)) {
+      if (ag.length >= 4) add(ag, "age");
+      else if (Number(ag) <= 120) realAge = ag;
+    } else if (ag) {
+      String(ag).toUpperCase().replace(/\d{4,}/g, function (n) { add(n, "age"); return " "; });
+      var a2 = /^\s*(\d{1,3})\b/.exec(ag); if (a2 && Number(a2[1]) <= 120) realAge = a2[1];
+    }
+    return { name: nm.replace(/[^A-Z' .]+/g, " ").replace(/\s+/g, " ").trim(), age: realAge, nums: nums };
+  }
+  function numsText_(nums) { return (nums || []).map(function (x) { return (x.label ? x.label + " " : "") + x.n; }).join(" "); }
+  function numsOf_(text) { var out = []; String(text || "").replace(/\d{4,}/g, function (n) { out.push(n.replace(/^0+/, "")); }); return out; }
 
   function props_() { return PropertiesService.getScriptProperties(); }
   function holdDays_() { var n = Number(props_().getProperty("ECG_HOLD_DAYS")); return n > 0 ? n : 21; }
@@ -73,6 +100,8 @@ var ECG = (function () {
   function sheet_() {
     var sh = sheet(TAB, HEAD);
     ensureCols(sh, HEAD.length);
+    var top = sh.getRange(1, 1, 1, HEAD.length).getValues()[0];          // 13.92: a tab made before a column was added
+    for (var i = 0; i < HEAD.length; i++) if (!String(top[i] || "")) sh.getRange(1, i + 1).setValue(HEAD[i]);
     return sh;
   }
   function rows_(sh) {
@@ -173,7 +202,8 @@ var ECG = (function () {
     var list = [];
     listCases().forEach(function (c) {
       var proc = fixTypo_(day_(c.date));
-      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx) });
+      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx),
+                  nums: numsOf_(c.ipd).concat(numsOf_(c.opd)) });
     });
     try { cache.put("ecg_cases", JSON.stringify(list), 120); } catch (e) { /* too big to keep: fine */ }
     return list;
@@ -191,8 +221,32 @@ var ECG = (function () {
     });
     return hits;
   }
+  /* 13.92: an IPD / OPD number typed on the ECG finds its case directly. The ECG must still fall near the case
+     (30 days before the procedure or diagnosis date to 3 days after), and if the ECG carries a name it must not be a
+     different person: a number with a clearly different name goes to "ambiguous" for a person to decide. */
+  function byNumber_(nums, name, recordedMs, cases) {
+    if (!nums || !nums.length || !recordedMs) return null;
+    var want = {}; nums.forEach(function (x) { want[x.n || x] = 1; });
+    var hits = cases.filter(function (c) {
+      if (!(c.nums || []).some(function (n) { return want[n]; })) return false;
+      var ref = c.dxd || c.proc; if (!ref) return false;
+      var lo = Math.min(c.dxd || ref, c.proc || ref) - 30 * DAY, hi = Math.max(c.dxd || ref, c.proc || ref) + 3 * DAY;
+      return recordedMs >= lo && recordedMs < hi + DAY;
+    });
+    if (!hits.length) return null;
+    var cand = hits.map(function (c) { return c.id; }).join(" | ");
+    var et = tokens_(name);
+    var named = !et.length || hits.some(function (c) { return nameMatch_(et, c.t) || et.some(function (t) { return c.t.some(function (u) { return sim_(t, u) >= 0.6; }); }); });
+    if (!named) return { status: "ambiguous", caseId: "", cand: cand, why: "number fits but the name differs" };
+    var distinct = {}; hits.forEach(function (c) { distinct[c.t.slice().sort().join(" ")] = 1; });
+    if (Object.keys(distinct).length > 1) return { status: "ambiguous", caseId: "", cand: cand, why: "number fits several patients" };
+    hits.sort(function (a, b) { return Math.abs((a.proc || a.dxd) - recordedMs) - Math.abs((b.proc || b.dxd) - recordedMs); });   // the nearest admission
+    return { status: "matched", caseId: hits[0].id, cand: cand, by: "number" };
+  }
   /* the verdict for one ECG: status, case id, candidate list */
-  function verdict_(name, recorded, cases) {
+  function verdict_(name, recorded, cases, nums) {
+    var bn = byNumber_(nums, name, day_(recorded), cases);
+    if (bn) return bn;
     var hits = match_(name, day_(recorded), cases);
     if (!hits.length) return { status: "waiting", caseId: "", cand: "" };
     var distinct = {};
@@ -325,13 +379,14 @@ var ECG = (function () {
     var f2 = df.createFile(stem + ".json", JSON.stringify(d), "application/json");
     dataLink = link_(f2);
     var cases = cases_();
-    var v = verdict_(d.name, rec, cases);
+    var ty = typed_(d.name, d.age);                                    // 13.92
+    var v = verdict_(ty.name, rec, cases, ty.nums);
     var st = req.st && typeof req.st === "object" ? ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"].map(function (l) {
       var x = req.st[l]; return x == null ? "" : Math.round(Number(x) * 1000) / 1000; }).join(" ") : "";
-    var row = [sha, stem + ".pdf", rec, d.machine_id || "", d.name || "", d.age || "", meas.hr_bpm || "", meas.pr_ms || "", meas.qrs_ms || "",
+    var row = [sha, stem + ".pdf", rec, d.machine_id || "", d.name || "", ty.age, meas.hr_bpm || "", meas.pr_ms || "", meas.qrs_ms || "",
                meas.qt_ms || "", meas.qtc_ms || "", [meas.p_axis, meas.qrs_axis, meas.t_axis].join("/"),
                (d.machine_reading || []).join(" ; ").slice(0, 400), st, pdfLink, dataLink, v.status, v.caseId, v.cand,
-               (d.problems && d.problems.length) ? "decode: " + d.problems.join("; ").slice(0, 200) : "", new Date()];
+               (d.problems && d.problems.length) ? "decode: " + d.problems.join("; ").slice(0, 200) : (v.why || ""), new Date(), numsText_(ty.nums)];
     sh.appendRow(row);
     if (v.caseId) markCase_(v.caseId);
     return { duplicate: false, status: v.status, caseId: v.caseId };
@@ -340,7 +395,8 @@ var ECG = (function () {
     return { row: rowNo, sha1: r[C.SHA1], file: r[C.File], recorded: r[C.Recorded] instanceof Date ? Utilities.formatDate(r[C.Recorded], Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss") : String(r[C.Recorded] || ""),   // Sheets turns the typed time into a Date
              name: r[C.Name], age: r[C.Age], hr: r[C.HR], machine: String(r[C["Machine reading"]] || ""),
              st: String(r[C["ST mV (I II III aVR aVL aVF V1-V6)"]] || ""), pdf: r[C.PDF], wave: r[C.Waveform],
-             status: r[C.Status], caseId: r[C["Case id"]], cand: r[C.Candidates], note: r[C.Note] };
+             status: r[C.Status], caseId: r[C["Case id"]], cand: r[C.Candidates], note: r[C.Note],
+             nums: String(r[C["IPD/OPD on ECG"]] || "") };
   }
   function caseInfo_(map, id) { var c = map[id]; return c ? { name: c.name, ipd: c.ipd || "", opd: c.opd || "", cag: c.cag || "", ptca: c.ptca || "", type: c.type } : null; }
   /* search: name words (partial is fine), day range, IPD / OPD / CAG / PTCA number (an ECG has no number of its own,
@@ -373,7 +429,7 @@ var ECG = (function () {
         var d = day_(rs[i][C.Recorded]);
         if (!d || (from && d < from) || (to && d > to)) continue;
       }
-      if (ids && !ids[String(rs[i][C["Case id"]])]) continue;
+      if (ids && !ids[String(rs[i][C["Case id"]])] && String(rs[i][C["IPD/OPD on ECG"]] || "").toUpperCase().indexOf(num) < 0) continue;   // 13.92
       total++;
       if (total <= off || out.length >= lim) continue;
       var o = rowObj_(rs[i], i + 2);
@@ -458,8 +514,13 @@ var ECG = (function () {
     var sh = sheet_(), rs = rows_(sh), cases = cases_(), now = Date.now(), hold = holdDays_() * DAY, changed = 0, expired = 0;
     for (var i = 0; i < rs.length; i++) {
       var s = String(rs[i][C.Status]);
-      if (s !== "waiting" && s !== "ambiguous") continue;
-      var v = verdict_(rs[i][C.Name], rs[i][C.Recorded], cases);
+      if (s !== "waiting" && s !== "ambiguous" && s !== "expired") continue;
+      var ty = typed_(rs[i][C.Name], rs[i][C.Age]);
+      var nt = numsText_(ty.nums);
+      if (nt !== String(rs[i][C["IPD/OPD on ECG"]] || "")) sh.getRange(i + 2, C["IPD/OPD on ECG"] + 1).setValue(nt);   // 13.92: rows from before
+      if (String(rs[i][C.Age]) !== ty.age && /^\d{4,}$/.test(String(rs[i][C.Age]))) sh.getRange(i + 2, C.Age + 1).setValue(ty.age);
+      var v = s === "expired" ? byNumber_(ty.nums, ty.name, day_(rs[i][C.Recorded]), cases) : verdict_(ty.name, rs[i][C.Recorded], cases, ty.nums);
+      if (s === "expired" && !(v && v.status === "matched")) continue;   // an expired ECG comes back only when its number finds the case
       if (v.status === "waiting") {
         var rec = day_(rs[i][C.Recorded]);
         if (rec && now - rec > hold && s === "waiting") { sh.getRange(i + 2, C.Status + 1).setValue("expired"); expired++; }
@@ -467,6 +528,7 @@ var ECG = (function () {
       }
       if (v.status === s && v.cand === String(rs[i][C.Candidates])) continue;
       sh.getRange(i + 2, C.Status + 1, 1, 3).setValues([[v.status, v.caseId, v.cand]]);
+      if (v.why && !String(rs[i][C.Note] || "")) sh.getRange(i + 2, C.Note + 1).setValue(v.why);
       if (v.caseId) markCase_(v.caseId);
       changed++;
     }

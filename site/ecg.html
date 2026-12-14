@@ -88,7 +88,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
     <select id="flt"><option value="">All</option><option value="matched">Matched to a case</option><option value="unmatched">Not matched to a case</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="expired">Expired</option><option value="deleted">Deleted</option></select>
     <button id="search">Search</button><button class="alt" id="clearS">Clear</button>
   </div>
-  <p class="note">An ECG carries only a name, age and time, so an IPD / OPD / CAG / PTCA number finds the ECGs of the case that has it. ECGs not yet matched to a case are all kept and found by name and date. Click a row for its graph.</p>
+  <p class="note">An IPD / OPD number finds the ECGs it was typed on (with the name or in the age box) and the ECGs of the case that has it; a CAG / PTCA number finds that case's ECGs. ECGs not yet matched to a case are all kept and found by name and date. Click a row for its graph.</p>
   <div class="row"><button class="alt" id="refresh">Refresh</button><button class="alt" id="rematch">Try matching again</button><span class="note" id="rmNote"></span><span class="note" id="found"></span></div>
   <div style="overflow-x:auto"><table id="tbl"><thead><tr><th>Recorded</th><th>Name</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="row" style="margin-top:8px"><button class="alt" id="more" style="display:none">Show more</button></div>
@@ -121,7 +121,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:8px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.91";
+const APP_VERSION = "13.92";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -499,7 +499,7 @@ function rowHtml(x) {
   if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
   if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '">Delete</button>';
   const c = x.case ? esc(x.case.name) + '<br><span class="note">' + [x.case.type, x.case.cag && "CAG " + x.case.cag, x.case.ptca && "PTCA " + x.case.ptca, x.case.ipd && "IPD " + x.case.ipd, x.case.opd && "OPD " + x.case.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : esc(x.caseId);
-  tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + c + "</td><td>" + act + "</td>";
+  tr.innerHTML = "<td>" + esc(x.recorded) + "</td><td>" + esc(x.name) + (x.nums ? '<br><span class="note">' + esc(x.nums) + "</span>" : "") + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) + "</td><td>" + esc(x.machine) + '</td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + "</span></td><td>" + c + "</td><td>" + act + "</td>";
   if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
   tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
   tr.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });

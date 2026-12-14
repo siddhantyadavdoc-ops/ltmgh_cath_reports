@@ -208,5 +208,66 @@ ok(sim.rows("ECG").filter((r) => r[4] === "ANJALI" && r[3] === "129" && r[16] !=
 ok(post("ecgDedupe", { dry: true }).count === 0, "nothing left to clean");
 
 }
+{
+console.log("\n== 13.92: IPD / OPD numbers typed with the name or in the age box");
+sim.clock.now = Date.parse("2027-03-10T05:00:00Z");
+const tab = sim.sandbox.sheet("CAG 2027", ["Name", "CAG No", "Date", "Age", "Sex", "IPD/OPD No", "Clinical Diagnosis"]);
+tab.appendRow(["SURAJ PATIL", "3001", "08/03/27", "45", "M", "179758", "IW MI (06/03/27)"]);          // row 2
+tab.appendRow(["NAJIYA SHAIKH", "3002", "08/03/27", "60", "F", "74838", "NSTEMI (07/03/27)"]);        // row 3
+tab.appendRow(["RAMESH JADHAV", "3003", "08/03/27", "52", "M", "IPD 74999 / OPD 175000", "AWMI (05/03/27)"]); // row 4
+tab.appendRow(["SURAJ KALE", "3004", "09/03/27", "50", "M", "181111", "AWMI (08/03/27)"]);           // row 5: another Suraj
+sim.sandbox.CacheService.getScriptCache().remove("ecg_cases");
+const send = (name, age, rec, salt) => { const d = dec(name, rec, { age, machine_id: String(100 + salt.length) }); return post("ecgUpload", { sha1: sha(name + age + rec + salt), stem: "n" + salt, decoded: d, pdfB64: "" }); };
+const row = (salt) => sim.rows("ECG").find((r) => r[1] === "n" + salt + ".pdf");
+const H = sim.rows("ECG")[0], cNum = H.indexOf("IPD/OPD on ECG"), cAge = H.indexOf("Age"), cName = H.indexOf("Name"), cNote = H.indexOf("Note");
+ok(cNum === 21, "the new column is the last one", H);
+/* number in the age box (as the technicians already do) */
+let r = send("NAJIYA", "74838", "2027-03-07 03:02:02", "a");
+ok(r.status === "matched" && r.caseId === "CAG 2027!3", "IPD in the age box finds the case", r);
+ok(row("a")[cNum] === "74838" && row("a")[cAge] === "", "number stored in its column, age left empty", row("a"));
+/* number after the name, with a clinical tag */
+r = send("SURAJ 179758 STK", "", "2027-03-06 23:01:43", "b");
+ok(r.status === "matched" && r.caseId === "CAG 2027!2", "number and tag after the name: matched to the right Suraj", r);
+ok(row("b")[cName] === "SURAJ 179758 STK" && row("b")[cNum] === "179758", "the name is kept as typed; the number read from it");
+/* labelled numbers, both IPD and OPD on the case */
+r = send("RAMESH IPD-74999", "52", "2027-03-05 10:00:00", "c");
+ok(r.status === "matched" && r.caseId === "CAG 2027!4" && row("c")[cNum] === "IPD 74999" && row("c")[cAge] === "52", "IPD-74999 with a real age", { r, row: row("c") });
+r = send("RAMESH OPD:175000", "", "2027-03-05 11:00:00", "d");
+ok(r.caseId === "CAG 2027!4", "OPD:175000 finds the same case", r);
+/* the name alone would be ambiguous (two Surajs in the window); the number decides */
+r = send("SURAJ", "181111", "2027-03-08 09:00:00", "e");
+ok(r.status === "matched" && r.caseId === "CAG 2027!5", "two Surajs: the number picks Suraj Kale", r);
+r = send("SURAJ", "", "2027-03-08 09:05:00", "f");
+ok(r.status === "ambiguous", "without the number the same ECG is ambiguous", r);
+/* a number that belongs to a different person: a person decides */
+r = send("ANITA", "74838", "2027-03-07 05:00:00", "g");
+ok(r.status === "ambiguous" && /name differs/.test(row("g")[cNote]), "number of Najiya on an ECG named Anita: ambiguous, with a note", { r, note: row("g")[cNote] });
+/* no name, only a number */
+r = send("", "74838", "2027-03-07 06:00:00", "h");
+ok(r.status === "matched" && r.caseId === "CAG 2027!3", "no name, only the IPD: matched", r);
+/* a number far from the admission: not used */
+r = send("NAJIYA", "74838", "2027-05-20 06:00:00", "i");
+ok(r.status !== "matched", "the same IPD two months later does not match that admission", r);
+/* small numbers are not IPD numbers: bed 4, age 127 */
+r = send("BED", "4", "2027-03-07 07:00:00", "j"); ok(row("j")[cNum] === "" && row("j")[cAge] === "4", "BED 4: no number read");
+r = send("AYESHA", "127", "2027-03-07 07:10:00", "k"); ok(row("k")[cNum] === "" && row("k")[cAge] === "", "age 127: not an age, not a number");
+/* a number for a case not yet in the registry: matched later by the re-match */
+r = send("KAVITA", "75555", "2027-03-08 08:00:00", "l"); ok(r.status === "waiting", "case not registered yet: waiting");
+tab.appendRow(["KAVITA MORE", "3005", "09/03/27", "44", "F", "75555", "UA (08/03/27)"]);
+sim.sandbox.CacheService.getScriptCache().remove("ecg_cases");
+const rm = post("ecgRematch"); ok(rm.changed >= 1 && row("l")[16] === "matched" && row("l")[17] === "CAG 2027!6", "the re-match finds it by number once the case is added", row("l"));
+/* rows stored before 13.92 (the number still in the age box): the re-match reads them */
+const ecgTab2 = sim.sandbox.sheet("ECG");
+const old = Array(22).fill(""); old[0] = "c".repeat(40); old[1] = "pre1392.pdf"; old[2] = "2027-03-07 03:30:00"; old[3] = "107"; old[4] = "NAJIYA"; old[5] = "74838"; old[16] = "waiting";
+ecgTab2.appendRow(old.slice(0, 21));                                  // written before the column existed
+post("ecgRematch");
+const o2 = sim.rows("ECG").find((x) => x[1] === "pre1392.pdf");
+ok(o2[16] === "matched" && o2[17] === "CAG 2027!3" && o2[21] === "74838" && o2[5] === "", "an older row: number moved out of the age box and matched", o2);
+/* search by the typed number */
+const sr = post("ecgList", { ipd: "179758" });
+ok(sr.rows.some((x) => x.name === "SURAJ 179758 STK") && sr.rows.every((x) => /179758/.test(x.nums) || x.caseId === "CAG 2027!2"), "search by the number finds the ECGs it was typed on", sr.rows.map((x) => [x.name, x.nums]));
+ok(post("ecgList", { q: "suraj" }).rows.find((x) => x.name === "SURAJ 179758 STK").nums === "179758", "the list carries the numbers");
+}
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);
