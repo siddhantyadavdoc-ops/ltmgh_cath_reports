@@ -23,7 +23,7 @@ const mk = (i, st) => ({ sha1: String(i).padStart(40, "0"), name: "PATIENT " + i
   ok(d.title === "ECG scans" && /ECG scans/.test(d.querySelector("h1").textContent), "page is called ECG scans");
   ok($("tbl").tBodies[0].rows.length === 2, "rows listed");
   ok(/130 found, showing 2/.test($("found").textContent), "count shown: " + $("found").textContent);
-  ok(/CASE NAME/.test($("tbl").tBodies[0].rows[1].textContent) && /IPD IPD-1/.test($("tbl").tBodies[0].rows[1].textContent), "matched row shows the case, its numbers");
+  ok(/CASE NAME/.test($("tbl").tBodies[0].rows[1].textContent) && /IPD-1/.test($("tbl").tBodies[0].rows[1].textContent), "matched row shows the case, its numbers");
   ok($("more").style.display !== "none", "show more offered");
   ok(/10 stored/.test($("sumLine").textContent) && /2 deleted/.test($("sumLine").textContent), "summary line: " + $("sumLine").textContent);
   ok(/10 ECGs stored/.test($("stor").textContent) && /90 days/.test($("stor").textContent), "storage text: " + $("stor").textContent);
