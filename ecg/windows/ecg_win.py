@@ -42,6 +42,11 @@ EXTS = ('.pdf', '.dat', '.xml', '.scp')
 UP_URL = cfg('upload', 'url', '')
 UP_KEY = cfg('upload', 'key', '')
 UP_MIN = max(1, int(cfg('upload', 'minutes', '15') or 15))
+STARTED = time.time()
+START_GRACE_S = 600      # after the PC starts, Windows can take a few minutes to join the network: no alert during this time
+FIRST_TRY_S = 60         # first upload a minute after start, not at once
+RETRY_OFFLINE_S = 120    # while the registry cannot be reached, try again every 2 minutes (not every 15)
+NEXT_BATCH_S = 30        # more ECGs left after a run: send the next batch soon
 UP_DELETE = cfg('upload', 'delete_after_upload', 'yes').lower() in ('yes', 'true', '1', 'on')
 UP_LOCAL = os.environ.get('ECG_UPLOAD_ALLOW_LOCAL_HTTP') == '1'     # tests only
 
@@ -143,9 +148,10 @@ def flush_outbox():
     return moved
 
 def try_upload():
-    """One attempt to send the outbox to the registry; quiet when the PC cannot reach it."""
+    """One attempt to send the outbox to the registry; quiet when the PC cannot reach it.
+    Returns the number of seconds until the next attempt."""
     if not (UP_URL and UP_KEY):
-        return
+        return UP_MIN * 60
     up_info['last_try'] = datetime.now().isoformat(timespec='seconds')
     try:
         info = {}
@@ -153,21 +159,30 @@ def try_upload():
                                                                fail_file=os.path.join(STATE, 'upload_failures.json'), info=info)
         up_info['held'] = info.get('held', 0); up_info['held_list'] = info.get('held_list', [])[:20]   # for the page's alert
     except ConnectionError as e:
+        if time.time() - STARTED < START_GRACE_S and up_info['state'] in ('waiting', 'starting'):
+            # the PC has just started and is not on the network yet: not a fault, so no alert; try again shortly
+            if up_info['state'] != 'starting':
+                log.info('network not ready yet after start; trying again in a minute')
+            up_info['state'] = 'starting'; return 60
         if up_info['state'] != 'offline':
             log.info('registry not reachable (cable on the ECG machine?); files wait in the outbox: %s', e)
         up_info['state'] = 'offline'
         up_info['failing_since'] = up_info.get('failing_since') or up_info['last_try']     # for the page's alert
-        up_info['last_error'] = str(e)[:200]; return
+        up_info['last_error'] = str(e)[:200]; return RETRY_OFFLINE_S
     except Exception as e:
         if up_info['state'] != 'error':
             log.error('upload: %s', e)
         up_info['state'] = 'error'
         up_info['failing_since'] = up_info.get('failing_since') or up_info['last_try']
-        up_info['last_error'] = str(e)[:200]; return
+        up_info['last_error'] = str(e)[:200]; return RETRY_OFFLINE_S
+    if up_info['state'] in ('offline', 'error', 'starting'):
+        log.info('registry reachable again')
     up_info.update(state='ok', sent=up_info['sent'] + sent, failed=up_info['failed'] + failed, left=left, failing_since='', last_error='')
     if sent or already or failed:
         up_info['last_ok'] = up_info['last_try']
         log.info('upload run: %d sent, %d already there, %d failed, %d left in outbox', sent, already, failed, left)
+    write_status()                                   # the page sees the good news at once
+    return NEXT_BATCH_S if (left and (sent or already)) else UP_MIN * 60
 
 def set_upload():
     """python ecg_win.py --set-upload : asks for the web-app URL and the edit key and saves them in the ini."""
@@ -203,7 +218,7 @@ def prune_archive():
         if os.path.isdir(p) and len(d) == 10 and d[4] == '-' and d < cut:
             shutil.rmtree(p, ignore_errors=True); log.info('archive pruned: %s', d)
 
-def write_status():
+def status_dict():
     du = shutil.disk_usage(ARCHIVE)
     waiting = sum(1 for r, _, fs in os.walk(OUTBOX) for f in fs if not f.startswith('.') and f != 'ecg_status.json')
     st = {'pc_time': datetime.now().isoformat(timespec='seconds'), 'handled_since_start': counts,
@@ -211,8 +226,31 @@ def write_status():
           'waiting_in_incoming': sum(1 for r, _, fs in os.walk(INCOMING) for f in fs),
           'waiting_for_drive': waiting if DRIVE else None, 'disk_free_gb': round(du.free / 1e9, 1),
           'upload': dict(up_info, waiting_in_outbox=sum(1 for r, _, fs in os.walk(OUTBOX) for f in fs if f.endswith('.pdf.json')))}
+    return st
+
+def write_status():
+    st = status_dict()
     with open(os.path.join(OUTBOX, 'ecg_status.json'), 'w', encoding='utf-8') as f:
         json.dump(st, f)
+    return st
+
+PC_NAME = cfg('upload', 'pc_name', '') or os.environ.get('COMPUTERNAME', '') or 'PC'
+REPORT_EVERY_S = 600     # while online, tell the registry "still here" every 10 minutes
+report_info = {'last': 0, 'logged': False}
+
+def report_status():
+    """13.96: send this PC's status to the registry, where the ECG page reads its alerts (no folder prompt).
+    Only a report: it never touches the outbox, and a failure here changes nothing in the upload."""
+    if not (UP_URL and UP_KEY) or up_info['state'] not in ('ok', 'error'):
+        return                                          # offline or starting: the registry cannot be reached anyway
+    try:
+        ecg_upload.api(UP_URL, UP_KEY, 'ecgPcStatus', {'pc': PC_NAME, 'status': status_dict()}, timeout=20)
+        report_info['last'] = time.time()
+        if not report_info['logged']:
+            log.info('status reported to the registry as "%s"', PC_NAME); report_info['logged'] = True
+    except Exception as e:
+        report_info['last'] = time.time()               # not again at once; the next upload run or heartbeat tries again
+        log.info('status report not sent (%s); uploads are not affected', str(e)[:120])
 
 # ------------------------------------------------------------------ keep Windows awake while the machine sends
 # Windows (Modern Standby) pauses this program when the PC is left idle, and the machine's transmission then fails.
@@ -237,7 +275,8 @@ def keep_awake_loop():
 
 def watch_loop():
     log.info('watching %s (poll %ss, stable %ss)', INCOMING, POLL_S, STABLE_S)
-    last_status = last_prune = last_up = 0
+    last_status = last_prune = 0
+    next_up = time.time() + FIRST_TRY_S
     while True:
         try:
             for root, _, files in os.walk(INCOMING):
@@ -250,8 +289,11 @@ def watch_loop():
                             counts['error'] += 1
                             log.error('failed %s: %s', p, traceback.format_exc(limit=2))
             flush_outbox()
-            if UP_URL and UP_KEY and time.time() - last_up > UP_MIN * 60:
-                try_upload(); last_up = time.time()
+            if UP_URL and UP_KEY and time.time() >= next_up:
+                next_up = time.time() + try_upload()
+                report_status()
+            elif UP_URL and UP_KEY and time.time() - report_info['last'] > REPORT_EVERY_S:
+                report_status()
             if time.time() - last_status > 120:
                 write_status(); last_status = time.time()
             if time.time() - last_prune > 86400:

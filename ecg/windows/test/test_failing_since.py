@@ -10,6 +10,7 @@ def fake(*a, **k):
     if isinstance(r, Exception): raise r
     return r
 ecg_upload.upload_outbox = fake
+ecg_win.STARTED -= 3600          # long after start: a failure is a real one
 ecg_win.try_upload(); s1 = dict(ecg_win.up_info)
 ecg_win.try_upload(); s2 = dict(ecg_win.up_info)
 ecg_win.try_upload(); s3 = dict(ecg_win.up_info)
