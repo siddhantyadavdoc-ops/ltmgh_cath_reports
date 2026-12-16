@@ -46,6 +46,8 @@ input,select{font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var
 #sumLine{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--steel)}
 .chip{display:inline-flex;align-items:baseline;gap:5px;padding:5px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--hair2)}
 .chip b{font-size:14px;color:var(--ink)}
+button.chip{font:inherit;color:inherit;cursor:pointer;height:auto;line-height:normal}button.chip:hover{border-color:var(--steel)}
+button.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}button.chip.on b{color:#fff}
 .chip.g b{color:var(--live)}.chip.a b{color:var(--amber)}.chip.r b{color:var(--wine)}
 /* search */
 .search{display:grid;grid-template-columns:minmax(160px,1.4fr) auto auto minmax(150px,1fr) minmax(140px,.9fr) auto auto;gap:8px;align-items:center;margin-bottom:10px}
@@ -578,9 +580,11 @@ function queryNow() {
   return { q: $("sq").value.trim(), from: $("sfrom").value, to: $("sto").value, ipd: $("snum").value.trim(), status: $("flt").value };
 }
 function sumHtml(sm) {
-  const n = (sm.stored != null ? sm.stored : sm.total), chip = (v, t, c) => '<span class="chip' + (c ? " " + c : "") + '"><b>' + v + "</b> " + t + "</span>";
-  return chip(n, "stored") + chip(sm.matched + sm.linked, "matched", "g") + (sm.ambiguous ? chip(sm.ambiguous, "ambiguous", "a") : "") + chip(sm.waiting, "waiting") +
-    (sm.expired ? chip(sm.expired, "expired") : "") + (sm.deleted ? chip(sm.deleted, "deleted", "r") : "");
+  /* 13.96: each count is a button that shows those ECGs (the same as choosing it in the status list) */
+  const n = (sm.stored != null ? sm.stored : sm.total), cur = $("flt").value;
+  const chip = (v, t, f, c) => '<button type="button" class="chip' + (c ? " " + c : "") + (cur === f ? " on" : "") + '" data-f="' + f + '" title="Show ' + (f ? t : "all") + ' ECGs"><b>' + v + "</b> " + t + "</button>";
+  return chip(n, "stored", "") + chip(sm.matched + sm.linked, "matched", "matched", "g") + (sm.ambiguous ? chip(sm.ambiguous, "ambiguous", "ambiguous", "a") : "") + chip(sm.waiting, "waiting", "waiting") +
+    (sm.expired ? chip(sm.expired, "expired", "expired") : "") + (sm.deleted ? chip(sm.deleted, "deleted", "deleted", "r") : "");
 }
 function whenHtml(rec) {
   const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/.exec(String(rec || ""));
@@ -643,7 +647,14 @@ async function refresh(more) {
     await pSum;
   } catch (e) { if (me === refreshNo) { $("sumLine").textContent = e.message; if (!more) tb.innerHTML = '<tr><td colspan="8" class="empty">Could not load the list.</td></tr>'; } }
 }
-$("refresh").onclick = () => refresh(); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);
+$("refresh").onclick = () => refresh();
+$("sumLine").addEventListener("click", (e) => {
+  const b = e.target.closest("button.chip"); if (!b) return;
+  const f = b.dataset.f, el = $("flt");
+  el.value = el.value === f ? "" : f;                                   // a second click shows all again
+  $("sumLine").querySelectorAll("button.chip").forEach((x) => x.classList.toggle("on", x.dataset.f === el.value && !!el.value));
+  refresh();
+}); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);
 ["sq", "snum"].forEach((id) => { $(id).onkeydown = (ev) => { if (ev.key === "Enter") refresh(); }; });
 $("clearS").onclick = () => { ["sq", "sfrom", "sto", "snum", "flt"].forEach((id) => { $(id).value = ""; }); refresh(); };
 $("rematch").onclick = async () => { $("rmNote").textContent = "…"; try { const r = await api("ecgRematch"); $("rmNote").textContent = r.changed + " changed, " + r.expired + " expired"; refresh(); } catch (e) { $("rmNote").textContent = e.message; } };
