@@ -525,7 +525,33 @@ var ECG = (function () {
     var rs = rows_(sheet_()), n = { total: rs.length, matched: 0, ambiguous: 0, waiting: 0, expired: 0, linked: 0, deleted: 0 };
     rs.forEach(function (r) { var s = String(r[C.Status]); if (n[s] !== undefined) n[s]++; });
     n.stored = n.total - n.deleted;
+    n.pcs = pcs_();
     return n;
+  }
+  /* 13.96: each ICU / ward PC's receiver reports its status here with every upload run, so the page shows the
+     alerts without reading the PC's folder (no "Let site edit files?" prompt), on any computer or phone. */
+  var PC_PREFIX = "ECG_PC:";
+  function pcStatus_(req) {
+    var pc = String(req.pc || "").replace(/[^A-Za-z0-9._ -]/g, "").slice(0, 40) || "PC";
+    var st = req.status && typeof req.status === "object" ? req.status : {};
+    var up = st.upload || {};
+    var keep = {
+      pc_time: String(st.pc_time || ""), ftp_last_login: String(st.ftp_last_login || ""), ftp_last_file: String(st.ftp_last_file || ""),
+      waiting_in_incoming: Number(st.waiting_in_incoming) || 0, disk_free_gb: Number(st.disk_free_gb) || 0,
+      upload: { state: String(up.state || ""), held: Number(up.held) || 0, held_list: (up.held_list || []).slice(0, 20).map(String),
+                failing_since: String(up.failing_since || ""), last_error: String(up.last_error || "").slice(0, 200),
+                last_ok: String(up.last_ok || ""), last_try: String(up.last_try || ""), waiting_in_outbox: Number(up.waiting_in_outbox) || 0 }
+    };
+    PropertiesService.getScriptProperties().setProperty(PC_PREFIX + pc, JSON.stringify({ at: new Date().toISOString(), s: keep }));
+    return { saved: pc };
+  }
+  function pcs_() {
+    var all = PropertiesService.getScriptProperties().getProperties(), out = [];
+    Object.keys(all).forEach(function (k) {
+      if (k.indexOf(PC_PREFIX) !== 0) return;
+      try { var o = JSON.parse(all[k]); out.push({ pc: k.slice(PC_PREFIX.length), at: o.at, status: o.s }); } catch (e) {}
+    });
+    return out;
   }
   function rematch_() {
     var sh = sheet_(), rs = rows_(sh), cases = cases_(true), now = Date.now(), hold = holdDays_() * DAY, changed = 0, expired = 0;
@@ -587,6 +613,7 @@ var ECG = (function () {
       else if (action === "ecgDelete") r = delete_(req);
       else if (action === "ecgDedupe") r = dedupe_(req);
       else if (action === "ecgPurge") r = purge_(req);
+      else if (action === "ecgPcStatus") r = pcStatus_(req);
       else return out({ ok: false, error: "unknown ECG action " + action });
       return out(Object.assign({ ok: true }, r));
     } catch (err) {
