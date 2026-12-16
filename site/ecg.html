@@ -67,14 +67,18 @@ tbody tr:hover{background:#fafbfc}
 tbody tr:last-child td{border-bottom:0}
 td.when{white-space:nowrap;color:var(--slate);font-variant-numeric:tabular-nums}
 td.when small{display:block;color:var(--dim)}
-td.who{min-width:120px}td.who b{font-weight:600}
-td.case{min-width:170px}
+td.who{min-width:100px}td.who b{font-weight:600}
+td.case{min-width:140px}
 .num{display:inline-block;margin-top:3px;font-size:11px;padding:1px 7px;border-radius:6px;background:var(--blueSoft);color:var(--blue);font-weight:600}
-td.read{color:var(--slate);min-width:220px;max-width:380px}
+td.read{color:var(--slate);min-width:160px;max-width:300px}
 td.read div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 td.read:hover div{-webkit-line-clamp:unset}
-td.acts{white-space:nowrap;text-align:right}
-td.acts button,td.acts a{margin-left:4px}
+td.acts{width:1%;text-align:right}
+@media (max-width:860px){#tbl th:nth-child(3),#tbl td:nth-child(3){display:none}}
+.loading{color:var(--steel);text-align:center;padding:26px 10px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--hair);border-top-color:var(--blue);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.actbox{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;min-width:96px;max-width:190px;margin-left:auto}
 td.acts a{font-size:12px;color:var(--blue);text-decoration:none}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .pill.matched,.pill.linked{background:var(--liveSoft);color:var(--live)}
@@ -180,7 +184,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.93";
+const APP_VERSION = "13.95";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -577,7 +581,7 @@ function rowHtml(x) {
   const shownName = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();   // the number shows as its own tag
   const nm = shownName ? "<b>" + esc(shownName) + "</b>" : '<span class="note">no name</span>';
   tr.innerHTML = '<td class="when">' + whenHtml(x.recorded) + '</td><td class="who">' + nm + (x.nums ? '<br><span class="num">' + esc(x.nums) + "</span>" : "") + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) +
-    '</td><td class="read" title="' + esc(x.machine) + '"><div>' + esc(x.machine) + '</div></td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span></td><td class="case">' + c + '</td><td class="acts">' + act + "</td>";
+    '</td><td class="read" title="' + esc(x.machine) + '"><div>' + esc(x.machine) + '</div></td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span></td><td class="case">' + c + '</td><td class="acts"><div class="actbox">' + act.trim() + "</div></td>";
   if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
   tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
   tr.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
@@ -586,25 +590,37 @@ function rowHtml(x) {
     b.disabled = true; try { await api("ecgDelete", { sha1s: [b.dataset.d] }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
   return tr;
 }
+let refreshNo = 0;
 async function refresh(more) {
   if (!S.url) return;
+  const me = ++refreshNo, tb = $("tbl").tBodies[0];
   try {
-    if (!more) { shown = 0; lastQ = queryNow(); }
-    let sm; try { sm = await api("ecgSummary"); } catch (e) { if (!OFF.dir || !OFF.index.length) throw e; sm = null; }
-    if (!sm) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)";
-    else $("sumLine").innerHTML = sumHtml(sm);
-    if (sm) $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
+    if (!more) {
+      shown = 0; lastQ = queryNow();
+      tb.innerHTML = '<tr><td colspan="8" class="empty loading"><span class="spin"></span> Loading ECGs…</td></tr>';
+    }
+    /* 13.95: the counts and the list are asked for together, so the list no longer waits for the counts */
+    const pSum = api("ecgSummary").then((sm) => sm, () => null);
+    const pList = api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown }));
+    pSum.then((sm) => {
+      if (me !== refreshNo) return;
+      if (!sm) { if (OFF.dir && OFF.index.length) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)"; return; }
+      $("sumLine").innerHTML = sumHtml(sm);
+      $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
+    });
     let r;
-    try { r = await api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown })); }
+    try { r = await pList; }
     catch (e) { if (!OFF.dir || !OFF.index.length) throw e; r = searchOffline(lastQ, PAGE, shown); }
-    const tb = $("tbl").tBodies[0]; if (!more) tb.innerHTML = "";
+    if (me !== refreshNo) return;                                   // a newer search has started: drop this answer
+    if (!more) tb.innerHTML = "";
     r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
     shown += r.rows.length;
     if (!shown) tb.innerHTML = '<tr><td colspan="8" class="empty">No ECGs found.</td></tr>';
     $("found").textContent = r.total + " found" + (r.total > shown ? ", showing " + shown : "");
     $("more").style.display = r.more ? "inline-block" : "none";
     $("more").textContent = "Show " + Math.min(PAGE, Math.max(0, r.total - shown)) + " more";
-  } catch (e) { $("sumLine").textContent = e.message; }
+    await pSum;
+  } catch (e) { if (me === refreshNo) { $("sumLine").textContent = e.message; if (!more) tb.innerHTML = '<tr><td colspan="8" class="empty">Could not load the list.</td></tr>'; } }
 }
 $("refresh").onclick = () => refresh(); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);
 ["sq", "snum"].forEach((id) => { $(id).onkeydown = (ev) => { if (ev.key === "Enter") refresh(); }; });

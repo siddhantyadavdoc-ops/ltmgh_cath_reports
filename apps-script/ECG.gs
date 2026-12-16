@@ -196,16 +196,33 @@ var ECG = (function () {
   }
 
   /* ---------- the registry, read once per request (and kept 2 minutes) ---------- */
-  function cases_() {
-    var cache = CacheService.getScriptCache(), hit = cache.get("ecg_cases");
-    if (hit) { try { return JSON.parse(hit); } catch (e) { /* read again */ } }
+  /* 13.95: the case list is big (about 2,000 cases with name tokens), more than the 100 KB one cache value may hold, so the old
+     single put failed silently and every ECG list re-read the whole CAG and PTCA sheets (many seconds). It is now kept in
+     chunks under one index key, for 5 minutes; the match run reads it fresh. */
+  var CASE_CHUNK = 80000;
+  function casesCached_() {
+    var cache = CacheService.getScriptCache(), n = Number(cache.get("ecg_cases") || 0);
+    if (!n) return null;
+    var s = "";
+    for (var i = 0; i < n; i++) { var part = cache.get("ecg_cases." + i); if (part == null) return null; s += part; }
+    try { return JSON.parse(s); } catch (e) { return null; }
+  }
+  function casesKeep_(list) {
+    try {
+      var cache = CacheService.getScriptCache(), s = JSON.stringify(list), n = Math.ceil(s.length / CASE_CHUNK);
+      for (var i = 0; i < n; i++) cache.put("ecg_cases." + i, s.substr(i * CASE_CHUNK, CASE_CHUNK), 300);
+      cache.put("ecg_cases", String(n), 300);
+    } catch (e) { /* not kept: the next call reads the sheets again */ }
+  }
+  function cases_(fresh) {
+    if (!fresh) { var hit = casesCached_(); if (hit) return hit; }
     var list = [];
     listCases().forEach(function (c) {
       var proc = fixTypo_(day_(c.date));
       list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx),
                   nums: numsOf_(c.ipd).concat(numsOf_(c.opd)) });
     });
-    try { cache.put("ecg_cases", JSON.stringify(list), 120); } catch (e) { /* too big to keep: fine */ }
+    casesKeep_(list);
     return list;
   }
   function match_(name, recordedMs, cases) {
@@ -407,11 +424,10 @@ var ECG = (function () {
     var from = req.from ? day_(req.from) : 0, to = req.to ? day_(req.to) : 0;
     var num = String(req.ipd || "").trim().toUpperCase();
     var sh = sheet_(), rs = rows_(sh), out = [], total = 0, map = null, ids = null;
-    var needCases = !!num || rs.some(function (r) { return String(r[C["Case id"]]); });
-    if (needCases) { map = {}; cases_().forEach(function (c) { map[c.id] = c; }); }
+    var all = null, getAll = function () { return all || (all = cases_()); };   // read the case list once, and only if this page needs it
     if (num) {
       ids = {};
-      cases_().forEach(function (c) {
+      getAll().forEach(function (c) {
         if ([c.ipd, c.opd, c.cag, c.ptca].some(function (v) { return String(v || "").toUpperCase().indexOf(num) >= 0; })) ids[c.id] = 1;
       });
     }
@@ -433,6 +449,7 @@ var ECG = (function () {
       total++;
       if (total <= off || out.length >= lim) continue;
       var o = rowObj_(rs[i], i + 2);
+      if (o.caseId && !map) { map = {}; getAll().forEach(function (c) { map[c.id] = c; }); }
       if (map && o.caseId) o.case = caseInfo_(map, o.caseId);
       out.push(o);
     }
@@ -511,7 +528,7 @@ var ECG = (function () {
     return n;
   }
   function rematch_() {
-    var sh = sheet_(), rs = rows_(sh), cases = cases_(), now = Date.now(), hold = holdDays_() * DAY, changed = 0, expired = 0;
+    var sh = sheet_(), rs = rows_(sh), cases = cases_(true), now = Date.now(), hold = holdDays_() * DAY, changed = 0, expired = 0;
     for (var i = 0; i < rs.length; i++) {
       var s = String(rs[i][C.Status]);
       if (s !== "waiting" && s !== "ambiguous" && s !== "expired") continue;

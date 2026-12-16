@@ -269,5 +269,19 @@ ok(sr.rows.some((x) => x.name === "SURAJ 179758 STK") && sr.rows.every((x) => /1
 ok(post("ecgList", { q: "suraj" }).rows.find((x) => x.name === "SURAJ 179758 STK").nums === "179758", "the list carries the numbers");
 }
 
+/* 13.95: a case list bigger than one cache value is kept in chunks, so the sheets are read once, not on every list */
+{
+  const cache = sim.sandbox.CacheService.getScriptCache(); cache.remove("ecg_cases");
+  const reg2 = sim.sandbox.sheet("CAG 2027", ["Date", "CAG No", "Name", "Age", "Sex", "Clinical Diagnosis", "Vessel disease"]);
+  for (let i = 0; i < 2600; i++) reg2.appendRow(["04/12/2026", String(3000 + i) + "/2026", "PATIENT NUMBER " + i + " LONGNAME", "55", "M", "CAD, Anterior Wall MI (03/12/26)", "SVD"]);
+  let reads = 0; const orig = sim.sandbox.listCases; sim.sandbox.listCases = function () { reads++; return orig.apply(this, arguments); };
+  post("ecgList", { limit: 20 }); const r1 = reads;
+  post("ecgList", { limit: 20 }); post("ecgList", { limit: 20, offset: 20 });
+  ok(Number(cache.get("ecg_cases")) > 1, "a big case list is cached in several chunks", cache.get("ecg_cases"));
+  ok(reads === r1, "later lists read no sheets again (" + r1 + " then " + reads + ")", [r1, reads]);
+  post("ecgRematch"); ok(reads === r1 + 1, "the match run reads the case list fresh", [r1, reads]);
+  sim.sandbox.listCases = orig; cache.remove("ecg_cases");
+}
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);
