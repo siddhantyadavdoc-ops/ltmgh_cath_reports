@@ -2,9 +2,22 @@
 
 The ECG machine (EDAN SE-1200 Express, device 3600555) sends its ECGs by FTP over the Ethernet cable.
 This PC receives them, decodes the 12-lead waveforms and values, and moves everything to Google Drive when
-the cable is back on the hospital network. Status: built and tested on Linux (FTP receive, decode, duplicate
-check, Drive-folder move, refusal of outside addresses). The Windows PowerShell scripts are written but **not yet run on a Windows PC**,
-so expect to fix a detail or two on the first run.
+the cable is back on the hospital network. Status: running on the ICU PC since 11 Dec 2026 (SION-DESKI5-165). This folder holds the **current version (16 Dec 2026,
+site release 13.96)**: use it as it is when setting up a new PC; no other copy is needed.
+
+## What changed in the 16 Dec 2026 version (13.96)
+- **Start-up grace:** for the first 10 minutes after the PC starts, a failed upload attempt is not reported as a problem
+  (Windows has no network yet). It tries again after 60 s, then every 2 minutes while offline, and 30 s between batches of 60.
+- **Reports its own status to the registry** (action `ecgPcStatus`, after each upload run and every 10 minutes, under the PC's
+  name: `[upload] pc_name` in `ecg_win.ini`, else the Windows computer name). The ECG scans page reads the alerts and the
+  "last heard from" line from there, so Edge no longer asks "Let site edit files?". Needs site release 13.96 or later.
+- Earlier (12 Dec): keep-awake while the machine sends, failing-since in the status file, 3 failures a day then held until tomorrow.
+
+## Setting up a new PC (checklist)
+1. Copy this folder (without `test/`) to the new PC. 2. Run `setup_windows.ps1` as Administrator (below).
+3. `python C:\ECG\app\ecg_win.py --set-upload` and paste the web-app URL and the edit key (typed on that PC only).
+4. Set the ECG machine's Transmission screen (Server IP = that PC's second address; each machine its own Local IP, e.g. .135 ICU, .136 ward).
+5. Send one ECG, check the log shows `ok`, then `check_link.ps1`; the page's PC line should show the new PC within 10 minutes.
 
 ## Before you start
 - Needs: administrator rights on this PC, Python 3.10+ (python.org, tick "Add python.exe to PATH"),
@@ -97,6 +110,8 @@ and `ecg_win.py --set-upload` the web-app URL and edit key, on the PC only. Neve
 Tests (Python 3.10+; node for the upload test):
 - `python test/test_held.py` — failed uploads held until the next day, then retried
 - `python test/test_keep_awake.py` — Windows kept awake while the machine sends (Windows call simulated)
+- `python test/test_startup.py` — start-up grace, offline retry, batch spacing
+- `python test/test_status_report.py` — status posted to the registry; a failed post changes nothing
 - `python test/test_failing_since.py` — the status reports since when uploads fail
 - `python test/test_upload.py <folder of sample ECGs> <ST reference CSV>` — the uploader against the real
   ECG.gs (in the Apps Script simulator, `test/server.js`). Sample ECGs are patient data: keep them outside the repository.
