@@ -283,5 +283,19 @@ ok(post("ecgList", { q: "suraj" }).rows.find((x) => x.name === "SURAJ 179758 STK
   sim.sandbox.listCases = orig; cache.remove("ecg_cases");
 }
 
+/* 13.96: a receiver reports its status; the summary carries it for the page's alerts */
+{
+  const big = { pc_time: "2026-12-16T10:21:25", upload: { state: "ok", held: 1, held_list: Array.from({length: 60}, (_, i) => "x" + i + ".pdf"), last_ok: "2026-12-16T10:21:21", waiting_in_outbox: 3, last_error: "e".repeat(5000) } };
+  const r = post("ecgPcStatus", { pc: "SION-DESKI5-165<script>", status: big });
+  ok(r.ok && r.saved === "SION-DESKI5-165script", "status saved under a clean PC name", r);
+  const sm = post("ecgSummary");
+  ok(sm.pcs && sm.pcs.length === 1 && sm.pcs[0].status.upload.waiting_in_outbox === 3 && sm.pcs[0].at, "summary carries the PC's status and when it arrived", sm.pcs);
+  ok(sm.pcs[0].status.upload.held_list.length === 20 && sm.pcs[0].status.upload.last_error.length === 200, "status trimmed to fit", sm.pcs[0].status.upload);
+  post("ecgPcStatus", { pc: "SION-DESKI5-165<script>", status: { upload: { state: "ok", waiting_in_outbox: 0 } } });
+  ok(post("ecgSummary").pcs.length === 1, "a new report replaces the old one");
+  const bad = sim.sandbox.doPost({ postData: { contents: JSON.stringify({ action: "ecgPcStatus", key: "wrong", pc: "x", status: {} }) }, parameter: { app: "ecg" } });
+  ok(!JSON.parse(bad.getContent()).ok, "a report needs the edit key");
+}
+
 console.log("\nECG.gs: " + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

@@ -116,6 +116,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
   </div>
 </header>
 <div id="alerts"></div>
+<p class="note" id="pcLine"></p>
 <div class="warn">Patient ECGs — use only on the hospital PC, signed in to the department's account.</div>
 <p class="note" id="upNote" style="margin:-6px 0 10px">“Upload new ECGs” sends what is waiting in the ICU PC's outbox now; “Upload PDFs” sends EDAN PDFs from any computer. You can also drop PDFs onto this page.</p>
 <div id="upPanel" style="display:none">
@@ -184,7 +185,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.95";
+const APP_VERSION = "13.96";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -401,52 +402,71 @@ function upShow(stage, done, total, sent, dup, bad, cur) {
   $("upDetail").textContent = sent + " uploaded · " + dup + " already there" + (bad ? " · " + bad + " failed" : "") + left + (cur ? " · " + cur : "");
   $("barfill").style.width = pct + "%";
 }
-/* ---------- 13.91 · alerts: the ICU PC's receiver (read from its outbox folder) and this page's last upload ---------- */
-const ALERT = { pc: null, page: null };
+/* ---------- 13.91 · alerts: the ICU PC's receiver and this page's last upload ----------
+   13.96: each receiver reports its status to the registry with every upload run (and every 10 minutes), so the alerts
+   come from there — on any computer, with no "Let site edit files?" prompt. The outbox folder is read only if this
+   browser already has permission, and only for a receiver that does not report yet. */
+const ALERT = { pcs: [], page: null };
 const fmtT = (d) => d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 function alertsRender() {
   const box = $("alerts"); box.innerHTML = "";
-  for (const a of [ALERT.pc, ALERT.page]) {
+  for (const a of ALERT.pcs.concat([ALERT.page])) {
     if (!a) continue;
     const d = document.createElement("div"); d.className = "alert " + a.level;
     d.innerHTML = "<div><b>" + esc(a.title) + "</b>" + esc(a.text) + "</div>";
     if (a.btn) { const b = document.createElement("button"); b.className = "alt small"; b.textContent = a.btn; b.onclick = a.act; d.appendChild(b); }
     box.appendChild(d);
   }
-  document.title = (ALERT.pc && ALERT.pc.level === "red") || (ALERT.page && ALERT.page.level === "red") ? "⚠ ECG uploads failing" : "ECG scans";
+  const red = ALERT.pcs.some((a) => a.level === "red") || (ALERT.page && ALERT.page.level === "red");
+  document.title = red ? "⚠ ECG uploads failing" : "ECG scans";
 }
-const FAIL_AFTER_MIN = 30;     // not uploading for this long, with ECGs waiting, is a failure (shorter is normal while the cable is on the machine)
-async function checkPc() {
-  if (!window.showDirectoryPicker || !hasIDB()) return;
-  let h = null; try { h = await idbGet("outbox"); } catch (e) {}
-  if (!h || !/outbox/i.test(h.name)) { ALERT.pc = null; alertsRender(); return; }      // not the ICU PC
-  let perm = "prompt"; try { perm = await h.queryPermission({ mode: "readwrite" }); } catch (e) {}
-  if (perm !== "granted") {
-    ALERT.pc = { level: "amber", title: "Upload alerts are paused", text: "Allow this page to read the ICU PC's outbox so it can warn you when uploads fail.", btn: "Allow", act: async () => { try { await h.requestPermission({ mode: "readwrite" }); } catch (e) {} checkPc(); } };
-    alertsRender(); return;
+const FAIL_AFTER_MIN = 30;     // failing this long, with ECGs waiting, is red
+const QUIET_AFTER_MIN = 30;    // a receiver silent this long with ECGs waiting: it is off, asleep, or the cable is on the machine
+const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+/* one receiver's status → an alert (or null); `heard` is when the registry last heard from it */
+function pcAlert(name, st, heard, now) {
+  const up = st.upload || {}, waiting = up.waiting_in_outbox || 0, who = name ? name + ": " : "";
+  if (up.state === "off") return { level: "amber", title: who + "automatic upload is not set up", text: "Run  python C:\\ECG\\app\\ecg_win.py --set-upload  once on that PC, then restart the receiver." };
+  if (now - heard > QUIET_AFTER_MIN * 60000) {
+    if (!waiting) return null;                                   // PC off with nothing to send: normal
+    return { level: "amber", title: who + "last heard from " + ago(now - heard) + " (" + fmtT(new Date(heard)) + ")",
+             text: waiting + " ECG" + (waiting === 1 ? " was" : "s were") + " waiting to upload then. The PC may be off or asleep, or its cable is still on the ECG machine. Nothing is lost: they go up by themselves once it is back on the hospital network." };
   }
-  let st = null;
-  try { st = JSON.parse(await (await (await h.getFileHandle("ecg_status.json")).getFile()).text()); } catch (e) {}
-  const now = Date.now();
-  if (!st) { ALERT.pc = { level: "red", title: "The ECG receiver has not reported", text: "There is no status file in the outbox. The receiver may not be running: in PowerShell (Administrator) run  Start-ScheduledTask \"ECG receiver\"  and then C:\\ECG\\app\\check_link.ps1." }; alertsRender(); return; }
-  const seen = new Date(st.pc_time).getTime(), up = st.upload || {}, waiting = up.waiting_in_outbox || 0;
-  if (!(now - seen < 10 * 60000)) {
-    ALERT.pc = { level: "red", title: "The ECG receiver is not running", text: "Its last sign of life was " + fmtT(new Date(seen)) + ". ECGs from the machine are not being received or uploaded. In PowerShell (Administrator) run  Start-ScheduledTask \"ECG receiver\"  and then C:\\ECG\\app\\check_link.ps1." };
-  } else if (up.state === "off") {
-    ALERT.pc = { level: "amber", title: "Automatic upload is not set up on this PC", text: "Run  python C:\\ECG\\app\\ecg_win.py --set-upload  once, then restart the receiver." };
-  } else if ((up.state === "offline" || up.state === "error") && waiting) {
-    let since = up.failing_since ? new Date(up.failing_since).getTime() : NaN;
-    if (isNaN(since)) { let k = Number(localStorage.getItem("ecgFailSeen") || 0); if (!k) { k = now; try { localStorage.setItem("ecgFailSeen", String(k)); } catch (e) {} } since = k; }
+  if ((up.state === "offline" || up.state === "error") && waiting) {
+    const since = up.failing_since ? new Date(up.failing_since).getTime() : now;
     const why = up.state === "offline" ? "the registry cannot be reached (is the cable back in the wall socket? is the hospital internet up?)" : "the registry refused them" + (up.last_error ? " (" + up.last_error + ")" : "");
-    if (now - since >= FAIL_AFTER_MIN * 60000) ALERT.pc = { level: "red", title: "ECG uploads have been failing since " + fmtT(new Date(since)), text: waiting + " ECG" + (waiting === 1 ? " is" : "s are") + " waiting on this PC: " + why + ". Nothing is lost; they upload as soon as it works again.", btn: "Try now", act: () => uploadNow(true) };
-    else ALERT.pc = { level: "amber", title: "Not uploading right now", text: waiting + " ECG" + (waiting === 1 ? "" : "s") + " waiting: " + why + ". Normal while the cable is on the ECG machine; this turns red after " + FAIL_AFTER_MIN + " minutes." };
-  } else if (up.held) {
-    const h0 = (up.held_list || [])[0] || {};
-    ALERT.pc = { level: "amber", title: up.held + " ECG" + (up.held === 1 ? "" : "s") + " could not be uploaded today", text: "Each was tried 3 times; the PC tries " + (up.held === 1 ? "it" : "them") + " again tomorrow, by itself. " + (h0.ecg ? "First: " + h0.ecg + (h0.error ? " — " + h0.error : "") + ". " : "") + "The others upload as usual." };
-    try { localStorage.removeItem("ecgFailSeen"); } catch (e) {}
-  } else {
-    ALERT.pc = null; try { localStorage.removeItem("ecgFailSeen"); } catch (e) {}
+    if (now - since >= FAIL_AFTER_MIN * 60000) return { level: "red", title: who + "ECG uploads have been failing since " + fmtT(new Date(since)), text: waiting + " ECG" + (waiting === 1 ? " is" : "s are") + " waiting: " + why + ". Nothing is lost; the PC keeps trying." };
+    return { level: "amber", title: who + "not uploading right now", text: waiting + " ECG" + (waiting === 1 ? "" : "s") + " waiting: " + why + ". This turns red after " + FAIL_AFTER_MIN + " minutes." };
   }
+  if (up.held) {
+    const h0 = (up.held_list || [])[0] || {};
+    return { level: "amber", title: who + up.held + " ECG" + (up.held === 1 ? "" : "s") + " could not be uploaded today", text: "Each was tried 3 times; the PC tries " + (up.held === 1 ? "it" : "them") + " again tomorrow, by itself." + (h0.ecg ? " First: " + h0.ecg + (h0.error ? " (" + h0.error + ")" : "") + "." : "") };
+  }
+  return null;
+}
+function pcLine(pcs, now) {
+  const el = $("pcLine"); if (!el) return;
+  if (!pcs || !pcs.length) { el.textContent = ""; return; }
+  el.textContent = pcs.map((p) => { const w = (p.status.upload || {}).waiting_in_outbox || 0; return p.pc + ": reported " + ago(now - new Date(p.at).getTime()) + (w ? ", " + w + " waiting" : ", nothing waiting"); }).join(" · ");
+}
+let PCS = null, pcsAt = 0;
+function setPcs(list) { PCS = list || []; pcsAt = Date.now(); }
+async function checkPc() {
+  const now = Date.now();
+  if (S.url && (!PCS || now - pcsAt > 110000)) { try { setPcs((await api("ecgSummary")).pcs); } catch (e) {} }
+  const out = [];
+  (PCS || []).forEach((p) => { const a = pcAlert(p.pc, p.status || {}, new Date(p.at).getTime(), now); if (a) out.push(a); });
+  pcLine(PCS, now);
+  if (PCS && !PCS.length && window.showDirectoryPicker && hasIDB()) {
+    /* no receiver reports yet (one not updated to 13.96): fall back to the remembered outbox, without asking */
+    let h = null; try { h = await idbGet("outbox"); } catch (e) {}
+    let perm = "prompt"; if (h) { try { perm = await h.queryPermission({ mode: "readwrite" }); } catch (e) {} }
+    if (h && /outbox/i.test(h.name) && perm === "granted") {
+      let st = null; try { st = JSON.parse(await (await (await h.getFileHandle("ecg_status.json")).getFile()).text()); } catch (e) {}
+      if (st) { const a = pcAlert("", st, new Date(st.pc_time).getTime(), now); if (a) out.push(a); }
+    }
+  }
+  ALERT.pcs = out;
   alertsRender();
 }
 function pageResult(sent, dup, bad) {
@@ -461,7 +481,7 @@ function pageAlert() {
   ALERT.page = f ? { level: "red", title: f.bad + " ECG" + (f.bad === 1 ? "" : "s") + " failed to upload from this page (" + fmtT(new Date(f.at)) + ")", text: (f.sent ? f.sent + " were uploaded. " : "") + "The reasons are listed under “Upload from a folder”. Press Retry to send only what is missing.", btn: "Retry", act: () => uploadNow(true) } : null;
   alertsRender();
 }
-setInterval(checkPc, 60000);
+setInterval(checkPc, 60000);   // the registry is asked at most every 2 minutes
 window.addEventListener("beforeunload", (e) => { if (S.busy) { e.preventDefault(); e.returnValue = ""; } });
 async function doUpload() {
   if (S.busy) return; S.busy = true; $("go").disabled = true; $("upNow").disabled = true; $("upPdf").disabled = true;
@@ -606,6 +626,7 @@ async function refresh(more) {
       if (me !== refreshNo) return;
       if (!sm) { if (OFF.dir && OFF.index.length) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)"; return; }
       $("sumLine").innerHTML = sumHtml(sm);
+      if (sm.pcs) { setPcs(sm.pcs); checkPc(); }
       $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
     });
     let r;
