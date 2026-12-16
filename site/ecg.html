@@ -33,7 +33,7 @@ input,select{font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var
 .row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
 .note{font-size:12.5px;color:var(--steel)}
 .warn{font-size:12px;color:var(--steel);display:flex;gap:8px;align-items:center;margin:2px 0 14px}
-.warn:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wine);flex:none}
+.warn:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber);flex:none}
 .alert{border-radius:var(--r);padding:12px 14px;font-size:13.5px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--shadow)}
 .alert.red{background:#fdecee;border:1px solid #f0b8c1;border-left:4px solid var(--wine);color:#7d1426}
 .alert.amber{background:var(--amberSoft);border:1px solid #f1dca6;border-left:4px solid var(--amber);color:#6b4600}
@@ -187,7 +187,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.96";
+const APP_VERSION = "13.97";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
