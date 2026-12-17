@@ -4113,8 +4113,20 @@ function deviceDia(s) {
   return b ? parseFloat(b[1]) : NaN;
 }
 /* "2.75*44 Biomime Aura" → {size:"2.75*44", name:"Biomime Aura"} */
+/* 13.97 (Dr Yadav, 17 Dec): a stent size written with a dot for the "×" — "3.36" is 3×36 mm,
+   "3.5.28" is 3.5×28 mm. A diameter alone (2.25, 2.5, 2.75, 3.5…) is left as it is: the part after
+   the dot must be a stent length (8–48) other than 25 / 50 / 75. */
+function stentSizeFix(text) {
+  const t = String(text == null ? "" : text);
+  if (/\d\s*[*×xX]\s*\d/.test(t)) return t;
+  return t.replace(/(^|[\s(])(\d(?:\.\d{1,2})?)[.,](\d{1,2})(\s*mm)?(?=[\s)]|$)/, function (all, pre, d, l) {
+    const len = Number(l), dia = Number(d);
+    if (!(len >= 8 && len <= 48) || ["25", "50", "75", "5"].indexOf(l) >= 0 || !(dia >= 2 && dia <= 5)) return all;
+    return pre + d + "×" + l;
+  });
+}
 function stentParts(s) {
-  s = String(s == null ? "" : s).trim();
+  s = stentSizeFix(String(s == null ? "" : s).trim());
   const m = s.match(/(\d+(?:\.\d+)?\s*[*×xX]\s*\d+(?:\.\d+)?)/);
   if (!m) return { size: "", name: s };
   const size = m[1].replace(/\s+/g, "");
@@ -4647,6 +4659,7 @@ function invDevice(raw, rowKind, where, list, opt) {
   const reused = isReused(raw);
   // a "?" the scanner left (and nobody corrected) stays: the item shows it was doubtful
   let t = stripPrePost(stripReuse(raw));
+  if (rowKind === "stent") t = stentSizeFix(t);   // 13.97: "3.36" = 3×36
   const q = invUnits(t, rowKind);
   t = q.text;
   // the name in full, as the report has it ("RS" → "NC Rockstar", "XB3" → "6F XB 3.0")
@@ -4856,7 +4869,7 @@ function utilAllBalloons(P) {
 }
 function utilStentsOf(P, colName) {
   const c = utilCol(P, colName);
-  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return !DEB_RE.test(x); });
+  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return !DEB_RE.test(x); }).map(stentSizeFix);
 }
 /* The postdilation balloon for a stent: the smallest balloon whose diameter
    is equal to or larger than the stent's — from anywhere on the sheet, so a

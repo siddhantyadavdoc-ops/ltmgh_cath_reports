@@ -3865,6 +3865,21 @@ var STENT_SAME = { ultima: "ultimapc", ultimaster: "ultimastertansei", ultimaste
 var DEB_NAME_RE = /^(elutax|glutax|elutex|glutex|elutaz|elutaxsv|elutax3?debcatheter|elutax3)/;
 /* a site written before the stent's name on the sheet ("Ost Yukon…", "prox Yukon…") is not its name */
 var SITE_PREFIX_RE = /^(?:(?:ost(?:ial)?|prox(?:imal)?|mid|dist(?:al)?|lm|lad|lcx|rca|om\d?|d\d|pda|plv|ramus)[\s.\-–:,]+)+/i;
+/* 13.97 (Dr Yadav, 17 Dec): a stent size written with a dot for the "×" — "3.36" = 3×36, "3.5.28" = 3.5×28;
+   a diameter alone (2.25, 2.75, 3.5…) is left alone (the part after the dot must be a length 8–48, not 25/50/75) */
+function invStentSizeFix_(size) {
+  var t = String(size == null ? "" : size).trim();
+  if (/\d\s*[*×xX]\s*\d/.test(t)) return t;
+  var m = /^(\d(?:\.\d{1,2})?)[.,](\d{1,2})\s*(?:mm)?$/i.exec(t);
+  if (!m) return t;
+  var len = Number(m[2]), dia = Number(m[1]);
+  if (!(len >= 8 && len <= 48) || ["25", "50", "75", "5"].indexOf(m[2]) >= 0 || !(dia >= 2 && dia <= 5)) return t;
+  return m[1] + "×" + m[2];
+}
+/* the name each device is kept under once its spellings are merged (17 Dec, Dr Yadav: Seguro → Seguro NC) */
+var INV_BRAND_NAME = { seguro: "Seguro NC", ncrockstar: "NC Rockstar", ultimapc: "Ultima PC", ultimastertansei: "Ultimaster Tansei",
+  yukonchoiceswift: "Yukon Choice Swift", biomimeaura: "Biomime Aura", xiencealpine: "Xience Alpine", runthroughns: "Runthrough NS", elutax: "Elutax" };
+function invBrandName_(kind, brand) { return INV_BRAND_NAME[invBrandCanon_(kind, brand)] || brand; }
 function invIsDebName_(brand) { return DEB_NAME_RE.test(invNorm_(String(brand || "").replace(SITE_PREFIX_RE, ""))) || /\b(deb|dcb)\b/i.test(String(brand || "")); }
 function invBrandCanon_(kind, brand) {
   var k = invKindOf_(kind);
@@ -4011,7 +4026,7 @@ function invEnsure_(items, kind, brand, size, by) {
   kind = invKindOf_(kind);
   var it = invFind_(items, kind, brand, size);
   if (it) return it;
-  it = { id: cathId_("I"), kind: kind, type: INV_KIND_LABEL[kind], brand: brand || INV_KIND_LABEL[kind], size: size || "",
+  it = { id: cathId_("I"), kind: kind, type: INV_KIND_LABEL[kind], brand: (brand && invBrandName_(kind, brand)) || INV_KIND_LABEL[kind], size: size || "",
     low: null, tracked: true, notes: "", keys: [], updated: cathNow_(), by: by || "", isNew: true };
   items.push(it);
   return it;
@@ -4094,6 +4109,7 @@ function invApplyCase0_(c) {
     // 13.97: a drug-eluting balloon written in a stent row ("3.5x40 Glutax", PTCA 2557AP705) is a DEB:
     // it comes off the stock from the sheet, not waited for as a stent sticker
     if ((kind === "stent" || kind === "balloon") && invIsDebName_(brand)) { kind = "dcb"; if (DEB_NAME_RE.test(invNorm_(brand.replace(SITE_PREFIX_RE, "")))) brand = "Elutax"; }
+    if (kind === "stent") size = invStentSizeFix_(size);   // 13.97: "3.36" = 3×36
     var it = invEnsure_(items, kind, brand || INV_KIND_LABEL[kind], size, c.by);
     var units = Math.max(1, Math.min(20, Math.round(Number(u.units) || 1)));
     // 13.45: the stent stickers are what take stents off; a stent written on
@@ -7809,6 +7825,16 @@ function invMerge17Dec_(runId) {
       debIds[it.id] = 1; renamed.push(old);
     }
   });
+  // "3.36" written for 3×36 (Yukon Choice 3.36, PTCA 2496AP690)
+  items.forEach(function (it) {
+    if (it.kind !== "stent") return;
+    var fx = invStentSizeFix_(it.size);
+    if (fx === it.size) return;
+    var old = invItemKey_(it);
+    it.size = fx; it.updated = cathNow_(); it.by = who;
+    it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+    renamed.push(old + " → " + fx);
+  });
   if (renamed.length) invWriteTab_(items, moves);
   // the DEB's sheet records: "sheet" (a stent waiting for its sticker) → used
   var sh = invMovesSheet_(), debMoves = 0;
@@ -7833,7 +7859,18 @@ function invMerge17Dec_(runId) {
     g.slice(1).forEach(function (it) { list.push([it.id, g[0].id, "the same device: " + (it.brand + " " + it.size).trim() + " = " + (g[0].brand + " " + g[0].size).trim()]); });
   });
   var r = list.length ? invMergeList_(list, who) : { done: [], n: 0, missed: [] };
-  pr.setProperty("INV_MERGE_17DEC", JSON.stringify({ at: cathNow_(), deb: renamed, debMoves: debMoves, merged: r.done, moves: r.n, missed: r.missed }).slice(0, 8500));
+  // each merged device under the name kept for it (Seguro → Seguro NC, Yukon Choice → Yukon Choice Swift…)
+  items = invItems_();
+  var named = 0;
+  items.forEach(function (it) {
+    var nm = invBrandName_(it.kind, it.brand);
+    if (nm === it.brand) return;
+    var old = invItemKey_(it);
+    it.brand = nm; it.updated = cathNow_(); it.by = who; named++;
+    it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+  });
+  if (named) invWriteTab_(items);
+  pr.setProperty("INV_MERGE_17DEC", JSON.stringify({ at: cathNow_(), deb: renamed, debMoves: debMoves, merged: r.done, moves: r.n, missed: r.missed, named: named }).slice(0, 8500));
   batchLogRow_(runId, "", "", "one name per device (17 Dec)", "ok", renamed.length + " DEB row(s) out of stents (" + debMoves + " sheet records now used); "
     + r.done.length + " rows merged, " + r.n + " records moved" + (r.missed.length ? "; not found: " + r.missed.join(", ") : ""));
   return true;
