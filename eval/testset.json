@@ -1,0 +1,185 @@
+{
+ "note": "13.98 accuracy test set: 20 CAG + 10 PTCA inbox cases saved 2-17 Dec 2026, spread evenly over that time. A doctor opens each from Inbox scans, checks EVERY field against the paper, ticks 'I checked every field' and saves. These cases are only for measuring: never use them as examples in a prompt.",
+ "cases": [
+  {
+   "folder": "b_20261120-1935_Abdul-shaikh",
+   "type": "CAG",
+   "caseNo": "2400/2026",
+   "name": "Abdul Shaikh"
+  },
+  {
+   "folder": "b_20261116-2144_Shamim",
+   "type": "CAG",
+   "caseNo": "2360/2026",
+   "name": "Shamim Ahmed"
+  },
+  {
+   "folder": "b_20261130-2001_Ayesha-khan",
+   "type": "CAG",
+   "caseNo": "2464/2026",
+   "name": "AYESHA KHAN"
+  },
+  {
+   "folder": "b_20261130-2003_jamunaben",
+   "type": "CAG",
+   "caseNo": "2466/2026",
+   "name": "JAMUNA BEN WALA"
+  },
+  {
+   "folder": "b_20261201-1936_ranjana-jadhav",
+   "type": "CAG",
+   "caseNo": "2975/2026",
+   "name": "Ranjana Jadhav"
+  },
+  {
+   "folder": "b_20261201-1940_nandkishor",
+   "type": "CAG",
+   "caseNo": "2471/2026",
+   "name": "NANDKISHOR PINGLE"
+  },
+  {
+   "folder": "b_20261125-2154_Shaukat-Ali-cag",
+   "type": "CAG",
+   "caseNo": "2433/2026",
+   "name": "Shaukat Ali"
+  },
+  {
+   "folder": "b_20261126-2037_dashrath-cag",
+   "type": "CAG",
+   "caseNo": "2439/2026",
+   "name": "Dashrath Gautam"
+  },
+  {
+   "folder": "b_20261127-1946_afzal-khan-cag",
+   "type": "CAG",
+   "caseNo": "2449/2026",
+   "name": "AFZAL KHAN"
+  },
+  {
+   "folder": "b_20261124-2004_salim-khan",
+   "type": "CAG",
+   "caseNo": "2419/2026",
+   "name": "Salim Khan"
+  },
+  {
+   "folder": "b_20261127-1946_NASIR-KHAN-CAG",
+   "type": "CAG",
+   "caseNo": "2447/2026",
+   "name": "NASIR AHMED KHAN"
+  },
+  {
+   "folder": "b_20261202-1910_shahjad-khan",
+   "type": "CAG",
+   "caseNo": "2484/2026",
+   "name": "SHAHJAD KHAN"
+  },
+  {
+   "folder": "b_20261203-1916_Rohit-rajguru",
+   "type": "CAG",
+   "caseNo": "2493/2026",
+   "name": "Rohit Rajgury"
+  },
+  {
+   "folder": "b_20261204-1612_mhd-hanif-cag",
+   "type": "CAG",
+   "caseNo": "2430/2026",
+   "name": "Mohommed Hanif"
+  },
+  {
+   "folder": "b_20261208-2034_shirajuddin-siddiqui",
+   "type": "CAG",
+   "caseNo": "2522/2026",
+   "name": "Shirajuddin Siddiqu"
+  },
+  {
+   "folder": "b_20261206-2249_taj-mohammad",
+   "type": "CAG",
+   "caseNo": "2501/2026",
+   "name": "Taj Mohammad Khan"
+  },
+  {
+   "folder": "b_20261208-2035_Jahangir-sathe",
+   "type": "CAG",
+   "caseNo": "2514/2026",
+   "name": "Jahangir sathe"
+  },
+  {
+   "folder": "b_20261208-2037_Rehmat-shaikh",
+   "type": "CAG",
+   "caseNo": "2522/2026",
+   "name": "Rehmat shaikh"
+  },
+  {
+   "folder": "b_20261216-2011_Suraj-Mal",
+   "type": "CAG",
+   "caseNo": "2562/2026",
+   "name": "SURAJ MAL"
+  },
+  {
+   "folder": "b_20261216-2015_Mohd-Zaffer",
+   "type": "CAG",
+   "caseNo": "2560/2026",
+   "name": "MOHD ZAFFER"
+  },
+  {
+   "folder": "b_20261124-2046_PTCA-abdul-shaikh-PTCa",
+   "type": "PTCA",
+   "caseNo": "2413AP669",
+   "name": "ABDULA SHAIKH"
+  },
+  {
+   "folder": "b_20261201-2021_PTCA-sanjay-wavare",
+   "type": "PTCA",
+   "caseNo": "2480 AP-683",
+   "name": "Sanjay wawre"
+  },
+  {
+   "folder": "b_20261127-1936_PTCA-Babi-Tayade-ptca",
+   "type": "PTCA",
+   "caseNo": "2454AP68",
+   "name": "Baby Tayde"
+  },
+  {
+   "folder": "b_20261201-2022_PTCA-vandana-joshi",
+   "type": "PTCA",
+   "caseNo": "2481AP686",
+   "name": "Vandana Girish Joshi"
+  },
+  {
+   "folder": "b_20261208-2057_PTCA-sarala-pathak",
+   "type": "PTCA",
+   "caseNo": "2525AP695",
+   "name": "Sarla Pathak"
+  },
+  {
+   "folder": "b_20261124-2003_PTCA-kayyum",
+   "type": "PTCA",
+   "caseNo": "2425 AP-673",
+   "name": "Kayyum Kazi"
+  },
+  {
+   "folder": "b_20261206-2258_PTCA-sayara-ansari",
+   "type": "PTCA",
+   "caseNo": "2499AP692",
+   "name": "Saira Ansari"
+  },
+  {
+   "folder": "b_20261209-1938_PTCA-sarajuddin-siddique-PTCA",
+   "type": "PTCA",
+   "caseNo": "2536AP700",
+   "name": "SIRAJUDDIN SIDDIQUE"
+  },
+  {
+   "folder": "b_20261210-2104_PTCA-Santosh-singh",
+   "type": "PTCA",
+   "caseNo": "2541AP704",
+   "name": "SANTOSH SINGH"
+  },
+  {
+   "folder": "b_20261211-1959_PTCA-mohd-lukman",
+   "type": "PTCA",
+   "caseNo": "2557AP705",
+   "name": "MD LUKMAN"
+  }
+ ]
+}
