@@ -4405,7 +4405,7 @@ function invSyncStickers_(items, moves, by) {
    (at zero; "not counted yet" until stock is entered) */
 var INV_SEED = [
   ["stent", "Yukon Choice", ""], ["stent", "Yukon Choice Swift", ""], ["stent", "Xience Alpine", ""], ["stent", "Ultimaster Tansei", ""], ["stent", "Biomime Aura", ""],
-  ["balloon", "NC Rockstar", ""], ["balloon", "Lineage", ""], ["balloon", "Seguro", ""], ["balloon", "Tanzor", ""], ["balloon", "Sapphire", ""],
+  ["balloon", "NC Rockstar", ""], ["balloon", "Lineage", ""], ["balloon", "Seguro NC", ""], ["balloon", "Tanzor", ""], ["balloon", "Sapphire", ""],
   ["dcb", "Elutax", ""],
   ["wire", "Runthrough NS", ""], ["wire", "Blue Star", ""], ["wire", "Fielder FC", ""], ["wire", "BMW", ""], ["wire", "Amplatz Super Stiff", ""],
   ["guide", "XB 3.0", "6F"], ["guide", "JR 3.5 SH", "6F"],

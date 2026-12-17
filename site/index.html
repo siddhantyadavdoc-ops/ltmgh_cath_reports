@@ -4170,7 +4170,7 @@ const DEFAULT_HARDWARE = [
   { name: "BMW", role: "Wire", aliases: [] },
   { name: "NC Rockstar", role: "Balloon", aliases: ["RS", "Rockstar", "Rockstar NC"] },   // 13.42: "Rockstar" alone prints with its NC
   { name: "Lineage", role: "Balloon", aliases: ["LN", "Legend"] },
-  { name: "Seguro", role: "Balloon", aliases: ["SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },
+  { name: "Seguro NC", role: "Balloon", aliases: ["Seguro", "SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },   // 13.97: every Seguro is the NC
   { name: "Tanzor", role: "Balloon", aliases: ["TZ", "Tamor", "Tantor", "Tanzer", "TX"] },
   { name: "Aperi SC", role: "Balloon", aliases: ["SC Aperi", "Aperi"] },
   { name: "Aperi NC", role: "Balloon", aliases: ["NC Aperi"] },
@@ -4192,13 +4192,20 @@ const DEFAULT_HARDWARE = [
    them right on the phone, without Gemini.
    13.71 (3 Dec, Dr Yadav): "Legend" written on a sheet is Lineage, not Seguro — it is taken off
    Seguro wherever it still sits (an older shared list, a learned spelling) and given to Lineage. */
-const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"],
+const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "seguronc": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"],
   "elutax": ["Glutax", "Elutex", "Glutex"] };   // 13.97: the Elutax DEB as written on the utilization sheet
-const HW_NOT_ALIASES = { "seguro": ["Legend"] };
+const HW_NOT_ALIASES = { "seguro": ["Legend"], "seguronc": ["Legend"] };
+/* 13.97 (Dr Yadav, 17 Dec): "Make it Seguro NC" — a list in force (the shared one in Settings included)
+   that still names the balloon "Seguro" prints it as Seguro NC, "Seguro" kept as one of its spellings */
+const HW_RENAME = { "seguro": "Seguro NC" };
 function activeHardware() {
   const list = activeRoster("hardware", DEFAULT_HARDWARE);
   // 13.69: …and the spellings the residents have corrected again and again (learnGet)
   return learnHwExtra((list || []).map(function (e) {
+    const to = e && HW_RENAME[hwNorm(e.name)];
+    if (to) e = Object.assign({}, e, { name: to, aliases: [e.name].concat((e.aliases || []).filter(function (a) { return hwNorm(a) !== hwNorm(to); })) });
+    return e;
+  }).map(function (e) {
     const add = e && HW_KNOWN_MISREADS[hwNorm(e.name)];
     if (!add) return e;
     const have = (e.aliases || []).map(hwNorm);
