@@ -11369,7 +11369,12 @@ function rvSet(n, v) {
   o[ks[ks.length - 1]] = v;
 }
 function rvTick(n, v) { setPath(rvPath(n), v); rvAfterClear(); }
-function rvOk(n) { unsureClear(rvPath(n), "ok"); rvAfterClear(); }
+function rvOk(n) {
+  // 13.98: a "?" is the scanner saying it could not read the value - it cannot "look right".
+  // Type what the sheet says, or clear the box when nothing is written there.
+  if (/\?/.test(flagValueText(rvGet(n)))) { flash("err", "“?” means the scanner could not read this — type what the sheet says, or clear the box if nothing is written there."); render(); return; }
+  unsureClear(rvPath(n), "ok"); rvAfterClear();
+}
 function rvAfterClear() { const r = rvS(), L = unsureList().length; if (r.idx >= L) r.idx = Math.max(0, L - 1); render(); }
 function rvStep(d) { const r = rvS(), L = unsureList().length; if (!L) return; r.idx = ((r.idx || 0) + d + L) % L; render(); }
 
@@ -11513,7 +11518,38 @@ function rvCard(f, i, L, phone) {
       <button type="button" class="b" onclick="rvJump('${f.n}')">Go to field</button>
       ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div></div>`;
 }
+/* 13.98 - a doctor's full check. Settling the flags says nothing about the fields the scanner
+   was sure of, so the saved report is an answer key (for the accuracy test set, eval/) only when
+   someone ticked that every field was checked against the paper. The app asks for this on 1 case
+   in 10, picked from the case's id so every phone picks the same cases. */
+function auditPicked(id) {
+  id = String(id || ""); if (!/^[bp]:/.test(id)) return false;
+  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h % 10 === 0;
+}
+function fullCheckBox() {
+  const r = unsureRoot(); if (!r || !/^[bp]:/.test(String(r._accId || ""))) return "";
+  const v = r.verified && r.verified.by ? r.verified : null, pick = auditPicked(r._accId);
+  return `<div class="warn ${pick && !v ? "amber" : ""}" style="margin:0 0 8px">${pick && !v ? `<b>Picked for a full check (1 case in 10).</b> A doctor checks every field against the paper sheets, not only the flagged ones, then ticks below. ` : ""}
+    <label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="checkbox" ${v ? "checked" : ""} onchange="fullCheckSet(this.checked)">
+    <span>I checked <b>every field</b> against the paper sheets</span>
+    <input id="fullCheckBy" placeholder="Doctor's name" value="${esc2(v ? v.by : (/typing|office/i.test(S.cfg.userName || "") ? "" : S.cfg.userName || ""))}" style="max-width:180px" onchange="fullCheckName(this.value)"></label>
+    ${v ? `<span class="hint">Checked by ${esc2(v.by)}, ${esc2(v.at)}</span>` : ""}</div>`;
+}
+function fullCheckSet(on) {
+  const r = unsureRoot(); if (!r) return;
+  if (!on) { delete r.verified; render(); return; }
+  const el = document.getElementById("fullCheckBy"), by = String(el && el.value || "").trim();
+  if (!by) { flash("err", "Write the name of the doctor who checked every field, then tick the box."); render(); return; }
+  const now = new Date(), pad = function (x) { return String(x).padStart(2, "0"); };
+  r.verified = { by: by, at: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) };
+  render();
+}
+function fullCheckName(v) { const r = unsureRoot(); if (r && r.verified) { r.verified.by = String(v || "").trim(); if (!r.verified.by) delete r.verified; render(); } }
 function rvFlagPanel(phone) {
+  return fullCheckBox() + rvFlagPanel0(phone);
+}
+function rvFlagPanel0(phone) {
   const fl = rvFlags(), r = rvS();
   if (!fl.length) return `<div class="rvempty"><b>Nothing flagged.</b> ${phone ? "Open each section below to check it, or switch to Full sheet to see the pages." : "Switch to Full sheet to check the form against the pages."}</div>`;
   if (phone) {
@@ -13208,7 +13244,7 @@ function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs ||
    Fields = filled in either version; Wrong = a scanned value corrected or
    removed; Missed = a value the scan left empty and a resident filled. */
 const ACC_STORE = "cagAccSnaps", ACC_KEEP = 25, ACC_DAYS = 30;
-const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
+const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront|verified)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
 /* 13.69: two values that differ only in writing — "30-35" / "30-35%", "non-dominant" / "non dominant" */
 function accFmt(v) { return String(v == null ? "" : v).toLowerCase().replace(/[%\s\-–.]/g, ""); }
 /* what applyCagToPtca fills from the CAG: left out of a PTCA whose as-scanned
@@ -13395,7 +13431,9 @@ function accOnSave(rec) {
     route: accUniq(sn.pa, sn.slots), think: accUniq(sn.th, sn.slots),
     models: Object.keys(groups).map(function (m) { return (mcLabel(m) || m) + " (" + groups[m].join(", ") + ")"; }).join("; "),
     n: d.n, w: d.w, a: d.a, perSheet: d.per, perSect: d.sect, changes: (sn.rebuilt ? "[as-scanned copy rebuilt from the readings" + (sn.type === "PTCA" && !sn.cagApplied ? "; the CAG's own data left out (CAG not found)" : "") + "]\n" : "") + d.changes.join("\n"),
-    by: S.cfg.userName || "", built: new Date(sn.at).toISOString().slice(0, 16).replace("T", " "), app: APP_VERSION };
+    by: S.cfg.userName || "", built: new Date(sn.at).toISOString().slice(0, 16).replace("T", " "), app: APP_VERSION,
+    // 13.98: the doctor's full check and the 1-in-10 audit pick (Scan accuracy tab, labels.json)
+    verified: fin.verified && fin.verified.by ? fin.verified.by + " (" + (fin.verified.at || "") + ")" : "", audit: auditPicked(id) };
   // the labelled set for an offline reader later (see the script's trainSave_):
   // inbox cases - the script copies the inbox files itself; a phone scan sends
   // its page photos once, downsized
@@ -13940,7 +13978,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.97", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.98", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
