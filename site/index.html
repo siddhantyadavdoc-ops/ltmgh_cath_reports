@@ -4039,7 +4039,8 @@ function debVessels(P) {
   }).map(function (g) { return g.name; });
 }
 /* a drug-eluting balloon among a vessel's balloons, by its name */
-const DEB_RE = /\b(deb|dcb|drug[- ]?(coated|eluting)|sequent|restore|elutax|magic\s*touch|selution|agent|prevail|in\.?pact|luminor|paclitaxel|sirolimus)\b/i;
+// 13.97: "Glutax" / "Elutex" as the technicians write Elutax (PTCA 2557AP705)
+const DEB_RE = /\b(deb|dcb|drug[- ]?(coated|eluting)|sequent|restore|elutax|glutax|elutex|glutex|magic\s*touch|selution|agent|prevail|in\.?pact|luminor|paclitaxel|sirolimus)\b/i;
 /* The vessels the PTCA-to ticks name, in the vessel order the report uses. */
 function ptcaToVessels(P) {
   const toks = ((P.proc || {}).to || []).map(function (t) { return String(t).trim(); });
@@ -4179,7 +4180,8 @@ const DEFAULT_HARDWARE = [
    them right on the phone, without Gemini.
    13.71 (3 Dec, Dr Yadav): "Legend" written on a sheet is Lineage, not Seguro — it is taken off
    Seguro wherever it still sits (an older shared list, a learned spelling) and given to Lineage. */
-const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"] };
+const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"],
+  "elutax": ["Glutax", "Elutex", "Glutex"] };   // 13.97: the Elutax DEB as written on the utilization sheet
 const HW_NOT_ALIASES = { "seguro": ["Legend"] };
 function activeHardware() {
   const list = activeRoster("hardware", DEFAULT_HARDWARE);
@@ -4675,6 +4677,8 @@ function invDevice(raw, rowKind, where, list, opt) {
     : (hwNorm(brand).length >= HW_CODE_LEN ? hwFind(brand, "", list) : null);
   if (e) { brand = e.name; const k = hwKind(e.role); if (k && INV_KIND_BY[k] && k !== "other") kind = k; }
   else if (kind === "other") { const k2 = invKindFromText(brand); if (k2) kind = k2; }
+  // 13.97: a drug-eluting balloon in a stent row is a DEB (it comes off the stock from the sheet)
+  if ((kind === "stent" || kind === "balloon") && DEB_RE.test(brand)) kind = "dcb";
   if (kind === "rota" && /^(?:rota(?:blator)?\s*)?(?:burr)?$/i.test(brand)) brand = "Rota burr";
   // 13.45: the "IVUS / OCT / ELCA" cell — IVUS and OCT catheters each go to their own shelf
   if (kind === "imaging") { const k3 = invKindOf(raw); if (k3 === "ivus" || k3 === "oct") kind = k3; }
@@ -4835,20 +4839,24 @@ function utilLookup(P, vesselKey, field) {
   }
   return "";
 }
+/* 13.97: a drug-eluting balloon written in a stent row ("3.5x40 Glutax", PTCA 2557AP705) is one of
+   the vessel's balloons, not a stent — so "DEB to" prints it as the DEB */
 function utilBalloonsOf(P, colName) {
   const c = utilCol(P, colName);
-  return splitDevices(c.balloon1).concat(splitDevices(c.balloon2));
+  return splitDevices(c.balloon1).concat(splitDevices(c.balloon2),
+    splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return DEB_RE.test(x); }));
 }
+/* every balloon that may postdilate a stent — 13.97: never a drug-eluting balloon */
 function utilAllBalloons(P) {
   const out = [];
   UTIL_VESSELS.forEach(function (v) {
-    utilBalloonsOf(P, v).forEach(function (b) { if (out.indexOf(b) < 0) out.push(b); });
+    utilBalloonsOf(P, v).forEach(function (b) { if (out.indexOf(b) < 0 && !DEB_RE.test(b)) out.push(b); });
   });
   return out;
 }
 function utilStentsOf(P, colName) {
   const c = utilCol(P, colName);
-  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3));
+  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return !DEB_RE.test(x); });
 }
 /* The postdilation balloon for a stent: the smallest balloon whose diameter
    is equal to or larger than the stent's — from anywhere on the sheet, so a
@@ -13912,7 +13920,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.81", SCRIPT_WANTED = 13;
+const APP_VERSION = "13.97", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16938,14 +16946,18 @@ function techRemindHtml() {
 /* 13.64: one day photo's result in plain words — each line says what is wrong and what to do.
    "Sheets" = the PTCA Utilization Reports (the technician's one-page hardware sheet) saved
    with that day's PTCA reports; the photo = the box flaps / labels photographed at day's end. */
-function techDayResultHtml(p) {
+function techDayResultHtml(p, sameDay) {
   const r = p.result || {}, dayTxt = techDate(r.day || String(p.uploaded).slice(0, 10));
   const diffs = r.differs || [], noBox = r.noBox || [], wait = r.waiting || [];
   const noSheets = r.sheetCases === 0 || (r.sheetCases == null && diffs.length && diffs.every(function (d) { return !Number(d.sheets); }));
   const plural = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
   let h = `<div class="boxlist"><div class="ns1">${techThumb(p.fileId, "Stock out photo · " + dayTxt, { big: true, cap: "tap to see" })}<div><b>${esc2(dayTxt)}</b><br><span class="hint">${esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span></div></div>`;
   if (r.dayGuessed) h += `<div class="hint">Uploaded on ${esc2(techDate(r.dayUploaded))} in the morning, so taken as <b>${esc2(dayTxt)}</b>'s devices (that day's sheets match it better).</div>`;
-  if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
+  // 13.97: all of one day's photos are compared with its sheets together — the result is shown once, on the newest
+  if (sameDay) h += `<div class="hint">Compared with the sheets together with ${esc2(dayTxt)}'s other photo${(r.dayPhotos || []).length > 2 ? "s" : ""} above.</div>`;
+  else if ((r.dayPhotos || []).length > 1) h += `<div class="hint">${esc2(dayTxt)} has ${r.dayPhotos.length} stock-out photos — what they show together is compared with the day's sheets.</div>`;
+  if (sameDay) { }
+  else if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
   else if (techInGrace(r.day)) {
     // 13.65: the day's sheets have 3 days to be saved before a difference is an alert
     h += `<div class="hint" style="margin-top:4px">⏳ Not compared yet — ${esc2(dayTxt)}'s utilization sheets have until <b>${esc2(techDate(techIsoAdd(String(r.day).slice(0, 10), TECH_GRACE_DAYS)))}</b> to be saved.
@@ -16966,6 +16978,8 @@ function techDayResultHtml(p) {
       less.map(function (d) { return `<div>${esc2(d.what)} — sheets ${d.sheets}, photo ${d.photo}</div>`; }).join("");
     h += `</div>`;
   }
+  // 13.97: kinds of device the photo shows none of (their flaps are not photographed) are not compared
+  if ((r.skipped || []).length && !noSheets && !sameDay) h += `<div class="hint" style="margin-top:4px">Not photographed, so not compared: ${esc2(r.skipped.map(function (x) { return x.label.toLowerCase() + (x.label.slice(-1) === "s" ? "" : "s") + " " + x.n; }).join(", "))} on the sheets.${r.skipped.some(function (x) { return x.kind === "stent"; }) ? " Stents are checked against their stickers instead." : ""}</div>`;
   // 13.72: a device on the photo that was not used but given back to the company
   const T2 = S.tech, mineBx = ((T2.inv && T2.inv.boxes) || []).filter(function (b) { return b.status === "used" && (b.same === p.id || b.up === p.id); });
   if (mineBx.length) h += `<details class="boxlist" style="margin-top:6px"><summary><b>Devices matched on this photo (${mineBx.length})</b> <span class="hint">one not used — given back to the company?</span></summary>` +
@@ -16991,7 +17005,8 @@ function techDayHtml() {
       <button class="b" onclick="document.getElementById('dayfile').click()" ${T.uploading ? "disabled" : ""}>Upload</button>
       <button class="b" onclick="document.getElementById('wkfile').click()" ${T.uploading ? "disabled" : ""}>Weekly shelf photos</button></div>`;
   const last = ph.filter(function (p) { return p.status === "scanned"; }).slice(0, 3);
-  last.forEach(function (p) { h += techDayResultHtml(p); });
+  const daysShown = {};
+  last.forEach(function (p) { const d = String((p.result || {}).day || "").slice(0, 10); h += techDayResultHtml(p, !!(d && daysShown[d] && ((p.result || {}).dayPhotos || []).length > 1)); if (d) daysShown[d] = 1; });
   ph.filter(function (p) { return p.status === "queued"; }).slice(0, 1).forEach(function (p) { h += `<p class="hint" style="color:#8a6a12">${p.result && p.result._job ? "Today's photo is in Google's half-price queue — the result appears here when it is back." : "Today's photo is uploaded; it is " + esc2(techNightNote(true)) + " and checked against the day's sheets. Needed now? Read now (full price)."}</p>`; });
   if (wr && ((wr.sizes || []).length || unseen.length)) {
     h += `<details class="boxlist"${unseen.length || (wr.sizes || []).length ? " open" : ""}><summary><b>Weekly shelf check — ${esc2(techDate(wr.day))}</b> <span class="hint">${wr.photos} photo${wr.photos === 1 ? "" : "s"} · ${esc2((wr.brands || []).length + " brand" + ((wr.brands || []).length === 1 ? "" : "s"))}</span></summary>`;
