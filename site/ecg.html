@@ -70,7 +70,9 @@ tbody tr:last-child td{border-bottom:0}
 td.when{white-space:nowrap;color:var(--slate);font-variant-numeric:tabular-nums}
 td.when small{display:block;color:var(--dim)}
 td.who{min-width:100px}td.who b{font-weight:600}
-td.case{min-width:140px}
+td.case{min-width:180px;max-width:320px}
+td.case .dx{margin-top:4px;font-size:12px;line-height:1.35;color:#334;border-left:3px solid #cfe3d6;padding-left:6px}
+td.case .cand+.cand{margin-top:6px;padding-top:6px;border-top:1px dashed #ddd}
 .num{display:inline-block;margin-top:3px;font-size:11px;padding:1px 7px;border-radius:6px;background:var(--blueSoft);color:var(--blue);font-weight:600}
 td.read{color:var(--slate);min-width:160px;max-width:300px}
 td.read div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -592,6 +594,13 @@ function whenHtml(rec) {
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1];
   return esc(Number(m[3]) + " " + mon + " " + m[1]) + "<small>" + esc(m[4].padStart(2, "0") + ":" + m[5]) + "</small>";
 }
+/* 13.99: the case cell: name, numbers, and a few lines of diagnosis (clinical, CAG finding / final, plan) */
+function caseHtml(cc) {
+  if (!cc.name) return '<span class="note">' + esc(cc.id || "") + "</span>";
+  const nums = [cc.cag ? "CAG " + cc.cag : (cc.ptca ? "" : cc.type), cc.ptca && "PTCA " + cc.ptca, cc.ipd && "IPD/OPD " + cc.ipd, cc.opd && cc.opd !== cc.ipd && "OPD " + cc.opd].filter(Boolean).map(esc).join(" · ");
+  const fin = cc.fdx || cc.vd, dx = [cc.dx, fin && fin !== cc.dx ? fin : "", cc.plan && !String(fin || "").includes(cc.plan) ? "Plan: " + cc.plan : ""].filter(Boolean);
+  return "<b>" + esc(cc.name) + '</b><br><span class="note">' + nums + "</span>" + (dx.length ? '<div class="dx">' + dx.map((l) => "<div>" + esc(l) + "</div>").join("") + "</div>" : "");
+}
 function rowHtml(x) {
   const tr = document.createElement("tr"); tr.style.cursor = "pointer";
   const cands = String(x.cand || "").split(" | ").filter(Boolean);
@@ -601,7 +610,8 @@ function rowHtml(x) {
   if (x.status !== "deleted") act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
   if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
   if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '" title="Delete this ECG">Delete</button>';
-  const cc = x.case, c = cc ? "<b>" + esc(cc.name) + '</b><br><span class="note">' + [cc.cag ? "CAG " + cc.cag : (cc.ptca ? "" : cc.type), cc.ptca && "PTCA " + cc.ptca, cc.ipd && "IPD/OPD " + cc.ipd, cc.opd && cc.opd !== cc.ipd && "OPD " + cc.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : '<span class="note">' + esc(x.caseId) + "</span>";
+  const ambig = x.status === "ambiguous" && x.cands && x.cands.length ? x.cands.map((k) => '<div class="cand">' + caseHtml(k) + "</div>").join("") : "";   // 13.99: each candidate with its diagnosis
+  const c = x.case ? caseHtml(x.case) : ambig || '<span class="note">' + esc(x.caseId) + "</span>";
   const shownName = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();   // the number shows as its own tag
   const nm = shownName ? "<b>" + esc(shownName) + "</b>" : '<span class="note">no name</span>';
   const rep = x.repeatAfter ? '<br><span class="note" title="The technician took this patient\'s ECG again within a few minutes; both are kept (serial ECGs)">repeat ECG, ' + esc(x.repeatAfter) + " after the one below</span>" : "";   // 13.99

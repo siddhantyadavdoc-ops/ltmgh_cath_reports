@@ -906,7 +906,7 @@ function listCases() {
           ? (g(r, "CAG finding") ? "CAG s/o " + g(r, "CAG finding")
              : (g(r, "PTCA to") ? "PTCA to " + g(r, "PTCA to") : ""))
           : g(r, "Vessel disease"),
-        plan: g(r, "Plan"), lm: g(r, "LM involved"), lad: g(r, "LAD involved"),
+        plan: g(r, "Plan"), finalDx: g(r, "Final diagnosis"), lm: g(r, "LM involved"), lad: g(r, "LAD involved"),
         lcx: g(r, "LCx involved"), rca: g(r, "RCA involved"),
         hb: g2(r, "Hb"),
         creat: isPtca ? (g(r, "Latest creatinine") || g2(r, "Sr. Creatinine")) : g(r, "Sr. Creatinine"),

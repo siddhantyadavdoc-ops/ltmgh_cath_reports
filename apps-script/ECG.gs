@@ -256,7 +256,7 @@ var ECG = (function () {
     var list = [];
     listCases().forEach(function (c) {
       var proc = fixTypo_(day_(c.date));
-      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx),
+      list.push({ id: c.id, t: tokens_(c.name), name: c.name, dx: c.dx, fdx: c.finalDx || "", vd: c.vessel || "", plan: c.plan || "", type: c.ptype, cag: c.cagNo, ptca: c.ptcaNo, ipd: c.ipd, opd: c.opd, proc: proc, dxd: dxDay_(c.dx),
                   nums: numsOf_(c.ipd).concat(numsOf_(c.opd)) });
     });
     casesKeep_(list);
@@ -489,7 +489,9 @@ var ECG = (function () {
              status: r[C.Status], caseId: r[C["Case id"]], cand: r[C.Candidates], note: r[C.Note],
              nums: String(r[C["IPD/OPD on ECG"]] || "") };
   }
-  function caseInfo_(map, id) { var c = map[id]; return c ? { name: c.name, ipd: c.ipd || "", opd: c.opd || "", cag: c.cag || "", ptca: c.ptca || "", type: c.type } : null; }
+  /* 13.99: the case's diagnosis comes with it (clinical diagnosis, CAG finding / final diagnosis, plan), to check the match at a glance */
+  function caseInfo_(map, id) { var c = map[id]; return c ? { id: id, name: c.name, ipd: c.ipd || "", opd: c.opd || "", cag: c.cag || "", ptca: c.ptca || "", type: c.type,
+    dx: String(c.dx || "").slice(0, 160), fdx: String(c.fdx || "").slice(0, 160), vd: String(c.vd || "").slice(0, 120), plan: String(c.plan || "").slice(0, 120) } : null; }
   /* search: name words (partial is fine), day range, IPD / OPD / CAG / PTCA number (an ECG has no number of its own,
      so this finds the ECGs of the cases that carry it), status; newest first, paged */
   function list_(req) {
@@ -523,8 +525,9 @@ var ECG = (function () {
       total++;
       if (total <= off || out.length >= lim) continue;
       var o = rowObj_(rs[i], i + 2);
-      if (o.caseId && !map) { map = {}; getAll().forEach(function (c) { map[c.id] = c; }); }
+      if ((o.caseId || o.cand) && !map) { map = {}; getAll().forEach(function (c) { map[c.id] = c; }); }
       if (map && o.caseId) o.case = caseInfo_(map, o.caseId);
+      if (map && o.status === "ambiguous" && o.cand) o.cands = String(o.cand).split(" | ").map(function (id) { return caseInfo_(map, id) || { id: id }; });   // 13.99
       out.push(o);
     }
     return { rows: out, total: total, more: total > off + out.length };
