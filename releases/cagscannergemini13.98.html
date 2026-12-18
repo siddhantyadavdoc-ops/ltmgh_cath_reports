@@ -17997,11 +17997,11 @@ function billMaterialsHtml(c, devs) {
     return `<div class="billrow"><span><b>${esc2(x.label)}</b><small>stent · ${esc2(x.from)}</small></span></div>`;
   }).join("") + devs.map(function (d) {
     const ox = d.ox === "ox", isStent = d.kind === "stent";
-    return `<div class="billrow${ox ? " ox" : ""}"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${ox ? ` <em class="billox">Ox · reused</em>` : ""}</b>
+    return `<div class="billrow${ox ? " ox" : ""}"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${ox ? ` <em class="billox">Ox</em>` : ""}</b>
       <small>${esc2([isStent ? "stent" : techKindOne(d.kind), d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : isStent ? "no barcode: " + (d.noBcWhy || "?") : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
-      <span class="billrowbtns">${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Ox: reused item">Ox</button>`}
+      <span class="billrowbtns">${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
       <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button></span></div>`;
-  }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, pick a stent from the stock list, or add by hand. Mark a reused item <b>Ox</b>.</p>`;
+  }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, pick a stent from the stock list, or add by hand. Mark an item <b>Ox</b> where it applies.</p>`;
   if (B.scan) {
     const S0 = B.scan;
     h += `<p class="hint" id="billScanMsg" style="margin:8px 0 4px">${esc2(S0.msg || "")}</p>`;
@@ -18028,7 +18028,7 @@ function billMaterialsHtml(c, devs) {
         <div class="billchips" style="margin:6px 0">${["Sticker missing", "Sticker torn / unreadable", "Box not on the stock list", "Ultima PC (no LOT on box)"].map(function (w) {
           return `<button type="button" class="billchip${H.why === w ? " pick" : ""}" onclick="billSt().hand.why='${w}';render()">${w}</button>`; }).join("")}</div>
         <label class="fld"><span>Reason</span><input placeholder="tap one above or type it" value="${esc2(H.why || "")}" ${set("why")}></label></div>`
-      : `<label class="billradio"><input type="checkbox" ${H.ox ? "checked" : ""} onchange="billSt().hand.ox=this.checked"> <b>Ox</b> — reused (not a new one)</label>`}
+      : `<label class="billradio"><input type="checkbox" ${H.ox ? "checked" : ""} onchange="billSt().hand.ox=this.checked"> <b>Ox</b></label>`}
       <div class="btns"><button class="b primary" onclick="billHandSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().hand=null;render()">Cancel</button></div></div>`;
   }
   if (B.pick) {

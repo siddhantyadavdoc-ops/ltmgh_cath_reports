@@ -361,19 +361,19 @@ function caseDevSave_(op, by) {
         updated: cathNow_(), updatedBy: by, box: box,
         ox: invKindOf_(x.kind || "") !== "stent" && x.ox ? "ox" : "", noBcWhy: bc || box ? "" : cathStr_(x.noBcWhy, 150) };
       caseDevWrite_(o); rows.push(o); n++;
-      billLog_(by, "material used (" + o.how + (o.ox ? ", Ox — reused" : "") + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", ")
+      billLog_(by, "material used (" + o.how + (o.ox ? ", Ox" : "") + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", ")
         + (o.noBcWhy ? " — no barcode: " + o.noBcWhy : ""));
     });
     said = n ? n + " item" + (n === 1 ? "" : "s") + " added to " + (patient || caseNo) + "." : "Already on this case.";
   } else if (op.op === "devOx") {
-    // Ox = a reused item (not a stent): marked or unmarked on the case, logged
+    // Ox = an item marked ox (not a stent): marked or unmarked on the case, logged
     var all2 = caseDevRows_(), o3 = all2.filter(function (r) { return r.id === String(op.id || ""); })[0];
     if (!o3 || o3.status === "removed") throw new Error("that item is no longer on the case");
     if (o3.kind === "stent") throw new Error("a stent cannot be marked Ox");
     o3.ox = op.on ? "ox" : ""; o3.updated = cathNow_(); o3.updatedBy = by;
     caseDevWrite_(o3);
-    billLog_(by, op.on ? "marked Ox (reused)" : "Ox taken off", o3.id, [o3.brand, o3.size].filter(Boolean).join(" ") + " · " + [o3.patient, o3.caseNo].filter(Boolean).join(", "));
-    said = [o3.brand, o3.size].filter(Boolean).join(" ") + (op.on ? " marked Ox (reused)." : " no longer Ox.");
+    billLog_(by, op.on ? "marked Ox" : "Ox taken off", o3.id, [o3.brand, o3.size].filter(Boolean).join(" ") + " · " + [o3.patient, o3.caseNo].filter(Boolean).join(", "));
+    said = [o3.brand, o3.size].filter(Boolean).join(" ") + (op.on ? " marked Ox." : " no longer Ox.");
   } else if (op.op === "devRemove") {
     var all = caseDevRows_(), o2 = all.filter(function (r) { return r.id === String(op.id || ""); })[0];
     if (!o2 || o2.status === "removed") throw new Error("that item is no longer on the case");
