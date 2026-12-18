@@ -187,7 +187,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.96";
+const APP_VERSION = "13.99";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -604,7 +604,8 @@ function rowHtml(x) {
   const cc = x.case, c = cc ? "<b>" + esc(cc.name) + '</b><br><span class="note">' + [cc.cag ? "CAG " + cc.cag : (cc.ptca ? "" : cc.type), cc.ptca && "PTCA " + cc.ptca, cc.ipd && "IPD/OPD " + cc.ipd, cc.opd && cc.opd !== cc.ipd && "OPD " + cc.opd].filter(Boolean).map(esc).join(" · ") + "</span>" : '<span class="note">' + esc(x.caseId) + "</span>";
   const shownName = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();   // the number shows as its own tag
   const nm = shownName ? "<b>" + esc(shownName) + "</b>" : '<span class="note">no name</span>';
-  tr.innerHTML = '<td class="when">' + whenHtml(x.recorded) + '</td><td class="who">' + nm + (x.nums ? '<br><span class="num">' + esc(x.nums) + "</span>" : "") + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) +
+  const rep = x.repeatAfter ? '<br><span class="note" title="The technician took this patient\'s ECG again within a few minutes; both are kept (serial ECGs)">repeat ECG, ' + esc(x.repeatAfter) + " after the one below</span>" : "";   // 13.99
+  tr.innerHTML = '<td class="when">' + whenHtml(x.recorded) + '</td><td class="who">' + nm + (x.nums ? '<br><span class="num">' + esc(x.nums) + "</span>" : "") + rep + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) +
     '</td><td class="read" title="' + esc(x.machine) + '"><div>' + esc(x.machine) + '</div></td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span></td><td class="case">' + c + '</td><td class="acts"><div class="actbox">' + act.trim() + "</div></td>";
   if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
   tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
@@ -613,6 +614,21 @@ function rowHtml(x) {
     if (!confirm("Delete this ECG (" + x.name + ", " + x.recorded + ")?\n\nIts PDF and waveform go to the Drive bin. The row stays, marked deleted.")) return;
     b.disabled = true; try { await api("ecgDelete", { sha1s: [b.dataset.d] }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
   return tr;
+}
+/* 13.99: the same patient's ECG taken again within 30 minutes (a repeat or serial ECG) is marked, so it does not look
+   like the same ECG stored twice. rows: newest first. */
+function recMs(rec) { const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2}):?(\d{2})?/.exec(String(rec || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : 0; }
+function nameKey(n) { return String(n || "").toUpperCase().replace(/[^A-Z ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !["EMS", "STK", "TNK", "RIGHT", "POST", "REPEAT", "RPT", "IPD", "OPD"].includes(w)).join(" "); }
+function markRepeats(rows) {
+  rows.forEach((x, i) => {
+    const k = nameKey(x.name), t = recMs(x.recorded);
+    if (!k || !t) return;
+    for (let j = i + 1; j < rows.length; j++) {
+      const y = rows[j], dt = t - recMs(y.recorded);
+      if (dt > 30 * 60000) break;
+      if (dt >= 0 && nameKey(y.name) === k) { const s = Math.round(dt / 1000); x.repeatAfter = s < 90 ? s + " s" : Math.round(s / 60) + " min"; break; }
+    }
+  });
 }
 let refreshNo = 0;
 async function refresh(more) {
@@ -638,6 +654,7 @@ async function refresh(more) {
     catch (e) { if (!OFF.dir || !OFF.index.length) throw e; r = searchOffline(lastQ, PAGE, shown); }
     if (me !== refreshNo) return;                                   // a newer search has started: drop this answer
     if (!more) tb.innerHTML = "";
+    markRepeats(r.rows);
     r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
     shown += r.rows.length;
     if (!shown) tb.innerHTML = '<tr><td colspan="8" class="empty">No ECGs found.</td></tr>';
