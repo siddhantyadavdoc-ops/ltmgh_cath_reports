@@ -408,6 +408,7 @@ fieldset.otlock:disabled{opacity:.55}
 .billchips{display:flex;flex-wrap:wrap;gap:6px}
 .billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
 .billchip small{color:var(--steel)}
+.billchip.on{cursor:default;display:inline-flex;gap:6px;align-items:center}.billchip.on .linkbtn{text-decoration:none;font-size:16px;color:var(--steel);min-width:24px}
 .billchip:disabled{opacity:.5}
 .billmsg{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--panel);border-radius:8px;padding:10px;margin:8px 0;color:var(--slate)}
 .billcard a.b{display:inline-block;font-size:13.5px;font-weight:600;text-decoration:none}
@@ -17539,15 +17540,16 @@ function billOverdue() { return billReqs().filter(function (r) { return billOpen
 function billLabel(r) { return [r.brand, r.size].filter(Boolean).join(" ") + (Number(r.qty) > 1 ? " ×" + r.qty : ""); }
 function billDateShort(iso) { return iso ? techDate(String(iso).slice(0, 10)).replace(/ \d{4}$/, "") : ""; }
 /* the vendor who usually sends this item: the Vendors tab's brands first, then the last request for the same brand */
-function billVendorFor(brand) {
-  const B = billSt(), b = String(brand || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function billVendorFor(brand, size) {
+  const B = billSt(), n = function (x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+  const b = n(brand), full = n([brand, size].filter(Boolean).join(" "));
   if (!b) return "";
   const vs = (B.data && B.data.vendors) || [];
-  for (const v of vs) {
-    const words = String(v.brands || "").split(/[,;\n]+/).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9]/g, ""); }).filter(Boolean);
-    if (words.some(function (w) { return b.indexOf(w) >= 0 || w.indexOf(b) >= 0; })) return v.name;
-  }
-  const past = billReqs().filter(function (r) { return r.vendor && String(r.brand || "").toLowerCase().replace(/[^a-z0-9]/g, "") === b; });
+  const hit = function (test) { for (const v of vs) if (billProducts(v).some(function (w) { return test(n(w)); })) return v.name; return ""; };
+  const got = hit(function (w) { return w === full; }) || hit(function (w) { return w === b; })
+    || hit(function (w) { return w.length >= 4 && (b.indexOf(w) >= 0 || w.indexOf(b) >= 0); });
+  if (got) return got;
+  const past = billReqs().filter(function (r) { return r.vendor && n(r.brand) === b; });
   return past.length ? past[past.length - 1].vendor : "";
 }
 function billVendor(name) { const vs = (billSt().data || {}).vendors || []; return vs.filter(function (v) { return v.name === name; })[0] || null; }
@@ -17582,6 +17584,7 @@ function billCases() {
     add(s.ptcaNo, s.patient, String(s.date || "").slice(0, 10), [s.brand, s.size].filter(Boolean).join(" "), String(s.device || "Stent") === "Stent");
   });
   billReqs().forEach(function (r) { if (r.status !== "removed" && (r.patient || r.ptcaNo)) add(r.ptcaNo, r.patient, r.caseDate, "", false); });
+  billAdded().forEach(function (x) { add(x.ptcaNo, x.patient, x.date, "", false); });
   const cut = techIsoAdd(techTodayIso(), -21);
   return Object.keys(cases).map(function (k) { return cases[k]; })
     .filter(function (c) { return !c.date || c.date >= cut; })
@@ -17622,22 +17625,22 @@ function billView(v) { const B = billSt(); B.view = v; B.rec = null; render(); }
 /* ---- Bill to a patient ---- */
 function billCaseHtml() {
   const B = billSt(), cases = billCases();
-  let c = cases.filter(function (x) { return x.key === B.caseKey; })[0];
-  if (!c && B.other && B.other.key === B.caseKey) c = B.other;
+  const c = cases.filter(function (x) { return x.key === B.caseKey; })[0];
   let h = `<p class="hint">Stents are billed exactly from their stickers. For anything else, pick the patient, then tap what the lab needs: it is billed to that patient and goes to <b>Send to vendors</b>.</p>
-    <label class="fld"><span>Patient</span><select onchange="billPickCase(this.value)">
+    <div class="row alignend"><label class="fld" style="flex:1 1 220px"><span>Patient</span><select onchange="billPickCase(this.value)">
       <option value="">Choose a recent PTCA…</option>
-      ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}
-      <option value="__other"${B.other && B.caseKey === B.other.key ? " selected" : ""}>Another patient (type the name)…</option></select></label>`;
-  if (B.caseKey === "__other" || (B.other && !B.other.key)) {
-    const o = B.other || (B.other = { patient: "", ptcaNo: "", date: techTodayIso() });
-    h += `<div class="row alignend"><label class="fld" style="flex:2 1 160px"><span>Patient's name</span><input value="${esc2(o.patient)}" oninput="billSt().other.patient=this.value"></label>
-      <label class="fld" style="flex:1 1 110px"><span>PTCA no.</span><input value="${esc2(o.ptcaNo)}" placeholder="2567AP710" oninput="billSt().other.ptcaNo=this.value"></label>
-      <label class="fld" style="flex:0 1 150px"><span>Date</span><input type="date" value="${esc2(o.date)}" oninput="billSt().other.date=this.value"></label>
-      <button class="b" onclick="billOtherOk()">Use</button></div>`;
-    return h;
+      ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
+      <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;render()">+ Add a PTCA patient</button></div>`;
+  if (B.adding) {
+    const o = B.newPt || (B.newPt = { patient: "", cath: "", ap: "", date: techTodayIso() });
+    h += `<div class="billvend"><b>Add a PTCA patient</b><p class="hint" style="margin:2px 0 6px">For a case not on the list yet (its utilization sheet not saved).</p>
+      <div class="row alignend"><label class="fld" style="flex:2 1 170px"><span>Patient's name</span><input id="billNewName" value="${esc2(o.patient)}" oninput="billSt().newPt.patient=this.value"></label>
+      <label class="fld" style="flex:1 1 90px"><span>Cath no.</span><input inputmode="numeric" value="${esc2(o.cath)}" placeholder="2567" oninput="billSt().newPt.cath=this.value"></label>
+      <label class="fld" style="flex:1 1 90px"><span>PTCA (AP) no.</span><input inputmode="numeric" value="${esc2(o.ap)}" placeholder="710" oninput="billSt().newPt.ap=this.value"></label>
+      <label class="fld" style="flex:0 1 150px"><span>Date</span><input type="date" value="${esc2(o.date)}" oninput="billSt().newPt.date=this.value"></label></div>
+      <div class="btns"><button class="b primary" onclick="billNewPatient()">Add</button><button class="b" onclick="billSt().adding=false;render()">Cancel</button></div></div>`;
   }
-  if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use “Another patient”.</p>`);
+  if (!c) return h + (cases.length || B.adding ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a PTCA patient</b>.</p>`);
   const reqs = billCaseReqs(c);
   h += `<div class="billcase"><div class="billcasehd"><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>`;
   if (c.stents.length) h += `<div class="billlbl">Stents · billed exactly</div>${c.stents.map(function (s) { return `<div class="billstent">${esc2(s)}</div>`; }).join("")}`;
@@ -17662,26 +17665,29 @@ function billCaseHtml() {
   if (reqs.some(function (r) { return r.status === "to send"; })) h += `<div class="btns"><button class="b primary" onclick="billView('send')">Next: send to vendors</button></div>`;
   return h;
 }
-function billPickCase(k) {
-  const B = billSt();
-  if (k === "__other") { B.other = { patient: "", ptcaNo: "", date: techTodayIso() }; B.caseKey = "__other"; }
-  else B.caseKey = k;
+function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; render(); }
+/* 13.98: a PTCA patient typed by the technicians — kept on this device until the case shows on the list */
+function billAdded() { try { return JSON.parse(localStorage.getItem("billAdded13") || "[]"); } catch (e) { return []; } }
+function billNewPatient() {
+  const B = billSt(), o = B.newPt || {};
+  const name = String(o.patient || "").trim(), cath = String(o.cath || "").replace(/\D/g, ""), ap = String(o.ap || "").replace(/\D/g, "");
+  if (!name) { techSay("Type the patient's name.", true); return; }
+  if (!cath) { techSay("Type the cath number.", true); return; }
+  const ptcaNo = cath + (ap ? "AP" + ap : "");
+  const list = billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== billCaseKey(ptcaNo, name); });
+  list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso() });
+  try { localStorage.setItem("billAdded13", JSON.stringify(list.slice(0, 30))); } catch (e) {}
+  B.caseKey = billCaseKey(ptcaNo, name); B.adding = false; B.newPt = null;
   render();
-}
-function billOtherOk() {
-  const B = billSt(), o = B.other;
-  if (!o || (!String(o.patient).trim() && !String(o.ptcaNo).trim())) { techSay("Type the patient's name or PTCA number.", true); return; }
-  o.key = billCaseKey(o.ptcaNo, o.patient); o.stents = []; o.used = [];
-  B.caseKey = o.key; render();
 }
 function billCurrentCase() {
   const B = billSt();
-  return billCases().filter(function (x) { return x.key === B.caseKey; })[0] || (B.other && B.other.key === B.caseKey ? B.other : null);
+  return billCases().filter(function (x) { return x.key === B.caseKey; })[0] || null;
 }
 function billAddItem(id) {
   const c = billCurrentCase(); if (!c) return;
   const x = ((S.tech.inv && S.tech.inv.items) || []).filter(function (y) { return y.id === id; })[0]; if (!x) return;
-  billSave({ op: "add", item: x.id, kind: x.kind, brand: x.brand, size: x.size, qty: 1, vendor: billVendorFor(x.brand), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
+  billSave({ op: "add", item: x.id, kind: x.kind, brand: x.brand, size: x.size, qty: 1, vendor: billVendorFor(x.brand, x.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
 }
 function billAddTyped() {
   const B = billSt(), c = billCurrentCase(), q = String(B.q || "").trim();
@@ -17689,7 +17695,7 @@ function billAddTyped() {
   const items = ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent"; });
   const x = items.filter(function (y) { return [y.brand, y.size].filter(Boolean).join(" ").toLowerCase() === q.toLowerCase(); })[0];
   const op = x ? { op: "add", item: x.id, kind: x.kind, brand: x.brand, size: x.size } : { op: "add", kind: invKindOf(q), brand: q, size: "" };
-  billSave(Object.assign(op, { qty: 1, vendor: billVendorFor(op.brand), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date }))
+  billSave(Object.assign(op, { qty: 1, vendor: billVendorFor(op.brand, op.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date }))
     .then(function (ok) { if (ok) { B.q = ""; render(); } });
 }
 function billRemove(id) {
@@ -17718,13 +17724,13 @@ function billSendHtml() {
       h += `<div class="billvend"><div class="billcasehd"><b>No vendor yet</b><span>${reqs.length} item${reqs.length === 1 ? "" : "s"}</span></div>` +
         reqs.map(function (r) {
           return `<div class="billrow"><span><b>${esc2(billLabel(r))}</b><small>${esc2([r.patient, r.ptcaNo].filter(Boolean).join(" · "))}</small></span>
-            <select onchange="if(this.value==='__new'){billSt().vform={name:'',phone:'',brands:'${esc2(r.brand).replace(/'/g, "")}',was:''};billView('vendors')}else if(this.value)billSave({op:'vendorOf',id:'${esc2(r.id)}',vendor:this.value})">
+            <select onchange="if(this.value==='__new'){billSt().vform={name:'',phone:'',was:''};billView('vendors')}else if(this.value)billSave({op:'vendorOf',id:'${esc2(r.id)}',vendor:this.value})">
               <option value="">Vendor…</option>${vs.map(function (v) { return `<option>${esc2(v)}</option>`; }).join("")}<option value="__new">New vendor…</option></select></div>`;
         }).join("") + `</div>`;
       return;
     }
     const v = billVendor(name), text = billMessage(name, reqs), key = ids.join(",");
-    h += `<div class="billvend"><div class="billcasehd"><b>${esc2(name)}</b><span>${reqs.length} item${reqs.length === 1 ? "" : "s"}${v && v.phone ? "" : ` · <a href="#" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',brands:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors');return false">add WhatsApp no.</a>`}</span></div>
+    h += `<div class="billvend"><div class="billcasehd"><b>${esc2(name)}</b><span>${reqs.length} item${reqs.length === 1 ? "" : "s"}${v && v.phone ? "" : ` · <a href="#" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors');return false">add WhatsApp no.</a>`}</span></div>
       <pre class="billmsg">${esc2(text)}</pre>
       ${reqs.map(function (r) { return `<div class="billrow slim"><span>${esc2(billLabel(r))} · ${esc2(r.patient || r.ptcaNo)}</span><select onchange="if(this.value)billSave({op:'vendorOf',id:'${esc2(r.id)}',vendor:this.value})"><option value="">Change vendor…</option>${vs.filter(function (x) { return x !== name; }).map(function (x) { return `<option>${esc2(x)}</option>`; }).join("")}</select></div>`; }).join("")}
       <div class="btns"><a class="b wa" href="${esc2(billWa(name, text))}" target="_blank" rel="noopener" onclick="billSent('${esc2(key)}','wa')">Send on WhatsApp</a>
@@ -17796,25 +17802,55 @@ function billLogHtml() {
 }
 
 /* ---- Vendors ---- */
+function billProducts(v) { return String((v && v.brands) || "").split(/[,;\n]+/).map(function (w) { return w.trim(); }).filter(Boolean); }
 function billVendorsHtml() {
   const B = billSt(), vs = B.data.vendors || [], f = B.vform;
-  let h = `<p class="hint">The WhatsApp number makes <b>Send on WhatsApp</b> open that vendor's chat. The brands (comma separated) let the app pick the vendor for an item by itself.</p>`;
-  if (f) {
-    h += `<div class="billvend"><div class="row"><label class="fld" style="flex:1 1 140px"><span>Vendor</span><input value="${esc2(f.name)}" oninput="billSt().vform.name=this.value"></label>
-      <label class="fld" style="flex:1 1 140px"><span>WhatsApp number</span><input inputmode="tel" value="${esc2(f.phone)}" placeholder="98xxxxxxxx" oninput="billSt().vform.phone=this.value"></label></div>
-      <label class="fld"><span>Brands they send</span><input value="${esc2(f.brands)}" placeholder="NC Rockstar, Seguro" oninput="billSt().vform.brands=this.value"></label>
+  const prods = [];
+  ((S.tech.inv && S.tech.inv.items) || []).forEach(function (x) {
+    if (x.kind === "contrast") return;
+    [x.brand, [x.brand, x.size].filter(Boolean).join(" ")].forEach(function (n) { if (n && prods.indexOf(n) < 0) prods.push(n); });
+  });
+  let h = `<p class="hint">Each vendor's WhatsApp number makes <b>Send on WhatsApp</b> open their chat. Link the products they send: the app then picks the vendor by itself. Link a brand (NC Rockstar) for every size, or one size (NC Rockstar 3.5x12). A product is linked to one vendor; linking it to another moves it.</p>
+    <datalist id="billProds">${prods.sort().map(function (n) { return `<option value="${esc2(n)}">`; }).join("")}</datalist>`;
+  const form = function (title) {
+    return `<div class="billvend"><b>${title}</b><div class="row"><label class="fld" style="flex:1 1 150px"><span>Vendor's name</span><input value="${esc2(f.name)}" oninput="billSt().vform.name=this.value"></label>
+      <label class="fld" style="flex:1 1 150px"><span>WhatsApp number</span><input inputmode="tel" value="${esc2(f.phone)}" placeholder="98xxxxxxxx" oninput="billSt().vform.phone=this.value"></label></div>
+      ${f.was ? `<p class="hint" style="margin:0">A new name carries this vendor's open requests and products with it.</p>` : ""}
       <div class="btns"><button class="b primary" onclick="billVendorSave()" ${B.busy ? "disabled" : ""}>Save</button><button class="b" onclick="billSt().vform=null;render()">Cancel</button></div></div>`;
-  } else h += `<div class="btns"><button class="b primary" onclick="billSt().vform={name:'',phone:'',brands:'',was:''};render()">Add a vendor</button></div>`;
+  };
+  if (f && !f.was) h += form("New vendor");
+  else if (!f) h += `<div class="btns"><button class="b primary" onclick="billSt().vform={name:'',phone:'',was:''};render()">+ Add a vendor</button></div>`;
+  if (!vs.length) h += `<p class="hint">No vendors yet.</p>`;
   return h + vs.map(function (v, i) {
-    return `<div class="billrow"><span><b>${esc2(v.name)}</b><small>${esc2([v.phone || "no WhatsApp number", v.brands].filter(Boolean).join(" · "))}</small></span>
-      <button class="b small" onclick="billVendorEdit(${i})">Edit</button></div>`;
+    if (f && f.was === v.name) return form("Change " + esc2(v.name));
+    const ps = billProducts(v);
+    return `<div class="billvend"><div class="billcasehd"><b>${esc2(v.name)}</b><span>${v.phone ? esc2(v.phone) : "no WhatsApp number"} · <button class="linkbtn" onclick="billVendorEdit(${i})">Change name or number</button></span></div>
+      <div class="billlbl">Products</div>
+      <div class="billchips">${ps.length ? ps.map(function (p, j) {
+        return `<span class="billchip on">${esc2(p)} <button class="linkbtn" aria-label="Unlink ${esc2(p)}" onclick="billUnlink(${i},${j})">×</button></span>`;
+      }).join("") : `<span class="hint">None linked yet.</span>`}</div>
+      <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Link a product</span><input id="billLink${i}" list="billProds" placeholder="Brand, or brand and size" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
+        <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button></div></div>`;
   }).join("");
 }
-function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, brands: v.brands, was: v.name }; render(); }
+function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, was: v.name }; render(); }
 function billVendorSave() {
   const f = billSt().vform; if (!f) return;
   if (!String(f.name || "").trim()) { techSay("Type the vendor's name.", true); return; }
-  billSave({ op: "vendor", name: f.name, phone: f.phone, brands: f.brands, was: f.was }).then(function (ok) { if (ok) { billSt().vform = null; render(); } });
+  billSave({ op: "vendor", name: f.name, phone: f.phone, was: f.was }).then(function (ok) { if (ok) { billSt().vform = null; render(); } });
+}
+function billLink(i) {
+  const v = (billSt().data.vendors || [])[i], el = document.getElementById("billLink" + i);
+  const p = el ? String(el.value || "").trim() : "";
+  if (!v || !p) return;
+  const other = (billSt().data.vendors || []).filter(function (x) { return x !== v && billProducts(x).some(function (w) { return w.toLowerCase() === p.toLowerCase(); }); })[0];
+  if (other && !confirm(p + " is linked to " + other.name + ". Move it to " + v.name + "?")) return;
+  billSave({ op: "link", vendor: v.name, product: p, on: true });
+}
+function billUnlink(i, j) {
+  const v = (billSt().data.vendors || [])[i]; if (!v) return;
+  const p = billProducts(v)[j]; if (!p) return;
+  billSave({ op: "link", vendor: v.name, product: p, on: false });
 }
 
 /* the reminder at the top of the technicians' page, whatever tab is open */

@@ -229,11 +229,53 @@ function billSave_(req) {
       if (phone && billPhone_(phone).length < 11) throw new Error("the WhatsApp number looks short: give 10 digits (or the country code and number)");
       var vs = vendorsAll_(), sh = vendorTab_();
       var old = vs.filter(function (v) { return invNorm_(v.name) === invNorm_(op.was || name); })[0];
-      var vals = [[name, phone, cathStr_(op.brands, 500), cathNow_(), by]];
+      var clash = vs.filter(function (v) { return v !== old && invNorm_(v.name) === invNorm_(name); })[0];
+      if (clash) throw new Error(clash.name + " is already on the list");
+      var brandsV = op.brands != null ? cathStr_(op.brands, 500) : old ? old.brands : "";
+      var vals = [[name, phone, brandsV, cathNow_(), by]];
       if (old) sh.getRange(old.row, 1, 1, VENDOR_HEAD.length).setNumberFormat("@").setValues(vals);
       else sh.getRange(sh.getLastRow() + 1, 1, 1, VENDOR_HEAD.length).setNumberFormat("@").setValues(vals);
-      billLog_(by, old ? "changed vendor details" : "added a vendor", "", name + (phone ? " · " + phone : "") + (op.brands ? " · " + cathStr_(op.brands, 200) : ""));
-      said = name + (old ? " saved." : " added.");
+      var moved = 0;
+      if (old && old.name !== name) {
+        // a new name: the requests still open go with it (received ones keep the name they had)
+        rows.forEach(function (x) {
+          if (x.vendor === old.name && (x.status === "to send" || x.status === "sent" || x.status === "consignment")) { x.vendor = name; x.updated = cathNow_(); x.updatedBy = by; billWrite_(x); moved++; }
+        });
+      }
+      var chg = old ? [old.name !== name ? "name " + old.name + " → " + name : "", old.phone !== phone ? "WhatsApp " + (old.phone || "none") + " → " + (phone || "none") : ""].filter(Boolean).join(", ") : "";
+      billLog_(by, old ? "changed vendor details" : "added a vendor", "", old ? name + (chg ? " · " + chg : " · no change") + (moved ? " · " + moved + " open request(s) moved to the new name" : "")
+        : name + (phone ? " · " + phone : "") + (brandsV ? " · " + brandsV : ""));
+      said = name + (old ? " saved." : " added.") + (moved ? " " + moved + " open request(s) now under " + name + "." : "");
+      break;
+    }
+    case "link": {
+      // a product linked to a vendor (taken off any other vendor: one vendor per product), or unlinked
+      var prod = cathStr_(op.product, 120); if (!prod) throw new Error("which product?");
+      var vsL = vendorsAll_(), shL = vendorTab_(), key = invNorm_(prod);
+      var me = vsL.filter(function (v) { return v.name === cathStr_(op.vendor, 80); })[0];
+      if (!me) throw new Error("that vendor is no longer on the list");
+      var list = function (v) { return String(v.brands || "").split(/[,;\n]+/).map(function (w) { return cathStr_(w, 120); }).filter(Boolean); };
+      var put = function (v, l) { v.brands = l.join(", "); shL.getRange(v.row, 3, 1, 3).setNumberFormat("@").setValues([[v.brands, cathNow_(), by]]); };
+      if (op.on === false) {
+        var l0 = list(me), l1 = l0.filter(function (w) { return invNorm_(w) !== key; });
+        if (l1.length === l0.length) throw new Error(prod + " is not linked to " + me.name);
+        put(me, l1);
+        billLog_(by, "unlinked a product", "", prod + " from " + me.name);
+        said = prod + " unlinked from " + me.name + ".";
+      } else {
+        var from = [];
+        vsL.forEach(function (v) {
+          if (v === me) return;
+          var l = list(v), m = l.filter(function (w) { return invNorm_(w) !== key; });
+          if (m.length !== l.length) { put(v, m); from.push(v.name); }
+        });
+        var lm = list(me);
+        if (lm.some(function (w) { return invNorm_(w) === key; }) && !from.length) throw new Error(prod + " is already linked to " + me.name);
+        if (!lm.some(function (w) { return invNorm_(w) === key; })) lm.push(prod);
+        put(me, lm);
+        billLog_(by, "linked a product", "", prod + " to " + me.name + (from.length ? " (taken off " + from.join(", ") + ")" : ""));
+        said = prod + " linked to " + me.name + (from.length ? " (no longer " + from.join(", ") + ")" : "") + ".";
+      }
       break;
     }
     default:
