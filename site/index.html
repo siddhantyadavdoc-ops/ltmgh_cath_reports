@@ -416,6 +416,14 @@ fieldset.otlock:disabled{opacity:.55}
   .billlog{columns:2;column-gap:28px}.billlog div{break-inside:avoid}
 }
 .billchips{display:flex;flex-wrap:wrap;gap:6px}
+.billpicklist{max-height:340px;overflow:auto;margin-top:8px}
+.billpick{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--hair);background:#fff;border-radius:10px;padding:9px 12px;margin:0 0 6px;font:inherit;font-size:13.5px;cursor:pointer;min-height:44px}
+.billpick small,.billscanrow .billpick small{display:block;color:var(--steel);font-size:12px;margin-left:0}
+.billchip.pick small{color:#cfe6da}
+.billpick i{font-style:normal;font-weight:700;color:#14573c;font-size:18px}
+.billpick.on{border-color:#14573c;background:#eaf5ef}
+.billpick.exp small,.billscanrow .billpick.exp small{color:#b42318}
+.billpick.off{opacity:.55;cursor:default}
 .billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
 .billchip small{color:var(--steel)}
 .billchip.pick{background:#14573c;color:#fff;border-color:#14573c}
@@ -17768,9 +17776,15 @@ function billCodesToRows(codes) {
     }
     if (d) { d.lot = o.lot; d.expiry = d.expiry || o.expiry; d.serial = d.serial || o.serial; d.barcode += " | " + o.t; }
   });
+  const boxes = ((S.tech.inv && S.tech.inv.boxes) || []).filter(function (b) { return !b.usedBy && (b.status === "in stock" || b.status === "check"); });
   return devs.map(function (d) {
     const p = billProductOf(d.key);
-    return Object.assign(d, { known: !!p, kind: p ? p.kind : "balloon", brand: p ? p.brand : "", size: p ? p.size : "", qty: 1, keep: true });
+    // the same box on the stock list (GTIN + LOT, or its serial): kept with the case
+    const bx = boxes.filter(function (b) {
+      if (d.serial && b.serial && String(b.serial).toUpperCase() === String(d.serial).toUpperCase()) return true;
+      return d.gtin && b.gtin === d.gtin && d.lot && String(b.lot || "").toUpperCase() === String(d.lot).toUpperCase();
+    })[0];
+    return Object.assign(d, { known: !!p, kind: p ? p.kind : "balloon", brand: p ? p.brand : "", size: p ? p.size : "", qty: 1, keep: true, box: bx ? bx.id : "" });
   });
 }
 async function billScanPick(input) {
@@ -17807,7 +17821,7 @@ function billScanSave() {
   if (!rows.length) { B.scan = null; render(); return; }
   if (rows.some(function (r) { return !String(r.brand || "").trim(); })) { techSay("Type the name (brand) of each device, or untick it.", true); return; }
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: rows.map(function (r) {
-    return { kind: r.kind, brand: r.brand, size: r.size, qty: r.qty, lot: r.lot, expiry: r.expiry, serial: r.serial, gtin: r.gtin, barcode: r.barcode };
+    return { kind: r.kind, brand: r.brand, size: r.size, qty: r.qty, lot: r.lot, expiry: r.expiry, serial: r.serial, gtin: r.gtin, barcode: r.barcode, box: r.box || "" };
   }) }).then(function (ok) { if (ok) { B.scan = null; render(); } });
 }
 function billHandSave() {
@@ -17821,12 +17835,125 @@ function billDevRemove(id) {
   if (why === null) return;
   billSave({ op: "devRemove", id: id, why: why });
 }
+/* ---- 13.98: pick a stent from the shelf list (search, or tap brand → size → box). The boxes
+   counted from the stock photos carry their LOT / serial; a size with no box photographed can
+   still be picked (then without a LOT). A record of the case only: stock still comes off from
+   the utilization sheet. ---- */
+function billBoxesOnCases() {
+  const m = {};
+  (((billSt().data || {}).caseDevices) || []).forEach(function (d) { if (d.box && d.status !== "removed") m[d.box] = d; });
+  return m;
+}
+function billStentOptions() {
+  const inv = S.tech.inv || {}, on = billBoxesOnCases(), out = [], seen = {};
+  (inv.boxes || []).forEach(function (b) {
+    const k = b.kind || "stent";
+    if ((k !== "stent" && k !== "dcb") || b.usedBy || !(b.status === "in stock" || b.status === "check")) return;
+    const d = Number(b.dia), l = Number(b.len); if (!b.brand) return;
+    const size = d && l ? stentNum(d) + "×" + stentNum(l) : (b.size || "");
+    seen[(b.brand + "|" + size).toLowerCase()] = 1;
+    out.push({ box: b.id, kind: k, brand: b.brand, size: size, d: d, l: l, lot: b.lot || "", serial: b.serial || "", expiry: b.expiry || "", gtin: b.gtin || "",
+      exp: boxExpIso(b.expiry) || "9999", onCase: on[b.id] || null });
+  });
+  (inv.items || []).forEach(function (x) {
+    if ((x.kind !== "stent" && x.kind !== "dcb") || !x.brand) return;
+    const dl = stentDiaLen(x.size), size = dl ? stentNum(dl.d) + "×" + stentNum(dl.l) : (x.size || "");
+    if (seen[(x.brand + "|" + size).toLowerCase()]) return;
+    seen[(x.brand + "|" + size).toLowerCase()] = 1;
+    out.push({ box: "", kind: x.kind, brand: x.brand, size: size, d: dl ? dl.d : 0, l: dl ? dl.l : 0, lot: "", serial: "", expiry: "", gtin: "", exp: "9999", stock: x.stock, onCase: null });
+  });
+  return out.sort(function (a, b) { return a.brand.localeCompare(b.brand) || a.d - b.d || a.l - b.l || (a.exp < b.exp ? -1 : a.exp > b.exp ? 1 : 0); });
+}
+/* "bio 3x28", "xience 2.75", "28", a LOT: every word must match */
+function billPickMatch(o, q) {
+  const words = String(q || "").toLowerCase().replace(/(\d)\s*[x×*]\s*(\d)/g, "$1x$2").split(/\s+/).filter(Boolean);
+  return words.every(function (w) {
+    const dl = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(w);
+    if (dl) return o.d === Number(dl[1]) && o.l === Number(dl[2]);
+    if (/^\d+(\.\d+)?$/.test(w)) return o.d === Number(w) || o.l === Number(w) || String(o.lot).toLowerCase().indexOf(w) >= 0;
+    return (o.brand + " " + techKindOne(o.kind) + " " + o.lot + " " + o.serial).toLowerCase().indexOf(w) >= 0;
+  });
+}
+function billPickRowHtml(o, i, first) {
+  const P = billSt().pick, key = o.box || "N:" + o.brand + "|" + o.size, on = !!P.sel[key];
+  const days = o.box ? boxExpDays({ expiry: o.expiry }) : null;
+  const note = o.box ? [o.lot ? "LOT " + o.lot : o.serial ? "No. " + o.serial : "LOT ?", o.expiry ? "exp " + o.expiry : "", days != null && days < 0 ? "EXPIRED" : "", first ? "use first" : ""].filter(Boolean).join(" · ")
+    : "no box photographed — no LOT" + (o.stock != null ? " · " + o.stock + " in stock" : "");
+  if (o.onCase) return `<div class="billpick off"><span><b>${esc2(o.brand + " " + o.size)}</b><small>${esc2(note)} · on ${esc2(o.onCase.patient || o.onCase.caseNo)}</small></span></div>`;
+  return `<button type="button" class="billpick${on ? " on" : ""}${days != null && days < 0 ? " exp" : ""}" onclick="billPickToggle(${i})"><span><b>${esc2(o.brand + " " + o.size)}</b><small>${esc2(note)}</small></span><i>${on ? "✓" : "+"}</i></button>`;
+}
+function billPickListHtml() {
+  const P = billSt().pick, all = billStentOptions();
+  P.opts = all;
+  if (!all.length) return `<p class="hint">No stents on the stock list yet. Use <b>Add by hand</b>.</p>`;
+  const idx = function (o) { return all.indexOf(o); };
+  const boxRows = function (list) {
+    let firstDone = {};
+    return list.map(function (o) {
+      const k = o.brand + "|" + o.size, first = !!o.box && !o.onCase && !firstDone[k] && list.filter(function (y) { return y.box && !y.onCase && y.brand + "|" + y.size === k; }).length > 1;
+      if (first) firstDone[k] = 1;
+      return billPickRowHtml(o, idx(o), first);
+    }).join("");
+  };
+  if (String(P.q || "").trim()) {
+    const hit = all.filter(function (o) { return billPickMatch(o, P.q); });
+    if (!hit.length) return `<p class="hint">Nothing on the stock list matches “${esc2(P.q)}”. Check the spelling, or use <b>Add by hand</b>.</p>`;
+    return (hit.length > 40 ? `<p class="hint">${hit.length} match — showing 40. Type the size too, e.g. “3x28”.</p>` : "") + boxRows(hit.slice(0, 40));
+  }
+  // tap select: brand, then size, then the box
+  const brands = []; all.forEach(function (o) { if (brands.indexOf(o.brand) < 0) brands.push(o.brand); });
+  let h = `<div class="billchips">${brands.map(function (b) {
+    const n = all.filter(function (o) { return o.brand === b && !o.onCase; }).length;
+    return `<button type="button" class="billchip${P.brand === b ? " pick" : ""}" onclick="billPickSet('brand',${JSON.stringify(b).replace(/"/g, "&quot;")})">${esc2(b)} <small>${n}</small></button>`;
+  }).join("")}</div>`;
+  if (!P.brand) return h;
+  const mine = all.filter(function (o) { return o.brand === P.brand; }), sizes = [];
+  mine.forEach(function (o) { if (sizes.indexOf(o.size) < 0) sizes.push(o.size); });
+  h += `<div class="billchips" style="margin-top:8px">${sizes.map(function (z) {
+    const n = mine.filter(function (o) { return o.size === z && o.box && !o.onCase; }).length;
+    return `<button type="button" class="billchip${P.size === z ? " pick" : ""}" onclick="billPickSet('size',${JSON.stringify(z).replace(/"/g, "&quot;")})">${esc2(z)} <small>${n || "–"}</small></button>`;
+  }).join("")}</div>`;
+  if (P.size) h += `<div style="margin-top:8px">${boxRows(mine.filter(function (o) { return o.size === P.size; }))}</div>`;
+  return h;
+}
+function billPickSelHtml() {
+  const P = billSt().pick, keys = Object.keys(P.sel);
+  if (!keys.length) return `<div class="btns"><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
+  return `<p class="hint" style="margin:8px 0 4px">Chosen: ${keys.map(function (k) { const o = P.sel[k]; return "<b>" + esc2(o.brand + " " + o.size) + "</b>" + (o.lot ? " LOT " + esc2(o.lot) : ""); }).join(", ")}</p>
+    <div class="btns"><button class="b primary" onclick="billPickSave()" ${billSt().busy ? "disabled" : ""}>Add ${keys.length} to this case</button><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
+}
+function billPickRefresh() { renderList("billPickList", billPickListHtml()); renderList("billPickSel", billPickSelHtml()); }
+function billPickSet(k, v) {
+  const P = billSt().pick; if (!P) return;
+  if (k === "brand") { P.size = P.brand === v ? "" : ""; P.brand = P.brand === v ? "" : v; }
+  else P.size = P.size === v ? "" : v;
+  billPickRefresh();
+}
+function billPickToggle(i) {
+  const P = billSt().pick, o = P && P.opts && P.opts[i]; if (!o) return;
+  const key = o.box || "N:" + o.brand + "|" + o.size;
+  if (P.sel[key]) delete P.sel[key];
+  else {
+    const days = o.box ? boxExpDays({ expiry: o.expiry }) : null;
+    if (days != null && days < 0 && !confirm(o.brand + " " + o.size + " LOT " + (o.lot || "?") + " expired on " + o.expiry + ". Was this box really used?")) return;
+    P.sel[key] = o;
+  }
+  billPickRefresh();
+}
+function billPickSave() {
+  const B = billSt(), c = billCurrentCase(), P = B.pick; if (!c || !P) return;
+  const list = Object.keys(P.sel).map(function (k) { return P.sel[k]; });
+  if (!list.length) return;
+  billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: list.map(function (o) {
+    return { kind: o.kind, brand: o.brand, size: o.size, qty: 1, lot: o.lot, expiry: o.expiry, serial: o.serial, gtin: o.gtin, box: o.box };
+  }) }).then(function (ok) { if (ok) { B.pick = null; render(); } });
+}
 function billMaterialsHtml(c) {
   const B = billSt(), devs = billCaseDevs(c);
   let h = `<div class="billcase"><div class="billcasehd"><b>Materials used</b><span>${devs.length ? devs.length + " added" : ""}</span></div>`;
   h += devs.length ? devs.map(function (d) {
     return `<div class="billrow"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}</b>
-      <small>${esc2([d.how === "barcode" ? "barcode" : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
+      <small>${esc2([d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
       <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button></div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, or add them by hand. Each barcode is kept with this case.</p>`;
   if (B.scan) {
@@ -17853,7 +17980,13 @@ function billMaterialsHtml(c) {
       <label class="fld" style="flex:1 1 100px"><span>LOT (optional)</span><input value="${esc2(H.lot)}" ${set("lot")}></label></div>
       <div class="btns"><button class="b primary" onclick="billHandSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().hand=null;render()">Cancel</button></div></div>`;
   }
-  if (!B.scan && !B.hand) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
+  if (B.pick) {
+    h += `<div class="billscanrow"><label class="fld"><span>Find a stent — type the name, size or LOT, or tap below</span>
+      <input id="billPickQ" type="search" autocomplete="off" placeholder="e.g. biomime 3x28, xience 2.75" value="${esc2(B.pick.q || "")}" oninput="billSt().pick.q=this.value;renderList('billPickList',billPickListHtml())"></label>
+      <div id="billPickList" class="billpicklist">${billPickListHtml()}</div><div id="billPickSel">${billPickSelHtml()}</div></div>`;
+  }
+  if (!B.scan && !B.hand && !B.pick) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
+      <button class="b" onclick="billSt().pick={q:'',brand:'',size:'',sel:{}};render()">Pick a stent</button>
       <button class="b" onclick="billSt().hand={kind:'balloon',brand:'',size:'',qty:'1',lot:''};render()">Add by hand</button></div>`;
   h += `<input type="file" accept="image/*" capture="environment" id="billScanIn" hidden onchange="billScanPick(this)">`;
   return h + `</div>`;

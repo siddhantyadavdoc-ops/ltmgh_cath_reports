@@ -292,8 +292,8 @@ function billSave_(req) {
    (a row taken back is marked removed). This is a record of the case: it does
    not change the stock (a PTCA's stock comes off from its utilization sheet). */
 var CASEDEV_TAB = "Case devices";
-var CASEDEV_HEAD = ["Id", "Time", "By", "Status", "Patient", "Case No", "Case date", "Kind", "Brand", "Size", "Qty", "LOT", "Expiry", "Serial", "GTIN", "Barcode", "How", "Note", "Updated", "Updated by"];
-var CASEDEV_KEYS_ = ["id", "t", "by", "status", "patient", "caseNo", "caseDate", "kind", "brand", "size", "qty", "lot", "expiry", "serial", "gtin", "barcode", "how", "note", "updated", "updatedBy"];
+var CASEDEV_HEAD = ["Id", "Time", "By", "Status", "Patient", "Case No", "Case date", "Kind", "Brand", "Size", "Qty", "LOT", "Expiry", "Serial", "GTIN", "Barcode", "How", "Note", "Updated", "Updated by", "Box"];
+var CASEDEV_KEYS_ = ["id", "t", "by", "status", "patient", "caseNo", "caseDate", "kind", "brand", "size", "qty", "lot", "expiry", "serial", "gtin", "barcode", "how", "note", "updated", "updatedBy", "box"];
 function caseDevTab_() { var sh = sheet(CASEDEV_TAB, CASEDEV_HEAD); ensureCols(sh, CASEDEV_HEAD.length); return sh; }
 function caseDevRows_() {
   var sh = caseDevTab_();
@@ -334,20 +334,32 @@ function caseDevSave_(op, by) {
     var patient = cathStr_(op.patient, 120), caseNo = cathStr_(op.caseNo, 40);
     if (!patient && !caseNo) throw new Error("which patient?");
     var rows = caseDevRows_(), n = 0;
+    // a stock box goes to one patient only: checked for the whole list before anything is written
+    list.forEach(function (x) {
+      var b = cathStr_(x.box, 40); if (!b) return;
+      var o2 = rows.filter(function (r) { return r.status !== "removed" && r.box === b && !(r.caseNo === caseNo && r.patient === patient); })[0];
+      if (o2) throw new Error("that box (" + [x.brand, x.size, x.lot ? "LOT " + x.lot : ""].filter(Boolean).join(" ") + ") is already on " + (o2.patient || o2.caseNo) + " — take it off there first");
+    });
     list.forEach(function (x) {
       var brand = cathStr_(x.brand, 120); if (!brand) throw new Error("each item needs its name (brand)");
       var qty = Number(x.qty || 1); if (!(qty >= 1 && qty <= 50 && Math.round(qty) === qty)) throw new Error("the number must be 1 to 50");
       var bc = cathStr_(x.barcode, 300);
       // the same barcode on the same case once (a sticker photographed twice)
       if (bc && rows.some(function (r) { return r.status !== "removed" && r.barcode === bc && r.caseNo === caseNo && r.patient === patient; })) return;
+      // a box picked from the stock list: once on a case; on another case it is refused (one box, one patient)
+      var box = cathStr_(x.box, 40);
+      if (box) {
+        var other = rows.filter(function (r) { return r.status !== "removed" && r.box === box; })[0];
+        if (other && other.caseNo === caseNo && other.patient === patient) return;
+      }
       var o = { id: cathId_("D"), t: cathNow_(), by: by, status: "active", patient: patient, caseNo: caseNo, caseDate: cathStr_(op.caseDate, 10),
         kind: invKindOf_(x.kind || ""), brand: brand, size: cathStr_(x.size, 60), qty: qty, lot: cathStr_(x.lot, 40), expiry: cathStr_(x.expiry, 10),
-        serial: cathStr_(x.serial, 40), gtin: /^\d{14}$/.test(String(x.gtin || "")) ? String(x.gtin) : "", barcode: bc, how: bc ? "barcode" : "hand", note: cathStr_(x.note, 200),
-        updated: cathNow_(), updatedBy: by };
+        serial: cathStr_(x.serial, 40), gtin: /^\d{14}$/.test(String(x.gtin || "")) ? String(x.gtin) : "", barcode: bc, how: bc ? "barcode" : box ? "picked" : "hand", note: cathStr_(x.note, 200),
+        updated: cathNow_(), updatedBy: by, box: box };
       caseDevWrite_(o); rows.push(o); n++;
       billLog_(by, "material used (" + o.how + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", "));
     });
-    said = n ? n + " item" + (n === 1 ? "" : "s") + " added to " + (patient || caseNo) + "." : "Already on this case (same barcode).";
+    said = n ? n + " item" + (n === 1 ? "" : "s") + " added to " + (patient || caseNo) + "." : "Already on this case.";
   } else if (op.op === "devRemove") {
     var all = caseDevRows_(), o2 = all.filter(function (r) { return r.id === String(op.id || ""); })[0];
     if (!o2 || o2.status === "removed") throw new Error("that item is no longer on the case");
