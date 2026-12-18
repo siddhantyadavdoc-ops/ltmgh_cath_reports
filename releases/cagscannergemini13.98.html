@@ -409,7 +409,8 @@ fieldset.otlock:disabled{opacity:.55}
 .billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
 .billchip small{color:var(--steel)}
 .billchip.pick{background:#14573c;color:#fff;border-color:#14573c}
-.billchip.on{cursor:default;display:inline-flex;gap:6px;align-items:center}.billchip.on .linkbtn{text-decoration:none;font-size:16px;color:var(--steel);min-width:24px}
+.billchip.on{cursor:default}
+.billunlink{border-top:1px dashed var(--hair);margin-top:8px;padding-top:6px}
 .billchip:disabled{opacity:.5}
 .billmsg{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--panel);border-radius:8px;padding:10px;margin:8px 0;color:var(--slate)}
 .billcard a.b{display:inline-block;font-size:13.5px;font-weight:600;text-decoration:none}
@@ -17819,9 +17820,9 @@ function billVendorsHtml() {
   const prods = [];
   ((S.tech.inv && S.tech.inv.items) || []).forEach(function (x) {
     if (x.kind === "contrast") return;
-    [x.brand, [x.brand, x.size].filter(Boolean).join(" ")].forEach(function (n) { if (n && prods.indexOf(n) < 0) prods.push(n); });
+    if (x.brand && prods.indexOf(x.brand) < 0) prods.push(x.brand);
   });
-  let h = `<p class="hint">Each vendor's WhatsApp number makes <b>Send on WhatsApp</b> open their chat. Link the products they send: the app then picks the vendor by itself. Link a brand (NC Rockstar) for every size, or one size (NC Rockstar 3.5x12). A product is linked to one vendor; linking it to another moves it.</p>
+  let h = `<p class="hint">Each vendor's WhatsApp number makes <b>Send on WhatsApp</b> open their chat. Link the brands they send (NC Rockstar, Fielder): every size of that brand then goes to that vendor by itself. A brand is linked to one vendor; linking it to another moves it.</p>
     <datalist id="billProds">${prods.sort().map(function (n) { return `<option value="${esc2(n)}">`; }).join("")}</datalist>`;
   const form = function (title) {
     return `<div class="billvend"><b>${title}</b><div class="row"><label class="fld" style="flex:1 1 150px"><span>Vendor's name</span><input value="${esc2(f.name)}" oninput="billSt().vform.name=this.value"></label>
@@ -17836,12 +17837,13 @@ function billVendorsHtml() {
     if (f && f.was === v.name) return form("Change " + esc2(v.name));
     const ps = billProducts(v);
     return `<div class="billvend"><div class="billcasehd"><b>${esc2(v.name)}</b><span>${v.phone ? esc2(v.phone) : "no WhatsApp number"} · <button class="linkbtn" onclick="billVendorEdit(${i})">Change name or number</button></span></div>
-      <div class="billlbl">Products</div>
-      <div class="billchips">${ps.length ? ps.map(function (p, j) {
-        return `<span class="billchip on">${esc2(p)} <button class="linkbtn" aria-label="Unlink ${esc2(p)}" onclick="billUnlink(${i},${j})">×</button></span>`;
-      }).join("") : `<span class="hint">None linked yet.</span>`}</div>
-      <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Link a product</span><input id="billLink${i}" list="billProds" placeholder="Brand, or brand and size" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
-        <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button></div></div>`;
+      <div class="billlbl">Brands</div>
+      <div class="billchips">${ps.length ? ps.map(function (p) { return `<span class="billchip on">${esc2(p)}</span>`; }).join("") : `<span class="hint">None linked yet.</span>`}</div>
+      <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Link a brand</span><input id="billLink${i}" list="billProds" placeholder="e.g. NC Rockstar" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
+        <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button></div>
+      ${ps.length ? (B.unlinkOf === v.name ? `<div class="billunlink"><label class="fld" style="flex:1 1 200px"><span>Unlink which brand from ${esc2(v.name)}?</span><select id="billUnl${i}"><option value="">Choose…</option>${ps.map(function (p, j) { return `<option value="${j}">${esc2(p)}</option>`; }).join("")}</select></label>
+        <div class="btns"><button class="b" onclick="billUnlink(${i})" ${B.busy ? "disabled" : ""}>Unlink</button><button class="b" onclick="billSt().unlinkOf='';render()">Cancel</button></div></div>`
+        : `<p class="hint" style="margin:6px 0 0"><button class="linkbtn" onclick="billSt().unlinkOf='${esc2(v.name).replace(/'/g, "")}';render()">Unlink a brand…</button></p>`) : ""}</div>`;
   }).join("");
 }
 function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, was: v.name }; render(); }
@@ -17852,16 +17854,21 @@ function billVendorSave() {
 }
 function billLink(i) {
   const v = (billSt().data.vendors || [])[i], el = document.getElementById("billLink" + i);
-  const p = el ? String(el.value || "").trim() : "";
+  let p = el ? String(el.value || "").trim() : "";
   if (!v || !p) return;
-  const other = (billSt().data.vendors || []).filter(function (x) { return x !== v && billProducts(x).some(function (w) { return w.toLowerCase() === p.toLowerCase(); }); })[0];
+  // brands only: "NC Rockstar 3.5x12" typed is linked as NC Rockstar
+  const n = function (x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+  const it = ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.size && n(x.brand + " " + x.size) === n(p); })[0];
+  if (it) p = it.brand;
+  const other = (billSt().data.vendors || []).filter(function (x) { return x !== v && billProducts(x).some(function (w) { return n(w) === n(p); }); })[0];
   if (other && !confirm(p + " is linked to " + other.name + ". Move it to " + v.name + "?")) return;
   billSave({ op: "link", vendor: v.name, product: p, on: true });
 }
-function billUnlink(i, j) {
-  const v = (billSt().data.vendors || [])[i]; if (!v) return;
-  const p = billProducts(v)[j]; if (!p) return;
-  billSave({ op: "link", vendor: v.name, product: p, on: false });
+function billUnlink(i) {
+  const v = (billSt().data.vendors || [])[i], el = document.getElementById("billUnl" + i); if (!v || !el || el.value === "") return;
+  const p = billProducts(v)[Number(el.value)]; if (!p) return;
+  if (!confirm("Unlink " + p + " from " + v.name + "? New requests for " + p + " will then need a vendor picked by hand.")) return;
+  billSave({ op: "link", vendor: v.name, product: p, on: false }).then(function (ok) { if (ok) { billSt().unlinkOf = ""; render(); } });
 }
 
 /* the reminder at the top of the technicians' page, whatever tab is open */
