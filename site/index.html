@@ -433,6 +433,7 @@ fieldset.otlock:disabled{opacity:.55}
 .billbadge.amber{background:#fff4e0;color:#8a4b00!important}.billbadge.red,.billbadge.got{background:#fdecea;color:#b42318!important}
 .billgot{color:#b42318;font-size:12.5px;font-weight:600;margin-top:4px}
 .billgot .linkbtn{font-weight:400;margin-left:6px}
+.billscanrow{border-top:1px dashed var(--hair);padding:8px 0}.billscanrow small{display:block;color:var(--steel);font-size:12px;margin-left:26px}
 .billradio{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0}
 .billlog div{display:flex;gap:10px;border-bottom:1px solid #eef0f3;padding:7px 0;font-size:13px}
 .billlog span{color:var(--steel);flex:0 0 92px}.billlog p{margin:0}
@@ -17515,7 +17516,7 @@ async function billLoad(force) {
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [] }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {} }; B.at = Date.now();
     swrSave("billGet", B.data);
   } catch (e) {
     if (/unknown action/i.test(String(e && e.message))) B.err = "The shared sheet's script is older than this app: billing needs Code 13.98 (deployed with this release).";
@@ -17530,7 +17531,7 @@ async function billSave(op) {
   let ok = false;
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 45000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [] }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {} }; B.at = Date.now();
     swrSave("billGet", B.data);
     techSay(j.said || "Saved.", false);
     if (op.op === "received" || op.op === "reopen") S.tech.invStale = true;
@@ -17663,7 +17664,7 @@ function billCaseHtml() {
   h += `<div class="billcase"><div class="billcasehd"><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>`;
   if (c.stents.length) h += `<div class="billlbl">Stents · billed exactly</div>${c.stents.map(function (s) { return `<div class="billstent">${esc2(s)}</div>`; }).join("")}`;
   if (c.used.length) h += `<div class="billlbl">Used (utilization sheet)</div><div class="billused">${esc2(c.used.join(" · "))}</div>`;
-  h += `</div></div><div class="billcol">`;
+  h += `</div>` + billMaterialsHtml(c) + `</div><div class="billcol">`;
   h += `<div class="billlbl">Billed to this patient</div>`;
   h += reqs.length ? reqs.map(function (r) {
     const st = r.status === "to send" ? "not sent yet" : r.status === "sent" ? "sent " + billDateShort(r.sent) : r.status === "received" ? "received · bill " + r.billNo : r.status;
@@ -17726,6 +17727,136 @@ function billRemove(id) {
   const why = prompt("Take this off? Say why (optional) — it stays in the log.", "");
   if (why === null) return;
   billSave({ op: "remove", id: id, why: why });
+}
+
+/* ---- 13.98: materials used in a case — by barcode (read on this device, no Gemini) or by hand ---- */
+function billCaseDevs(c) {
+  return (((billSt().data || {}).caseDevices) || []).filter(function (d) { return d.status !== "removed" && billCaseKey(d.caseNo, d.patient) === c.key; });
+}
+function billProductOf(key) {
+  if (!key) return null;
+  const cat = (S.tech.inv && S.tech.inv.catalog) || {}, lr = ((billSt().data || {}).learned) || {};
+  const v = cat[key] || lr[key];
+  if (!v) return null;
+  const size = v.dia && v.len ? stentNum(v.dia) + "×" + stentNum(v.len) : (v.size || "");
+  return { kind: v.kind || "stent", brand: v.brand || "", size: size };
+}
+/* the barcodes of one photo → one row per device: a GS1 code with its GTIN, the separate
+   (17)(10) code of the same label joined to it; a Rockstar-style serial on its own */
+function billCodesToRows(codes) {
+  const devs = [], orphans = [];
+  codes.forEach(function (c) {
+    const t = String((c && c.t) || "").trim(), x = c && c.x, y = c && c.y; if (!t) return;
+    if (/^13\d{10}[A-Z]\d{6,8}$/.test(t)) { devs.push({ barcode: t, key: "R:" + t.slice(0, 4), gtin: "", lot: "", expiry: "", serial: t, x: x, y: y }); return; }
+    const g = gs1Parse(t);
+    if (!g) return;
+    const lot = g["10"] || "", exp = g["17"] ? gs1Date(g["17"]) : "", serial = g["21"] || g["91"] || g["93"] || "";
+    if (g["01"] && techGtinOk(g["01"])) {
+      const same = devs.filter(function (d) { return d.gtin === g["01"] && (!lot || !d.lot || d.lot === lot) && (!serial || !d.serial || d.serial === serial); })[0];
+      if (same) { same.lot = same.lot || lot; same.expiry = same.expiry || exp; same.serial = same.serial || serial; if (same.barcode.indexOf(t) < 0) same.barcode += " | " + t; return; }
+      devs.push({ barcode: t, key: "G:" + g["01"], gtin: g["01"], lot: lot, expiry: exp, serial: serial, x: x, y: y });
+    } else if (lot || exp || serial) orphans.push({ t: t, lot: lot, expiry: exp, serial: serial, x: x, y: y });
+  });
+  // a label with its LOT / expiry in a second barcode (Cordis): joined to the nearest device code that lacks them
+  orphans.forEach(function (o) {
+    const bare = devs.filter(function (d) { return !d.lot && !d.serial; });
+    if (!bare.length) return;
+    let d = bare.length === 1 ? bare[0] : null;
+    if (!d && o.x != null) {
+      const near = bare.filter(function (b) { return b.x != null; }).sort(function (a, b) { return Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y); })[0];
+      if (near && Math.hypot(near.x - o.x, near.y - o.y) < 150) d = near;
+    }
+    if (d) { d.lot = o.lot; d.expiry = d.expiry || o.expiry; d.serial = d.serial || o.serial; d.barcode += " | " + o.t; }
+  });
+  return devs.map(function (d) {
+    const p = billProductOf(d.key);
+    return Object.assign(d, { known: !!p, kind: p ? p.kind : "balloon", brand: p ? p.brand : "", size: p ? p.size : "", qty: 1, keep: true });
+  });
+}
+async function billScanPick(input) {
+  const f = input.files && input.files[0];
+  input.value = "";
+  if (!f) return;
+  const B = billSt(), t0 = Date.now();
+  B.scan = { busy: true, msg: "Reading the barcodes…", rows: [] }; render();
+  let texts = [];
+  // 1. the phone's own reader where there is one (Chrome on Android): well under a second
+  try {
+    if (typeof window.BarcodeDetector === "function") {
+      const url = URL.createObjectURL(f);
+      try { texts = (await techBarcodes({ url: url })).map(function (b) { return { t: b.value }; }); } finally { setTimeout(function () { URL.revokeObjectURL(url); }, 30000); }
+    }
+  } catch (e) { texts = []; }
+  // 2. otherwise (or nothing found) the app's own reader, stopping once a device's code is read
+  if (!billCodesToRows(texts).length) {
+    try {
+      const found = await techScanBarcodes(f, function (i, n) { if (B.scan) { B.scan.msg = "Reading the barcodes… (" + Math.min(i + 1, n) + " of " + n + " views)"; renderList("billScanMsg", esc2(B.scan.msg)); } }, 15000,
+        // a sheet may hold several stickers: the whole photo and its quarters are always read, then it stops once a device is read
+        function (fd, i) { return i >= 9 && billCodesToRows(fd).some(function (r) { return r.lot || r.serial; }); });
+      texts = texts.concat(found);
+    } catch (e) { B.scan = { busy: false, msg: "The barcode reader could not start: " + (e.message || e) + ". Add it by hand.", rows: [] }; render(); return; }
+  }
+  const rows = billCodesToRows(texts), secs = ((Date.now() - t0) / 1000).toFixed(1);
+  B.scan = { busy: false, rows: rows, msg: rows.length ? rows.length + " device" + (rows.length === 1 ? "" : "s") + " read in " + secs + " s." + (rows.some(function (r) { return !r.known; }) ? " Type the name and size of any the app doesn't know yet: it will know them next time." : "")
+    : "No device barcode found (" + secs + " s). Photograph the sticker closer, flat and sharp — or add it by hand." };
+  render();
+}
+function billScanSave() {
+  const B = billSt(), c = billCurrentCase(), S0 = B.scan; if (!c || !S0) return;
+  const rows = S0.rows.filter(function (r) { return r.keep; });
+  if (!rows.length) { B.scan = null; render(); return; }
+  if (rows.some(function (r) { return !String(r.brand || "").trim(); })) { techSay("Type the name (brand) of each device, or untick it.", true); return; }
+  billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: rows.map(function (r) {
+    return { kind: r.kind, brand: r.brand, size: r.size, qty: r.qty, lot: r.lot, expiry: r.expiry, serial: r.serial, gtin: r.gtin, barcode: r.barcode };
+  }) }).then(function (ok) { if (ok) { B.scan = null; render(); } });
+}
+function billHandSave() {
+  const B = billSt(), c = billCurrentCase(), H = B.hand; if (!c || !H) return;
+  if (!String(H.brand || "").trim()) { techSay("Type the device's name (brand).", true); return; }
+  billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: H.kind, brand: H.brand, size: H.size, qty: Number(H.qty || 1), lot: H.lot }] })
+    .then(function (ok) { if (ok) { B.hand = null; render(); } });
+}
+function billDevRemove(id) {
+  const why = prompt("Take this off the case? Say why (optional) — it stays in the log.", "");
+  if (why === null) return;
+  billSave({ op: "devRemove", id: id, why: why });
+}
+function billMaterialsHtml(c) {
+  const B = billSt(), devs = billCaseDevs(c);
+  let h = `<div class="billcase"><div class="billcasehd"><b>Materials used</b><span>${devs.length ? devs.length + " added" : ""}</span></div>`;
+  h += devs.length ? devs.map(function (d) {
+    return `<div class="billrow"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}</b>
+      <small>${esc2([d.how === "barcode" ? "barcode" : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
+      <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button></div>`;
+  }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, or add them by hand. Each barcode is kept with this case.</p>`;
+  if (B.scan) {
+    const S0 = B.scan;
+    h += `<p class="hint" id="billScanMsg" style="margin:8px 0 4px">${esc2(S0.msg || "")}</p>`;
+    if (!S0.busy && S0.rows.length) {
+      h += S0.rows.map(function (r, i) {
+        const set = function (k) { return `oninput="billSt().scan.rows[${i}].${k}=this.value"`; };
+        return `<div class="billscanrow"><label class="billradio"><input type="checkbox" ${r.keep ? "checked" : ""} onchange="billSt().scan.rows[${i}].keep=this.checked"> <b>${r.known ? esc2([r.brand, r.size].filter(Boolean).join(" ")) : "New product"}</b></label>
+          <small>${esc2([r.lot ? "LOT " + r.lot : "", r.expiry ? "exp " + r.expiry : "", r.serial ? "No. " + r.serial : "", r.gtin ? "GTIN " + r.gtin : ""].filter(Boolean).join(" · "))}</small>
+          ${r.known ? "" : `<div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Type</span><select onchange="billSt().scan.rows[${i}].kind=this.value">${invKindOptions(r.kind, false)}</select></label>
+            <label class="fld" style="flex:2 1 140px"><span>Name (brand)</span><input list="billAll" value="${esc2(r.brand)}" ${set("brand")}></label>
+            <label class="fld" style="flex:1 1 90px"><span>Size</span><input value="${esc2(r.size)}" placeholder="3.0x33, 6F" ${set("size")}></label></div>`}</div>`;
+      }).join("");
+      h += `<div class="btns"><button class="b primary" onclick="billScanSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().scan=null;render()">Cancel</button></div>`;
+    } else if (!S0.busy) h += `<div class="btns"><button class="b" onclick="billSt().scan=null;render()">Close</button></div>`;
+  }
+  if (B.hand) {
+    const H = B.hand, set = function (k) { return `oninput="billSt().hand.${k}=this.value"`; };
+    h += `<div class="billscanrow"><div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Type</span><select onchange="billSt().hand.kind=this.value">${invKindOptions(H.kind, false)}</select></label>
+      <label class="fld" style="flex:2 1 150px"><span>Name (brand)</span><input list="billAll" value="${esc2(H.brand)}" ${set("brand")}></label></div>
+      <div class="row alignend"><label class="fld" style="flex:1 1 90px"><span>Size</span><input value="${esc2(H.size)}" placeholder="2.5x12, 6F" ${set("size")}></label>
+      <label class="fld" style="flex:0 1 70px"><span>How many</span><input type="number" min="1" value="${esc2(H.qty)}" ${set("qty")}></label>
+      <label class="fld" style="flex:1 1 100px"><span>LOT (optional)</span><input value="${esc2(H.lot)}" ${set("lot")}></label></div>
+      <div class="btns"><button class="b primary" onclick="billHandSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().hand=null;render()">Cancel</button></div></div>`;
+  }
+  if (!B.scan && !B.hand) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
+      <button class="b" onclick="billSt().hand={kind:'balloon',brand:'',size:'',qty:'1',lot:''};render()">Add by hand</button></div>`;
+  h += `<input type="file" accept="image/*" capture="environment" id="billScanIn" hidden onchange="billScanPick(this)">`;
+  return h + `</div>`;
 }
 
 /* ---- Send to vendors ---- */
@@ -18289,7 +18420,7 @@ function zxView(src, sx, sy, sw, sh, k, ang) {
 /* the barcodes on a photo file: [{t, x, y}] (x, y 0–1000 on the photo as it is
    uploaded — upright, the same shape). Stops after `limit` ms; said(done, of,
    found) is told how far it has got. A PDF has none read. */
-async function techScanBarcodes(file, said, limit) {
+async function techScanBarcodes(file, said, limit, enough) {
   const mime = String(file && file.type || "").toLowerCase();
   if (!file || mime === "application/pdf" || /\.pdf$/i.test(file.name || "")) return [];
   const t0 = Date.now();
@@ -18312,6 +18443,7 @@ async function techScanBarcodes(file, said, limit) {
   const found = [];
   for (let i = 0; i < views.length; i++) {
     if (Date.now() - t0 > limit) break;
+    if (enough && found.length && enough(found, i)) break;   // 13.98: a case's sticker — stop once its device code is read
     if (said) said(i, views.length, found.length);
     await new Promise(function (r) { setTimeout(r, 0); });
     const v = views[i];

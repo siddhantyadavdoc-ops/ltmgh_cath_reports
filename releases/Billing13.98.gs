@@ -88,7 +88,9 @@ function billGet_() {
     log = lsh.getRange(lsh.getLastRow() - n + 1, 1, n, BILL_LOG_HEAD.length).getValues().reverse()
       .map(function (v) { return { t: cell(v[0]), by: cell(v[1]), what: cell(v[2]), id: cell(v[3]), details: cell(v[4]) }; });
   }
-  return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log };
+  var cd = caseDevGet_();
+  return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log,
+    caseDevices: cd.caseDevices, learned: cd.learned };
 }
 
 function billSave_(req) {
@@ -101,6 +103,7 @@ function billSave_(req) {
   var label = function (o) { return [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : ""); };
   var whom = function (o) { return [o.patient, o.ptcaNo].filter(Boolean).join(", "); };
   var said = "", o, ids;
+  if (op.op === "devAdd" || op.op === "devRemove") { var saidD = caseDevSave_(op, by); return Object.assign(billGet_(), { said: saidD }); }
   switch (String(op.op || "")) {
     case "add": {
       // an item billed to a patient (not a stent: stents are billed from their stickers)
@@ -282,4 +285,76 @@ function billSave_(req) {
       throw new Error("unknown change " + op.op);
   }
   return Object.assign(billGet_(), { said: said });
+}
+
+/* 13.98: the materials used in a case, added by the technicians — by barcode
+   (read on the phone, no Gemini) or by hand. One row per device, kept for ever
+   (a row taken back is marked removed). This is a record of the case: it does
+   not change the stock (a PTCA's stock comes off from its utilization sheet). */
+var CASEDEV_TAB = "Case devices";
+var CASEDEV_HEAD = ["Id", "Time", "By", "Status", "Patient", "Case No", "Case date", "Kind", "Brand", "Size", "Qty", "LOT", "Expiry", "Serial", "GTIN", "Barcode", "How", "Note", "Updated", "Updated by"];
+var CASEDEV_KEYS_ = ["id", "t", "by", "status", "patient", "caseNo", "caseDate", "kind", "brand", "size", "qty", "lot", "expiry", "serial", "gtin", "barcode", "how", "note", "updated", "updatedBy"];
+function caseDevTab_() { var sh = sheet(CASEDEV_TAB, CASEDEV_HEAD); ensureCols(sh, CASEDEV_HEAD.length); return sh; }
+function caseDevRows_() {
+  var sh = caseDevTab_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CASEDEV_HEAD.length).getValues().map(function (v, i) {
+    var o = { row: i + 2 };
+    CASEDEV_KEYS_.forEach(function (k, j) { o[k] = cell(v[j]); });
+    o.qty = Number(o.qty) || 1;
+    return o;
+  }).filter(function (o) { return o.id; });
+}
+function caseDevWrite_(o) {
+  var sh = caseDevTab_(), vals = [CASEDEV_KEYS_.map(function (k) { return k === "qty" ? (Number(o.qty) || 1) : String(o[k] == null ? "" : o[k]); })];
+  var at = o.row || sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, CASEDEV_HEAD.length).setNumberFormat("@").setValues(vals);
+  o.row = at;
+}
+/* the products learned from barcodes typed in by the technicians: GTIN → kind, brand, size */
+function caseDevLearned_(rows) {
+  var m = {};
+  rows.forEach(function (o) { if (o.status !== "removed" && /^\d{14}$/.test(o.gtin) && o.brand) m["G:" + o.gtin] = { kind: o.kind, brand: o.brand, size: o.size }; });
+  return m;
+}
+function caseDevGet_() {
+  var rows = caseDevRows_();
+  var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return {
+    caseDevices: rows.filter(function (o) { return o.status !== "removed" && String(o.caseDate || o.t).slice(0, 10) >= cut; })
+      .map(function (o) { var c = {}; CASEDEV_KEYS_.forEach(function (k) { c[k] = o[k]; }); return c; }),
+    learned: caseDevLearned_(rows)
+  };
+}
+function caseDevSave_(op, by) {
+  var said = "";
+  if (op.op === "devAdd") {
+    var list = Array.isArray(op.items) ? op.items.slice(0, 40) : [];
+    if (!list.length) throw new Error("nothing to add");
+    var patient = cathStr_(op.patient, 120), caseNo = cathStr_(op.caseNo, 40);
+    if (!patient && !caseNo) throw new Error("which patient?");
+    var rows = caseDevRows_(), n = 0;
+    list.forEach(function (x) {
+      var brand = cathStr_(x.brand, 120); if (!brand) throw new Error("each item needs its name (brand)");
+      var qty = Number(x.qty || 1); if (!(qty >= 1 && qty <= 50 && Math.round(qty) === qty)) throw new Error("the number must be 1 to 50");
+      var bc = cathStr_(x.barcode, 300);
+      // the same barcode on the same case once (a sticker photographed twice)
+      if (bc && rows.some(function (r) { return r.status !== "removed" && r.barcode === bc && r.caseNo === caseNo && r.patient === patient; })) return;
+      var o = { id: cathId_("D"), t: cathNow_(), by: by, status: "active", patient: patient, caseNo: caseNo, caseDate: cathStr_(op.caseDate, 10),
+        kind: invKindOf_(x.kind || ""), brand: brand, size: cathStr_(x.size, 60), qty: qty, lot: cathStr_(x.lot, 40), expiry: cathStr_(x.expiry, 10),
+        serial: cathStr_(x.serial, 40), gtin: /^\d{14}$/.test(String(x.gtin || "")) ? String(x.gtin) : "", barcode: bc, how: bc ? "barcode" : "hand", note: cathStr_(x.note, 200),
+        updated: cathNow_(), updatedBy: by };
+      caseDevWrite_(o); rows.push(o); n++;
+      billLog_(by, "material used (" + o.how + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", "));
+    });
+    said = n ? n + " item" + (n === 1 ? "" : "s") + " added to " + (patient || caseNo) + "." : "Already on this case (same barcode).";
+  } else if (op.op === "devRemove") {
+    var all = caseDevRows_(), o2 = all.filter(function (r) { return r.id === String(op.id || ""); })[0];
+    if (!o2 || o2.status === "removed") throw new Error("that item is no longer on the case");
+    o2.status = "removed"; o2.note = cathStr_((o2.note ? o2.note + "; " : "") + "removed" + (op.why ? ": " + op.why : ""), 200); o2.updated = cathNow_(); o2.updatedBy = by;
+    caseDevWrite_(o2);
+    billLog_(by, "material taken off the case", o2.id, [o2.brand, o2.size].filter(Boolean).join(" ") + " · " + [o2.patient, o2.caseNo].filter(Boolean).join(", ") + (op.why ? " — " + cathStr_(op.why, 150) : ""));
+    said = [o2.brand, o2.size].filter(Boolean).join(" ") + " taken off " + (o2.patient || o2.caseNo) + ".";
+  }
+  return said;
 }
