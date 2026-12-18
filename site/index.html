@@ -416,6 +416,12 @@ fieldset.otlock:disabled{opacity:.55}
   .billlog{columns:2;column-gap:28px}.billlog div{break-inside:avoid}
 }
 .billchips{display:flex;flex-wrap:wrap;gap:6px}
+.billmat{margin-top:8px}
+.billkinds{margin-top:8px}.billkinds .billchip{border-color:color-mix(in srgb,var(--kc) 35%,#fff);color:var(--kc);background:#fff}
+.billkinds .billchip.pick{background:var(--kc);color:#fff;border-color:var(--kc)}
+.billmatsel{background:#fff;border:1px solid var(--hair);border-radius:10px;padding:8px 10px;margin-top:8px}
+.billmatsel small{color:var(--steel)}
+.warnt{color:#b42318;font-weight:600}
 .billcasetop{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 0;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--paper)}
 .billcasetop b{font-size:16px;margin-right:10px}.billcasetop span{color:var(--steel);font-size:13px}
 .billpanel{border-radius:12px;padding:10px 12px 12px;margin:10px 0}
@@ -13984,7 +13990,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.00", SCRIPT_WANTED = 13;
+const APP_VERSION = "14.01", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15532,6 +15538,8 @@ function navItems() {
   const toCheck = ((S.batch && S.batch.list) || []).filter(function (c) { return c.status === "scanned"; }).length;
   const sheetWeb = (S.batch && S.batch.status && S.batch.status.sheetWebUrl) || S.cfg.sheetWebUrl || "";
   const out = [
+    // 14.01: the technicians' page (billing first) at the top of the menu and on the phone's bar
+    ...(techOn() ? [{ k: "box", t: "Stents & billing", s: "Stents", on: step === "tech", go: "navGo('tech')", main: true }] : []),
     { k: "inbox", t: "Inbox scans", s: "Inbox", on: step === "batch" || (review && !!S.batchCase), go: "navGo('batch')", n: toCheck, main: true },
     { k: "cam", t: "Scan on this phone", s: "Scan", on: step === "capture" || (review && !S.batchCase), go: "navGo('capture')", main: true },
     { k: "list", t: "View cases", s: "Cases", on: step === "registry", go: "navGo('registry')", main: true },
@@ -15539,7 +15547,6 @@ function navItems() {
     // 13.74: the echo scanner — its own pages (echo.html) on the same sheet, key and settings
     { k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true, main: true },
   ];
-  if (techOn()) out.push({ k: "box", t: "Stents & inventory", s: "Stents", on: step === "tech", go: "navGo('tech')" });
   // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "Upload", href: "ecg.html?upload=1", same: true });   // 13.87
@@ -17705,10 +17712,8 @@ function billCaseHtml() {
       return `<button class="billchip" onclick="billAddItem('${esc2(x.id)}')" ${B.busy ? "disabled" : ""}>+ ${esc2([x.brand, x.size].filter(Boolean).join(" "))} <small>${x.stock <= 0 ? "out" : x.stock + " left"}</small></button>`;
     }).join("")}</div>`;
   const all = ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent" && x.kind !== "contrast"; });
-  h += `<div class="row alignend" style="margin-top:10px"><label class="fld" style="flex:1 1 200px"><span>Something else</span>
-      <input id="billQ" list="billAll" placeholder="Thrombuster, Fielder FC…" value="${esc2(B.q)}" oninput="billSt().q=this.value" onkeydown="if(event.key==='Enter')billAddTyped()">
-      <datalist id="billAll">${all.map(function (x) { return `<option value="${esc2([x.brand, x.size].filter(Boolean).join(" "))}">`; }).join("")}</datalist></label>
-    <button class="b" onclick="billAddTyped()" ${B.busy ? "disabled" : ""}>Bill to patient</button></div>`;
+  h += `<datalist id="billAll">${all.map(function (x) { return `<option value="${esc2([x.brand, x.size].filter(Boolean).join(" "))}">`; }).join("")}</datalist>`;
+  h += `<div style="margin-top:12px"></div>` + billMatHtml("bill");
   if (reqs.some(function (r) { return r.status === "to send"; })) h += `<div class="btns"><button class="b primary" onclick="billView('send')">Next: send to vendors</button></div>`;
   h += `</section></div>`;
   return h;
@@ -17731,7 +17736,7 @@ function billCaseStents(c, devs) {
   });
   return out;
 }
-function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; render(); }
+function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; B.matOpen = false; B.matU = null; B.matB = null; render(); }
 /* 13.98: a PTCA patient typed by the technicians — kept on this device until the case shows on the list */
 function billAdded() { try { return JSON.parse(localStorage.getItem("billAdded13") || "[]"); } catch (e) { return []; } }
 /* the procedures a patient can be added for; numbers as the department writes them:
@@ -17959,7 +17964,8 @@ function billPickListHtml() {
 }
 function billPickSelHtml() {
   const P = billSt().pick, keys = Object.keys(P.sel);
-  if (!keys.length) return `<div class="btns"><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
+  const noBc = `<p class="hint" style="margin:8px 0 0">Stent not on the list, or no barcode? <button type="button" class="linkbtn" onclick="billSt().pick=null;billSt().hand={kind:'stent',brand:'',size:'',qty:'1',lot:'',ox:false,why:''};render()">Add it by hand with the reason</button></p>`;
+  if (!keys.length) return noBc + `<div class="btns"><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
   return `<p class="hint" style="margin:8px 0 4px">Chosen: ${keys.map(function (k) { const o = P.sel[k]; return "<b>" + esc2(o.brand + " " + o.size) + "</b>" + (o.lot ? " LOT " + esc2(o.lot) : ""); }).join(", ")}</p>
     <div class="btns"><button class="b primary" onclick="billPickSave()" ${billSt().busy ? "disabled" : ""}>Add ${keys.length} to this case</button><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
 }
@@ -17988,6 +17994,177 @@ function billPickSave() {
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: list.map(function (o) {
     return { kind: o.kind, brand: o.brand, size: o.size, qty: 1, lot: o.lot, expiry: o.expiry, serial: o.serial, gtin: o.gtin, box: o.box };
   }) }).then(function (ok) { if (ok) { B.pick = null; render(); } });
+}
+/* ---- 14.01: choose a material (not a stent) — by type tabs, then brand, then the size typed; or typed
+   straight in ("seg 35 12", "runth") with suggestions. Sizes forgive the usual slips: 35 → 3.5, 27515 → 2.75 × 15;
+   a size that makes no sense asks before it is added. Used for Actually used and for Billed. ---- */
+const BILL_BAL_DIA = ["1", "1.25", "1.5", "2", "2.25", "2.5", "2.75", "3", "3.25", "3.5", "3.75", "4", "4.5", "5"];
+const BILL_BAL_LEN = [6, 8, 9, 10, 12, 13, 15, 16, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 38, 40, 44, 48];
+function billDiaFix(t) {
+  const n = Number(String(t).replace(",", "."));
+  if (!isFinite(n) || n <= 0) return null;
+  if (n <= 6) return stentNum(n);
+  // a dot left out: 35 → 3.5, 275 → 2.75, 225 → 2.25
+  const s = String(t).replace(/\D/g, ""), d = s.charAt(0) + "." + s.slice(1), v = Number(d);
+  return BILL_BAL_DIA.indexOf(stentNum(v)) >= 0 ? stentNum(v) : null;
+}
+/* → { size, warn } — size the cleaned text, warn a reason to ask first ("" when fine) */
+function billSizeFix(raw, kind) {
+  const t = String(raw || "").trim().toLowerCase().replace(/\s*mm\b/g, "").replace(/×|\*/g, "x").replace(/\s+/g, " ");
+  if (!t) return { size: "", warn: INV_SIZED[kind] ? "no size" : "" };
+  if (INV_SIZED[kind]) {
+    let m = /^(\d+(?:[.,]\d+)?)\s*(?:x|\s|\/|-)\s*(\d+(?:[.,]\d+)?)$/.exec(t);
+    if (m) {
+      const d = billDiaFix(m[1]), l = Number(m[2].replace(",", "."));
+      if (!d) return { size: t, warn: "diameter " + m[1] + " mm does not look right" };
+      const sz = d + "×" + stentNum(l);
+      return { size: sz, warn: l < 5 || l > 60 ? "length " + l + " mm does not look right" : Number(d) > 5 ? "diameter " + d + " mm is large for a coronary balloon" : "" };
+    }
+    m = /^(\d{3,6})$/.exec(t);
+    if (m) {
+      // all digits run together: 27515 → 2.75 × 15, 3512 → 3.5 × 12
+      const hits = [];
+      BILL_BAL_DIA.forEach(function (d) {
+        const p = d.replace(".", "");
+        if (m[1].indexOf(p) === 0 && m[1].length > p.length) { const l = Number(m[1].slice(p.length)); if (BILL_BAL_LEN.indexOf(l) >= 0) hits.push(d + "×" + l); }
+      });
+      if (hits.length === 1) return { size: hits[0], warn: "" };
+      if (hits.length > 1) return { size: hits[0], warn: "could be " + hits.join(" or ") };
+      return { size: t, warn: "“" + t + "” is not a size this app can read" };
+    }
+    m = /^(\d+(?:[.,]\d+)?)$/.exec(t);
+    if (m) { const d = billDiaFix(m[1]); return { size: d || t, warn: d ? "no length" : "“" + t + "” is not a size this app can read" }; }
+    return { size: t, warn: "“" + t + "” is not a size this app can read" };
+  }
+  // guides, sheaths, catheters: 6f / 6 fr → 6F; a curve typed 35 → 3.5
+  let warn = "";
+  const out = t.split(" ").map(function (w) {
+    let m = /^(\d{1,2})\s*(?:f|fr|french)$/.exec(w);
+    if (m) { const f = Number(m[1]); if (f < 4 || f > 10) warn = m[1] + "F does not look right"; return f + "F"; }
+    m = /^(\d+(?:[.,]\d+)?)$/.exec(w);
+    if (m && kind === "guide") {
+      const v = Number(m[1].replace(",", "."));
+      if (v >= 4 && v <= 9 && Number.isInteger(v) && !/[.,]/.test(m[1])) return v + "F";
+      if (v >= 25 && v <= 60 && !/[.,]/.test(m[1])) return stentNum(v / 10);
+      if (v > 6 && !(v >= 25 && v <= 60)) warn = "“" + w + "” does not look like a curve or a French size";
+      return stentNum(v);
+    }
+    if (m && kind === "sheath") { const v = Number(m[1]); if (v >= 4 && v <= 10) return v + "F"; warn = "“" + w + "” does not look like a sheath size"; }
+    return /^[a-z]/.test(w) ? w.toUpperCase() : w;
+  }).join(" ");
+  return { size: out, warn: warn };
+}
+function billMatItems() {
+  return ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent" && x.brand && x.brand !== "?"; });
+}
+function billMatKinds() {
+  const have = {}; billMatItems().forEach(function (x) { have[x.kind] = (have[x.kind] || 0) + 1; });
+  return INV_KINDS.filter(function (k) { return k.kind !== "stent" && have[k.kind]; });
+}
+function billMatSt(ctx) { const B = billSt(), k = ctx === "bill" ? "matB" : "matU"; return B[k] || (B[k] = { q: "", kind: "", brand: "", size: "", qty: "1", ox: false }); }
+/* typed text → the best items: every word matches the brand (start of a word) or, when it holds digits, the size */
+function billMatSuggest(q) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const al = words.filter(function (w) { return /^[a-z]/.test(w) && !/^\d+f$/.test(w); }), num = words.filter(function (w) { return !(/^[a-z]/.test(w) && !/^\d+f$/.test(w)); });
+  const brands = {}, out = [];
+  billMatItems().forEach(function (x) {
+    const bw = (x.brand + " " + techKindOne(x.kind)).toLowerCase().split(/[\s\-\/]+/);
+    if (!al.every(function (a) { return bw.some(function (b) { return b.indexOf(a) === 0; }) || x.brand.toLowerCase().indexOf(a) >= 0; })) return;
+    brands[x.brand + "|" + x.kind] = x;
+    if (num.length) {
+      const want = billSizeFix(num.join(" "), x.kind).size;
+      if (billStentKey(want) !== billStentKey(x.size) && billStentKey(x.size).indexOf(billStentKey(want)) !== 0) return;
+    }
+    out.push({ kind: x.kind, brand: x.brand, size: x.size || "", item: x.id, stock: x.stock });
+  });
+  // a size typed that the shelf has not had: offered as a new size of that brand
+  if (num.length && al.length) Object.keys(brands).forEach(function (k) {
+    const x = brands[k], f = billSizeFix(num.join(" "), x.kind);
+    if (!out.some(function (o) { return o.brand === x.brand && o.kind === x.kind; })) out.push({ kind: x.kind, brand: x.brand, size: f.size, item: "", fresh: true, warn: f.warn });
+  });
+  return out.sort(function (a, b) { return (a.fresh ? 1 : 0) - (b.fresh ? 1 : 0) || a.brand.localeCompare(b.brand) || String(a.size).localeCompare(String(b.size), undefined, { numeric: true }); }).slice(0, 10);
+}
+function billMatSugHtml(ctx) {
+  const M = billMatSt(ctx), list = billMatSuggest(M.q);
+  M.sug = list;
+  if (!String(M.q || "").trim()) return "";
+  if (!list.length) return `<p class="hint" style="margin:6px 0">Nothing on the stock list matches. Choose the type and brand below, or ${ctx === "bill" ? "bill it as typed" : "type it fully"}:
+    <button type="button" class="linkbtn" onclick="billMatTyped('${ctx}')">use “${esc2(M.q)}”</button></p>`;
+  return list.map(function (o, i) {
+    return `<button type="button" class="billpick" onclick="billMatChoose('${ctx}',${i})"><span><b>${esc2([o.brand, o.size].filter(Boolean).join(" "))}</b>
+      <small>${esc2([techKindOne(o.kind), o.fresh ? "new size" + (o.warn ? " — " + o.warn : "") : o.stock != null ? o.stock + " in stock" : ""].filter(Boolean).join(" · "))}</small></span><i>+</i></button>`;
+  }).join("");
+}
+function billMatChoose(ctx, i) {
+  const M = billMatSt(ctx), o = M.sug && M.sug[i]; if (!o) return;
+  M.kind = o.kind; M.brand = o.brand; M.size = o.size; M.q = ""; M.item = o.item || "";
+  render();
+}
+function billMatTyped(ctx) {
+  const M = billMatSt(ctx), q = String(M.q || "").trim(); if (!q) return;
+  const num = q.split(/\s+/).filter(function (w) { return /\d/.test(w); }).join(" "), al = q.split(/\s+/).filter(function (w) { return !/\d/.test(w); }).join(" ");
+  M.kind = M.kind || invKindOf(al || q); if (M.kind === "stent") M.kind = "other";
+  M.brand = al || q; M.size = num ? billSizeFix(num, M.kind).size : ""; M.q = ""; M.item = "";
+  render();
+}
+function billMatSizeIn(ctx, v) {
+  const M = billMatSt(ctx); M.size = v; M.item = "";
+  const f = billSizeFix(v, M.kind);
+  renderList("billMatFix_" + ctx, f.size && f.size !== String(v).trim() ? "→ <b>" + esc2(f.size) + "</b>" + (f.warn ? ` <span class="warnt">${esc2(f.warn)}</span>` : "") : f.warn && String(v).trim() ? `<span class="warnt">${esc2(f.warn)}</span>` : "");
+}
+function billMatHtml(ctx) {
+  const M = billMatSt(ctx), B = billSt(), kinds = billMatKinds();
+  const id = function (n) { return n + "_" + ctx; };
+  let h = `<div class="billmat ${ctx}">`;
+  h += `<label class="fld"><span>${ctx === "bill" ? "Bill an item — type it, or choose below" : "Add a material — type it, or choose below"}</span>
+    <input id="${id("billMatQ")}" type="search" autocomplete="off" placeholder="e.g. seguro 3.5x12, runthrough, 6F sheath" value="${esc2(M.q || "")}"
+      oninput="billMatSt('${ctx}').q=this.value;renderList('${id("billMatSug")}',billMatSugHtml('${ctx}'))"></label>
+    <div id="${id("billMatSug")}" class="billpicklist" style="max-height:300px">${billMatSugHtml(ctx)}</div>`;
+  h += `<div class="billchips billkinds">${kinds.map(function (k) {
+    return `<button type="button" class="billchip${M.kind === k.kind ? " pick" : ""}" style="--kc:${k.color}" onclick="billMatKind('${ctx}','${k.kind}')">${esc2(k.label)}</button>`;
+  }).join("")}</div>`;
+  if (M.kind) {
+    const brands = []; billMatItems().filter(function (x) { return x.kind === M.kind; }).forEach(function (x) { if (brands.indexOf(x.brand) < 0) brands.push(x.brand); });
+    h += `<div class="billchips" style="margin-top:6px">${brands.sort().map(function (b) {
+      return `<button type="button" class="billchip${M.brand === b ? " pick" : ""}" onclick="billMatBrand('${ctx}',${JSON.stringify(b).replace(/"/g, "&quot;")})">${esc2(b)}</button>`;
+    }).join("")}<button type="button" class="billchip" onclick="billMatBrand('${ctx}','')">Other…</button></div>`;
+  }
+  if (M.kind && (M.brand || M.other)) {
+    const sizes = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === M.brand && x.size; });
+    const f = billSizeFix(M.size, M.kind);
+    h += `<div class="billmatsel">
+      ${M.other ? `<label class="fld"><span>Name (brand)</span><input value="${esc2(M.brand)}" oninput="billMatSt('${ctx}').brand=this.value"></label>` : `<b>${esc2(M.brand)}</b> <small>${esc2(techKindOne(M.kind))}</small>`}
+      ${sizes.length ? `<div class="billchips" style="margin:6px 0">${sizes.map(function (x) {
+        return `<button type="button" class="billchip${billStentKey(x.size) === billStentKey(f.size) ? " pick" : ""}" onclick="billMatSt('${ctx}').size=${JSON.stringify(x.size).replace(/"/g, "&quot;")};billMatSt('${ctx}').item='${esc2(x.id)}';render()">${esc2(x.size)} <small>${x.stock}</small></button>`;
+      }).join("")}</div>` : ""}
+      <div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Size${INV_SIZED[M.kind] ? " (e.g. 2.5x12)" : ""}</span><input id="${id("billMatSize")}" value="${esc2(M.size)}" placeholder="${INV_SIZED[M.kind] ? "2.5x12" : M.kind === "guide" ? "6F 3.5" : M.kind === "sheath" ? "6F" : "optional"}" oninput="billMatSizeIn('${ctx}',this.value)"></label>
+      <label class="fld" style="flex:0 1 70px"><span>How many</span><input type="number" min="1" value="${esc2(M.qty)}" oninput="billMatSt('${ctx}').qty=this.value"></label>
+      ${ctx === "used" ? `<label class="billradio" style="flex:0 0 auto"><input type="checkbox" ${M.ox ? "checked" : ""} onchange="billMatSt('${ctx}').ox=this.checked"> <b>Ox</b></label>` : ""}</div>
+      <div id="${id("billMatFix")}" class="hint" style="margin:2px 0 4px">${f.size && f.size !== String(M.size || "").trim() ? "→ <b>" + esc2(f.size) + "</b>" : ""}${f.warn && String(M.size || "").trim() ? ` <span class="warnt">${esc2(f.warn)}</span>` : ""}</div>
+      <div class="btns"><button class="b primary" onclick="billMatAdd('${ctx}')" ${B.busy ? "disabled" : ""}>${ctx === "bill" ? "Bill to patient" : "Add to this case"}</button>
+      <button class="b" onclick="billMatReset('${ctx}')">Clear</button></div></div>`;
+  }
+  return h + `</div>`;
+}
+function billMatKind(ctx, k) { const M = billMatSt(ctx); M.kind = M.kind === k ? "" : k; M.brand = ""; M.other = false; M.size = ""; M.item = ""; render(); }
+function billMatBrand(ctx, b) { const M = billMatSt(ctx); M.brand = b; M.other = !b; M.size = ""; M.item = ""; render(); }
+function billMatReset(ctx) { const B = billSt(); B[ctx === "bill" ? "matB" : "matU"] = null; if (ctx === "used") B.matOpen = false; render(); }
+function billMatAdd(ctx) {
+  const M = billMatSt(ctx), c = billCurrentCase(); if (!c) return;
+  const brand = String(M.brand || "").trim(); if (!brand) { techSay("Choose or type the name (brand).", true); return; }
+  const f = billSizeFix(M.size, M.kind), qty = Number(M.qty || 1);
+  if (f.warn && f.warn !== "no size" && !(f.warn === "no length" && !INV_SIZED[M.kind])) {
+    if (!confirm(brand + " " + (f.size || "") + ": " + f.warn + ". Add it anyway?")) return;
+  } else if (f.warn === "no size" && !confirm(brand + " has no size. Add it without a size?")) return;
+  if (!(qty >= 1 && qty <= 50)) { techSay("How many: 1 to 50.", true); return; }
+  if (qty > 5 && !confirm(qty + " × " + brand + " on one patient — is that right?")) return;
+  // the stock item of that name and size, when there is one
+  const it = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === brand && billStentKey(x.size) === billStentKey(f.size); })[0];
+  let p;
+  if (ctx === "bill") p = billSave({ op: "add", item: it ? it.id : "", kind: M.kind, brand: brand, size: f.size, qty: qty, vendor: billVendorFor(brand, f.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
+  else p = billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: M.kind, brand: brand, size: f.size, qty: qty, ox: !!M.ox }] });
+  p.then(function (ok) { if (ok) billMatReset(ctx); });
 }
 function billMaterialsHtml(c, devs) {
   const B = billSt();
@@ -18038,9 +18215,10 @@ function billMaterialsHtml(c, devs) {
       <input id="billPickQ" type="search" autocomplete="off" placeholder="e.g. biomime 3x28, xience 2.75" value="${esc2(B.pick.q || "")}" oninput="billSt().pick.q=this.value;renderList('billPickList',billPickListHtml())"></label>
       <div id="billPickList" class="billpicklist">${billPickListHtml()}</div><div id="billPickSel">${billPickSelHtml()}</div></div>`;
   }
-  if (!B.scan && !B.hand && !B.pick) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
+  if (B.matOpen && !B.scan && !B.hand && !B.pick) h += billMatHtml("used");
+  if (!B.scan && !B.hand && !B.pick && !B.matOpen) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
       <button class="b" onclick="billSt().pick={q:'',brand:'',size:'',sel:{}};render()">Pick a stent</button>
-      <button class="b" onclick="billSt().hand={kind:'balloon',brand:'',size:'',qty:'1',lot:'',ox:false,why:''};render()">Add by hand</button></div>`;
+      <button class="b" onclick="billSt().matOpen=true;render()">Add material</button></div>`;
   h += `<input type="file" accept="image/*" capture="environment" id="billScanIn" hidden onchange="billScanPick(this)">`;
   if (c.used.length) h += `<div class="billlbl" style="margin-top:12px">From the utilization sheet · taken off stock</div><div class="billused">${esc2(c.used.join(" · "))}</div>`;
   return h;
