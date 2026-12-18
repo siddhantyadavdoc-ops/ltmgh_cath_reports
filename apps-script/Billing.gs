@@ -103,7 +103,7 @@ function billSave_(req) {
   var label = function (o) { return [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : ""); };
   var whom = function (o) { return [o.patient, o.ptcaNo].filter(Boolean).join(", "); };
   var said = "", o, ids;
-  if (op.op === "devAdd" || op.op === "devRemove") { var saidD = caseDevSave_(op, by); return Object.assign(billGet_(), { said: saidD }); }
+  if (op.op === "devAdd" || op.op === "devRemove" || op.op === "devOx") { var saidD = caseDevSave_(op, by); return Object.assign(billGet_(), { said: saidD }); }
   switch (String(op.op || "")) {
     case "add": {
       // an item billed to a patient (not a stent: stents are billed from their stickers)
@@ -292,8 +292,8 @@ function billSave_(req) {
    (a row taken back is marked removed). This is a record of the case: it does
    not change the stock (a PTCA's stock comes off from its utilization sheet). */
 var CASEDEV_TAB = "Case devices";
-var CASEDEV_HEAD = ["Id", "Time", "By", "Status", "Patient", "Case No", "Case date", "Kind", "Brand", "Size", "Qty", "LOT", "Expiry", "Serial", "GTIN", "Barcode", "How", "Note", "Updated", "Updated by", "Box"];
-var CASEDEV_KEYS_ = ["id", "t", "by", "status", "patient", "caseNo", "caseDate", "kind", "brand", "size", "qty", "lot", "expiry", "serial", "gtin", "barcode", "how", "note", "updated", "updatedBy", "box"];
+var CASEDEV_HEAD = ["Id", "Time", "By", "Status", "Patient", "Case No", "Case date", "Kind", "Brand", "Size", "Qty", "LOT", "Expiry", "Serial", "GTIN", "Barcode", "How", "Note", "Updated", "Updated by", "Box", "Ox", "No barcode why"];
+var CASEDEV_KEYS_ = ["id", "t", "by", "status", "patient", "caseNo", "caseDate", "kind", "brand", "size", "qty", "lot", "expiry", "serial", "gtin", "barcode", "how", "note", "updated", "updatedBy", "box", "ox", "noBcWhy"];
 function caseDevTab_() { var sh = sheet(CASEDEV_TAB, CASEDEV_HEAD); ensureCols(sh, CASEDEV_HEAD.length); return sh; }
 function caseDevRows_() {
   var sh = caseDevTab_();
@@ -336,6 +336,9 @@ function caseDevSave_(op, by) {
     var rows = caseDevRows_(), n = 0;
     // a stock box goes to one patient only: checked for the whole list before anything is written
     list.forEach(function (x) {
+      // a stent needs its barcode, a box picked from the stock list, or a reason (kept in the log)
+      if (invKindOf_(x.kind || "") === "stent" && !cathStr_(x.barcode, 300) && !cathStr_(x.box, 40) && !cathStr_(x.noBcWhy, 150))
+        throw new Error("a stent needs its barcode, a box picked from the stock list, or the reason there is no barcode");
       var b = cathStr_(x.box, 40); if (!b) return;
       var o2 = rows.filter(function (r) { return r.status !== "removed" && r.box === b && !(r.caseNo === caseNo && r.patient === patient); })[0];
       if (o2) throw new Error("that box (" + [x.brand, x.size, x.lot ? "LOT " + x.lot : ""].filter(Boolean).join(" ") + ") is already on " + (o2.patient || o2.caseNo) + " — take it off there first");
@@ -355,11 +358,22 @@ function caseDevSave_(op, by) {
       var o = { id: cathId_("D"), t: cathNow_(), by: by, status: "active", patient: patient, caseNo: caseNo, caseDate: cathStr_(op.caseDate, 10),
         kind: invKindOf_(x.kind || ""), brand: brand, size: cathStr_(x.size, 60), qty: qty, lot: cathStr_(x.lot, 40), expiry: cathStr_(x.expiry, 10),
         serial: cathStr_(x.serial, 40), gtin: /^\d{14}$/.test(String(x.gtin || "")) ? String(x.gtin) : "", barcode: bc, how: bc ? "barcode" : box ? "picked" : "hand", note: cathStr_(x.note, 200),
-        updated: cathNow_(), updatedBy: by, box: box };
+        updated: cathNow_(), updatedBy: by, box: box,
+        ox: invKindOf_(x.kind || "") !== "stent" && x.ox ? "ox" : "", noBcWhy: bc || box ? "" : cathStr_(x.noBcWhy, 150) };
       caseDevWrite_(o); rows.push(o); n++;
-      billLog_(by, "material used (" + o.how + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", "));
+      billLog_(by, "material used (" + o.how + (o.ox ? ", Ox — reused" : "") + ")", o.id, [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : "") + (o.lot ? " · LOT " + o.lot : "") + " → " + [patient, caseNo].filter(Boolean).join(", ")
+        + (o.noBcWhy ? " — no barcode: " + o.noBcWhy : ""));
     });
     said = n ? n + " item" + (n === 1 ? "" : "s") + " added to " + (patient || caseNo) + "." : "Already on this case.";
+  } else if (op.op === "devOx") {
+    // Ox = a reused item (not a stent): marked or unmarked on the case, logged
+    var all2 = caseDevRows_(), o3 = all2.filter(function (r) { return r.id === String(op.id || ""); })[0];
+    if (!o3 || o3.status === "removed") throw new Error("that item is no longer on the case");
+    if (o3.kind === "stent") throw new Error("a stent cannot be marked Ox");
+    o3.ox = op.on ? "ox" : ""; o3.updated = cathNow_(); o3.updatedBy = by;
+    caseDevWrite_(o3);
+    billLog_(by, op.on ? "marked Ox (reused)" : "Ox taken off", o3.id, [o3.brand, o3.size].filter(Boolean).join(" ") + " · " + [o3.patient, o3.caseNo].filter(Boolean).join(", "));
+    said = [o3.brand, o3.size].filter(Boolean).join(" ") + (op.on ? " marked Ox (reused)." : " no longer Ox.");
   } else if (op.op === "devRemove") {
     var all = caseDevRows_(), o2 = all.filter(function (r) { return r.id === String(op.id || ""); })[0];
     if (!o2 || o2.status === "removed") throw new Error("that item is no longer on the case");
