@@ -7753,7 +7753,7 @@ const S = {
   batch: { list: null, status: null, canEdit: false, busy: false, err: "", at: 0, open: "", q: "", said: "", saidBad: false, round: 0 },
   batchCase: null,
   // 13.44 — the technicians' page (stents & inventory), see viewTech
-  tech: { tab: "inv", status: null, statusAt: 0, loading: false, err: "", said: "", saidBad: false, saving: false,
+  tech: { tab: "billing", status: null, statusAt: 0, loading: false, err: "", said: "", saidBad: false, saving: false,
     inv: null, invAt: 0, invQ: "", invShow: "all", invOpen: "", invEdit: "", invForm: null, invClosed: {}, hist: null,
     stents: null, stAt: 0, stQ: "", stType: "", stBrand: "", stSize: "", stLot: "", stNum: "", stBilled: "", stEdit: "", stAdd: false,
     bill: techBillBlank(), uploads: null, upAt: 0, uploading: false, upSaid: "", scanning: false, scanSaid: "", caseView: null },
@@ -13984,7 +13984,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "13.98", SCRIPT_WANTED = 13;
+const APP_VERSION = "14.00", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16044,7 +16044,7 @@ function batchPanel() {
    - Sticker photos: what the inbox scanner has read, failed or still has to
      read; photos can be uploaded from here and read at once. */
 // 13.48: the Stents tab is gone — stents are seen in the Inventory, grouped by company
-const TECH_TABS = [["inv", "Inventory"], ["billing", "Billing"], ["bill", "Stent bills"], ["photos", "Used-stent photos"], ["search", "Search"]];
+const TECH_TABS = [["billing", "Billing"], ["inv", "Inventory"], ["bill", "Stent bills"], ["photos", "Used-stent photos"], ["search", "Search"]];
 function techOn() { return !!(S.cfg.sheetUrl && String(S.cfg.techKey || "").trim()); }
 function openTech(tab) {
   S.step = "tech";
@@ -17664,7 +17664,7 @@ function billCaseHtml() {
   let h = `<p class="hint">Choose the patient. <b>Actually used</b> is what went into the patient; <b>Billed</b> is what goes on their bill. A stent is billed exactly as used; anything else can be billed flexibly and goes to <b>Send to vendors</b>.</p>
     <div class="row alignend"><label class="fld" style="flex:1 1 220px"><span>Patient</span><select onchange="billPickCase(this.value)">
       <option value="">Choose a recent case…</option>
-      ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
+      ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey && !B.adding ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
       <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;render()">+ Add a patient</button></div>`;
   if (B.adding) {
     const o = B.newPt || (B.newPt = { patient: "", cath: "", proc: "PTCA", other: "", no: "", date: techTodayIso() });
@@ -17680,7 +17680,9 @@ function billCaseHtml() {
       <label class="fld" style="flex:0 1 150px"><span>Date</span><input type="date" value="${esc2(o.date)}" oninput="billSt().newPt.date=this.value"></label></div>
       <div class="btns"><button class="b primary" onclick="billNewPatient()">Add</button><button class="b" onclick="billSt().adding=false;render()">Cancel</button></div></div>`;
   }
-  if (!c) return h + (cases.length || B.adding ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
+  // 14.00: adding a patient hides the patient chosen before (Cancel brings it back)
+  if (B.adding) return h;
+  if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
   const reqs = billCaseReqs(c), devs = billCaseDevs(c);
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
   h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div></div>`;
