@@ -408,6 +408,7 @@ fieldset.otlock:disabled{opacity:.55}
 .billchips{display:flex;flex-wrap:wrap;gap:6px}
 .billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
 .billchip small{color:var(--steel)}
+.billchip.pick{background:#14573c;color:#fff;border-color:#14573c}
 .billchip.on{cursor:default;display:inline-flex;gap:6px;align-items:center}.billchip.on .linkbtn{text-decoration:none;font-size:16px;color:var(--steel);min-width:24px}
 .billchip:disabled{opacity:.5}
 .billmsg{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--panel);border-radius:8px;padding:10px;margin:8px 0;color:var(--slate)}
@@ -17628,19 +17629,24 @@ function billCaseHtml() {
   const c = cases.filter(function (x) { return x.key === B.caseKey; })[0];
   let h = `<p class="hint">Stents are billed exactly from their stickers. For anything else, pick the patient, then tap what the lab needs: it is billed to that patient and goes to <b>Send to vendors</b>.</p>
     <div class="row alignend"><label class="fld" style="flex:1 1 220px"><span>Patient</span><select onchange="billPickCase(this.value)">
-      <option value="">Choose a recent PTCA…</option>
+      <option value="">Choose a recent case…</option>
       ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
-      <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;render()">+ Add a PTCA patient</button></div>`;
+      <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;render()">+ Add a patient</button></div>`;
   if (B.adding) {
-    const o = B.newPt || (B.newPt = { patient: "", cath: "", ap: "", date: techTodayIso() });
-    h += `<div class="billvend"><b>Add a PTCA patient</b><p class="hint" style="margin:2px 0 6px">For a case not on the list yet (its utilization sheet not saved).</p>
+    const o = B.newPt || (B.newPt = { patient: "", cath: "", proc: "PTCA", other: "", no: "", date: techTodayIso() });
+    const pn = o.proc === "PTCA" ? "PTCA (AP) no." : o.proc === "Other" ? "Procedure no." : o.proc + " no.";
+    h += `<div class="billvend"><b>Add a patient</b><p class="hint" style="margin:2px 0 6px">For a case not on the list yet: a PTCA whose sheet isn't saved, or any other procedure.</p>
+      <div class="billchips" style="margin-bottom:6px">${BILL_PROCS.map(function (x) {
+        return `<button class="billchip${o.proc === x[0] ? " pick" : ""}" onclick="billSt().newPt.proc='${x[0]}';render()">${x[1]}</button>`;
+      }).join("")}</div>
+      ${o.proc === "Other" ? `<label class="fld"><span>Procedure</span><input value="${esc2(o.other)}" placeholder="e.g. TAVI, coarctation stenting" oninput="billSt().newPt.other=this.value"></label>` : ""}
       <div class="row alignend"><label class="fld" style="flex:2 1 170px"><span>Patient's name</span><input id="billNewName" value="${esc2(o.patient)}" oninput="billSt().newPt.patient=this.value"></label>
       <label class="fld" style="flex:1 1 90px"><span>Cath no.</span><input inputmode="numeric" value="${esc2(o.cath)}" placeholder="2567" oninput="billSt().newPt.cath=this.value"></label>
-      <label class="fld" style="flex:1 1 90px"><span>PTCA (AP) no.</span><input inputmode="numeric" value="${esc2(o.ap)}" placeholder="710" oninput="billSt().newPt.ap=this.value"></label>
+      <label class="fld" style="flex:1 1 90px"><span>${pn}</span><input value="${esc2(o.no)}" placeholder="optional" oninput="billSt().newPt.no=this.value"></label>
       <label class="fld" style="flex:0 1 150px"><span>Date</span><input type="date" value="${esc2(o.date)}" oninput="billSt().newPt.date=this.value"></label></div>
       <div class="btns"><button class="b primary" onclick="billNewPatient()">Add</button><button class="b" onclick="billSt().adding=false;render()">Cancel</button></div></div>`;
   }
-  if (!c) return h + (cases.length || B.adding ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a PTCA patient</b>.</p>`);
+  if (!c) return h + (cases.length || B.adding ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
   const reqs = billCaseReqs(c);
   h += `<div class="billcase"><div class="billcasehd"><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>`;
   if (c.stents.length) h += `<div class="billlbl">Stents · billed exactly</div>${c.stents.map(function (s) { return `<div class="billstent">${esc2(s)}</div>`; }).join("")}`;
@@ -17668,12 +17674,17 @@ function billCaseHtml() {
 function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; render(); }
 /* 13.98: a PTCA patient typed by the technicians — kept on this device until the case shows on the list */
 function billAdded() { try { return JSON.parse(localStorage.getItem("billAdded13") || "[]"); } catch (e) { return []; } }
+/* the procedures a patient can be added for; numbers as the department writes them:
+   PTCA 2567AP710, others cath/PROC-n (2570/PPM-45) */
+const BILL_PROCS = [["PTCA", "PTCA"], ["BMV", "BMV"], ["PPM", "PPM"], ["ASD", "ASD closure"], ["VSD", "VSD closure"], ["PDA", "PDA closure"], ["Other", "Other…"]];
 function billNewPatient() {
   const B = billSt(), o = B.newPt || {};
-  const name = String(o.patient || "").trim(), cath = String(o.cath || "").replace(/\D/g, ""), ap = String(o.ap || "").replace(/\D/g, "");
+  const name = String(o.patient || "").trim(), cath = String(o.cath || "").replace(/\D/g, ""), no = String(o.no || "").trim().replace(/\s+/g, "");
+  const proc = o.proc === "Other" ? String(o.other || "").trim().replace(/[\/]/g, " ") : (o.proc || "PTCA");
   if (!name) { techSay("Type the patient's name.", true); return; }
   if (!cath) { techSay("Type the cath number.", true); return; }
-  const ptcaNo = cath + (ap ? "AP" + ap : "");
+  if (!proc) { techSay("Type the procedure's name.", true); return; }
+  const ptcaNo = proc === "PTCA" ? cath + (no.replace(/\D/g, "") ? "AP" + no.replace(/\D/g, "") : "") : cath + "/" + proc + (no ? "-" + no : "");
   const list = billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== billCaseKey(ptcaNo, name); });
   list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso() });
   try { localStorage.setItem("billAdded13", JSON.stringify(list.slice(0, 30))); } catch (e) {}
