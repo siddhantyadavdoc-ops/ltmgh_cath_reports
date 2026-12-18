@@ -1,0 +1,243 @@
+/* 13.98: billing devices to patients, and the bills that come back.
+
+   Stents are billed exactly to the patient who got them (their stickers, as
+   before). Everything else is billed flexibly: when a patient used little,
+   the technicians bill an item the lab needs to that patient, send the
+   request to the vendor on WhatsApp, and the item comes later with a bill in
+   that patient's name. That delivery is the stock in.
+
+   Three tabs, kept for ever (nothing is deleted; a request taken back is
+   marked removed):
+     Bill requests — one row per item billed to a patient, or per consignment
+                     stock-in still waiting for its bill
+     Vendors       — name, WhatsApp number, the brands they supply
+     Billing log   — every change: who, when, what
+
+   A request's status:
+     to send     billed to the patient, not yet sent to the vendor
+     sent        sent; the bill (and the item) not yet received
+     received    the bill came; the item was added to the stock then (or by a stock photo)
+     consignment the item is on the shelf already; its bill is still to come
+     billed      a consignment item's bill came
+     removed     taken back (kept, with who and when)
+*/
+var BILL_TAB = "Bill requests", VENDOR_TAB = "Vendors", BILL_LOG_TAB = "Billing log";
+var BILL_HEAD = ["Id", "Created", "By", "Status", "Item id", "Kind", "Brand", "Size", "Qty", "Vendor", "Patient", "PTCA No", "Case date",
+  "Sent", "Sent by", "Bill no", "Bill date", "Received", "Received by", "Stock", "Note", "Updated", "Updated by"];
+var VENDOR_HEAD = ["Name", "WhatsApp", "Brands", "Updated", "By"];
+var BILL_LOG_HEAD = ["Time", "By", "What", "Request", "Details"];
+var BILL_STATUS = { "to send": 1, sent: 1, received: 1, consignment: 1, billed: 1, removed: 1 };
+
+function billTab_() { var sh = sheet(BILL_TAB, BILL_HEAD); ensureCols(sh, BILL_HEAD.length); return sh; }
+function vendorTab_() { var sh = sheet(VENDOR_TAB, VENDOR_HEAD); ensureCols(sh, VENDOR_HEAD.length); return sh; }
+function billLogTab_() { var sh = sheet(BILL_LOG_TAB, BILL_LOG_HEAD); ensureCols(sh, BILL_LOG_HEAD.length); return sh; }
+
+var BILL_KEYS_ = ["id", "created", "by", "status", "item", "kind", "brand", "size", "qty", "vendor", "patient", "ptcaNo", "caseDate",
+  "sent", "sentBy", "billNo", "billDate", "received", "receivedBy", "stock", "note", "updated", "updatedBy"];
+
+function billRows_() {
+  var sh = billTab_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, BILL_HEAD.length).getValues().map(function (v, i) {
+    var o = { row: i + 2 };
+    BILL_KEYS_.forEach(function (k, j) { o[k] = cell(v[j]); });
+    o.qty = Number(o.qty) || 1;
+    return o;
+  }).filter(function (o) { return o.id; });
+}
+function billRowValues_(o) {
+  return BILL_KEYS_.map(function (k) { return k === "qty" ? (Number(o.qty) || 1) : String(o[k] == null ? "" : o[k]); });
+}
+function billWrite_(o) {
+  var sh = billTab_();
+  var vals = [billRowValues_(o)];
+  if (o.row) { sh.getRange(o.row, 1, 1, BILL_HEAD.length).setNumberFormat("@").setValues(vals); return; }
+  var at = sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, BILL_HEAD.length).setNumberFormat("@").setValues(vals);
+  o.row = at;
+}
+function billLog_(by, what, id, details) {
+  var sh = billLogTab_();
+  var at = sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, BILL_LOG_HEAD.length).setNumberFormat("@").setValues([[cathNow_(), by || "", what, id || "", cathStr_(details, 500)]]);
+}
+function vendorsAll_() {
+  var sh = vendorTab_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, VENDOR_HEAD.length).getValues().map(function (v, i) {
+    return { row: i + 2, name: cathStr_(cell(v[0]), 80), phone: cathStr_(cell(v[1]), 30), brands: cathStr_(cell(v[2]), 500), updated: cell(v[3]), by: cell(v[4]) };
+  }).filter(function (v) { return v.name; });
+}
+/* a WhatsApp number as wa.me wants it: digits only, with the country code (India when 10 digits) */
+function billPhone_(s) {
+  var d = String(s == null ? "" : s).replace(/[^0-9]/g, "").replace(/^0+/, "");
+  if (d.length === 10) d = "91" + d;
+  return d;
+}
+
+/* what the page needs: every open request, the closed ones of the last 120 days, the vendors, the newest 300 log lines */
+function billGet_() {
+  var rows = billRows_();
+  var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  var open = { "to send": 1, sent: 1, consignment: 1 };
+  var reqs = rows.filter(function (o) { return open[o.status] || String(o.updated || o.created).slice(0, 10) >= cut; })
+    .map(function (o) { var c = {}; BILL_KEYS_.forEach(function (k) { c[k] = o[k]; }); return c; });
+  var lsh = billLogTab_(), log = [];
+  if (lsh.getLastRow() >= 2) {
+    var n = Math.min(300, lsh.getLastRow() - 1);
+    log = lsh.getRange(lsh.getLastRow() - n + 1, 1, n, BILL_LOG_HEAD.length).getValues().reverse()
+      .map(function (v) { return { t: cell(v[0]), by: cell(v[1]), what: cell(v[2]), id: cell(v[3]), details: cell(v[4]) }; });
+  }
+  return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log };
+}
+
+function billSave_(req) {
+  var op = req.op && typeof req.op === "object" ? req.op : null;
+  if (!op) throw new Error("nothing to change");
+  var by = cathStr_(req.by, 60);
+  if (!by) throw new Error("Put your name in Settings (Your name) first, so the log says who made the change.");
+  var rows = billRows_();
+  var find = function (id) { for (var i = 0; i < rows.length; i++) if (rows[i].id === String(id || "")) return rows[i]; return null; };
+  var label = function (o) { return [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : ""); };
+  var whom = function (o) { return [o.patient, o.ptcaNo].filter(Boolean).join(", "); };
+  var said = "", o, ids;
+  switch (String(op.op || "")) {
+    case "add": {
+      // an item billed to a patient (not a stent: stents are billed from their stickers)
+      var kind = invKindOf_(op.kind || "");
+      if (kind === "stent") throw new Error("Stents are billed exactly from their stickers, not here.");
+      var brand = cathStr_(op.brand, 120);
+      if (!brand) throw new Error("which item?");
+      if (!cathStr_(op.patient, 120) && !cathStr_(op.ptcaNo, 40)) throw new Error("which patient?");
+      var qty = Number(op.qty || 1);
+      if (!(qty >= 1 && qty <= 50 && Math.round(qty) === qty)) throw new Error("the number must be 1 to 50");
+      o = { id: cathId_("B"), created: cathNow_(), by: by, status: "to send", item: cathStr_(op.item, 40), kind: kind, brand: brand, size: cathStr_(op.size, 60),
+        qty: qty, vendor: cathStr_(op.vendor, 80), patient: cathStr_(op.patient, 120), ptcaNo: cathStr_(op.ptcaNo, 40), caseDate: cathStr_(op.caseDate, 10),
+        note: cathStr_(op.note, 300), updated: cathNow_(), updatedBy: by };
+      billWrite_(o);
+      billLog_(by, "billed to patient", o.id, label(o) + " → " + whom(o) + (o.vendor ? " · " + o.vendor : ""));
+      said = label(o) + " billed to " + (o.patient || o.ptcaNo) + ".";
+      break;
+    }
+    case "vendorOf": {
+      o = find(op.id); if (!o) throw new Error("that request is no longer there");
+      if (o.status !== "to send") throw new Error("only a request not yet sent can change vendor");
+      var was = o.vendor;
+      o.vendor = cathStr_(op.vendor, 80); o.updated = cathNow_(); o.updatedBy = by;
+      billWrite_(o);
+      billLog_(by, "changed vendor", o.id, label(o) + " for " + whom(o) + ": " + (was || "none") + " → " + (o.vendor || "none"));
+      said = label(o) + ": vendor " + (o.vendor || "cleared") + ".";
+      break;
+    }
+    case "remove": {
+      o = find(op.id); if (!o) throw new Error("that request is no longer there");
+      if (o.status !== "to send" && o.status !== "sent" && o.status !== "consignment") throw new Error("a " + o.status + " request cannot be taken back");
+      var st0 = o.status;
+      o.status = "removed"; o.note = cathStr_((o.note ? o.note + "; " : "") + "removed (was " + st0 + ")" + (op.why ? ": " + op.why : ""), 300);
+      o.updated = cathNow_(); o.updatedBy = by;
+      billWrite_(o);
+      billLog_(by, "removed", o.id, label(o) + " for " + whom(o) + " (was " + st0 + ")" + (op.why ? " — " + cathStr_(op.why, 200) : ""));
+      said = label(o) + " taken off " + (o.patient || o.ptcaNo || "the list") + ".";
+      break;
+    }
+    case "sent": {
+      ids = Array.isArray(op.ids) ? op.ids.map(String) : [];
+      var nS = 0, vend = "";
+      ids.forEach(function (id) {
+        var x = find(id); if (!x || x.status !== "to send") return;
+        x.status = "sent"; x.sent = cathNow_(); x.sentBy = by; x.updated = x.sent; x.updatedBy = by;
+        billWrite_(x); nS++; vend = x.vendor;
+      });
+      if (!nS) throw new Error("nothing left to send");
+      billLog_(by, op.how === "copy" ? "copied the request" : "sent on WhatsApp", ids.join(" "), nS + " item(s) to " + (vend || "the vendor"));
+      said = nS + " request" + (nS === 1 ? "" : "s") + " to " + (vend || "the vendor") + " marked sent.";
+      break;
+    }
+    case "remind": {
+      ids = Array.isArray(op.ids) ? op.ids.map(String) : [String(op.id || "")];
+      var r0 = find(ids[0]);
+      billLog_(by, "sent a reminder", ids.join(" "), r0 ? label(r0) + " for " + whom(r0) + " · " + r0.vendor : "");
+      said = "Reminder noted in the log.";
+      break;
+    }
+    case "received": {
+      // the bill came. For an item billed to a patient: the item came with it, and is added to
+      // the stock now (stock "added") unless the technicians say a stock photo will count it
+      // (stock "photo"). For a consignment item: it was already on the shelf, so only the bill.
+      o = find(op.id); if (!o) throw new Error("that request is no longer there");
+      if (o.status !== "sent" && o.status !== "to send" && o.status !== "consignment") throw new Error("this one is already " + o.status);
+      o.billNo = cathStr_(op.billNo, 40); o.billDate = cathStr_(op.billDate, 10);
+      if (!o.billNo) throw new Error("type the bill number");
+      o.received = cathNow_(); o.receivedBy = by; o.updated = o.received; o.updatedBy = by;
+      var stockSaid = "";
+      if (o.status === "consignment") {
+        o.status = "billed";
+        stockSaid = "already in stock (consignment)";
+      } else {
+        o.status = "received";
+        var how = op.stock === "photo" ? "photo" : "added";
+        if (how === "added") {
+          var items = invItems_();
+          var it = o.item ? items.filter(function (x) { return x.id === o.item; })[0] : null;
+          if (!it) it = invEnsure_(items, o.kind || "other", o.brand, o.size, by);
+          if (it.kind === "stent") throw new Error("Stents come into stock from a stock photo.");
+          invAppendMoves_([invMoveRow_({ item: it.id, kind: "received", units: o.qty, qty: o.qty, by: by,
+            note: "bill " + o.billNo + (o.vendor ? " from " + o.vendor : "") + " for " + whom(o) + " (request " + o.id + ")" })]);
+          invWriteTab_(items);
+          o.item = it.id; o.stock = "added";
+          stockSaid = "+" + o.qty + " to stock";
+        } else { o.stock = "photo"; stockSaid = "stock to come from the stock photo"; }
+      }
+      billWrite_(o);
+      billLog_(by, "bill received", o.id, "bill " + o.billNo + (o.billDate ? " of " + o.billDate : "") + (o.vendor ? " from " + o.vendor : "") + " · " + label(o) + (whom(o) ? " for " + whom(o) : "") + " · " + stockSaid);
+      said = "Bill " + o.billNo + " received · " + label(o) + " · " + stockSaid + ".";
+      break;
+    }
+    case "consign": {
+      // a stock-in on consignment: on the shelf now, the bill later
+      var kindC = invKindOf_(op.kind || "");
+      var brandC = cathStr_(op.brand, 120); if (!brandC) throw new Error("which item?");
+      var qC = Number(op.qty || 1);
+      if (!(qC >= 1 && qC <= 1000 && Math.round(qC) === qC)) throw new Error("the number must be a whole number");
+      o = { id: cathId_("B"), created: cathNow_(), by: by, status: "consignment", item: cathStr_(op.item, 40), kind: kindC, brand: brandC, size: cathStr_(op.size, 60),
+        qty: qC, vendor: cathStr_(op.vendor, 80), stock: "added", note: "on consignment" + (op.note ? "; " + cathStr_(op.note, 200) : ""), updated: cathNow_(), updatedBy: by };
+      billWrite_(o);
+      billLog_(by, "stock in on consignment", o.id, label(o) + (o.vendor ? " from " + o.vendor : "") + " · bill to come");
+      said = label(o) + " on consignment: waiting for its bill.";
+      break;
+    }
+    case "reopen": {
+      // a receipt marked by mistake: back to sent (the stock added with it is taken off again)
+      o = find(op.id); if (!o) throw new Error("that request is no longer there");
+      if (o.status !== "received" && o.status !== "billed") throw new Error("only a received bill can be undone");
+      if (o.status === "received" && o.stock === "added" && o.item) {
+        invAppendMoves_([invMoveRow_({ item: o.item, kind: "correction", units: o.qty, qty: -o.qty, by: by, note: "bill " + o.billNo + " undone (request " + o.id + ")" })]);
+        invWriteTab_(invItems_());
+      }
+      var back = o.status === "billed" ? "consignment" : "sent";
+      billLog_(by, "undid bill received", o.id, "bill " + o.billNo + " · " + label(o) + " for " + whom(o) + (o.status === "received" && o.stock === "added" ? " · −" + o.qty + " from stock" : ""));
+      o.status = back; o.billNo = ""; o.billDate = ""; o.received = ""; o.receivedBy = ""; o.stock = back === "consignment" ? "added" : "";
+      o.updated = cathNow_(); o.updatedBy = by;
+      billWrite_(o);
+      said = label(o) + " is waiting for its bill again.";
+      break;
+    }
+    case "vendor": {
+      // add or change a vendor: name, WhatsApp number, brands supplied
+      var name = cathStr_(op.name, 80); if (!name) throw new Error("the vendor's name");
+      var phone = cathStr_(op.phone, 30);
+      if (phone && billPhone_(phone).length < 11) throw new Error("the WhatsApp number looks short: give 10 digits (or the country code and number)");
+      var vs = vendorsAll_(), sh = vendorTab_();
+      var old = vs.filter(function (v) { return invNorm_(v.name) === invNorm_(op.was || name); })[0];
+      var vals = [[name, phone, cathStr_(op.brands, 500), cathNow_(), by]];
+      if (old) sh.getRange(old.row, 1, 1, VENDOR_HEAD.length).setNumberFormat("@").setValues(vals);
+      else sh.getRange(sh.getLastRow() + 1, 1, 1, VENDOR_HEAD.length).setNumberFormat("@").setValues(vals);
+      billLog_(by, old ? "changed vendor details" : "added a vendor", "", name + (phone ? " · " + phone : "") + (op.brands ? " · " + cathStr_(op.brands, 200) : ""));
+      said = name + (old ? " saved." : " added.");
+      break;
+    }
+    default:
+      throw new Error("unknown change " + op.op);
+  }
+  return Object.assign(billGet_(), { said: said });
+}
