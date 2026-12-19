@@ -3900,7 +3900,11 @@ var BALLOON_SAME_97 = { seguronc: "seguro", ncseguro: "seguro", rockstar: "ncroc
    19 Dec also held Nc Seguro, SEGURO NC, guro, NC Tanzer, NC ROCKSTAR, Lineage Post / linege post dil, and names
    carrying how the balloon was used (Pre, Post, post dil, 12ATM, dottering) — that is not part of the name */
 var BALLOON_SAME_19 = { sy: "seguro", guro: "seguro", nseguro: "seguro", nctanzer: "tanzornc", nctanzor: "tanzornc", tanzer: "tanzornc",
-  tanzornc: "tanzornc", linege: "lineagenc", lineage: "lineagenc", apex: "apex" };
+  tanzornc: "tanzornc", linege: "lineagenc", lineage: "lineagenc", apex: "apex", minitrek: "minitrek", mininctrek: "minitrek", mintrek: "minitrek" };
+/* 14.02 (19 Dec, Dr Yadav): "RN is probably Runthrough NS"; "Fielder" alone is Fielder FC; XT / XTR / XTA are the
+   Fielder XT family, kept apart; "Mini Trek and Mini NC Trek are Mini Trek". JR and EBU guides stay separate. */
+var WIRE_SAME_19 = { rn: "runthroughns", fielder: "fielderfc", fielderfc: "fielderfc",
+  xt: "fielderxt", fielderxt: "fielderxt", xtr: "fielderxtr", fielderxtr: "fielderxtr", xta: "fielderxta", fielderxta: "fielderxta" };
 var BALLOON_USE_RE = /(pre|post|postdil|predil|postdilatation|predilatation|dil|\d{1,2}atm|dottering|dotter)+$/;
 var STENT_SAME = { um: "ultimastertansei", ultima: "ultimapc", ultimaster: "ultimastertansei", ultimastertanes: "ultimastertansei", tansei: "ultimastertansei",
   yukon: "yukonchoiceswift", yukonchoice: "yukonchoiceswift", yukonswift: "yukonchoiceswift", ycs: "yukonchoiceswift",
@@ -3922,7 +3926,8 @@ function invStentSizeFix_(size) {
 /* the name each device is kept under once its spellings are merged (17 Dec, Dr Yadav: Seguro → Seguro NC) */
 var INV_BRAND_NAME = { seguro: "Seguro NC", ncrockstar: "NC Rockstar", ultimapc: "Ultima PC", ultimastertansei: "Ultimaster Tansei",
   yukonchoiceswift: "Yukon Choice Swift", biomimeaura: "Biomime Aura", xiencealpine: "Xience Alpine", runthroughns: "Runthrough NS", elutax: "Elutax",
-  tanzornc: "Tanzor NC", lineagenc: "Lineage NC", nctrek: "NC Trek", apex: "Apex" };
+  tanzornc: "Tanzor NC", lineagenc: "Lineage NC", nctrek: "NC Trek", apex: "Apex", minitrek: "Mini Trek",
+  fielderfc: "Fielder FC", fielderxt: "Fielder XT", fielderxtr: "Fielder XT-R", fielderxta: "Fielder XT-A" };
 function invBrandName_(kind, brand) { return INV_BRAND_NAME[invBrandCanon_(kind, brand)] || brand; }
 function invIsDebName_(brand) { return DEB_NAME_RE.test(invNorm_(String(brand || "").replace(SITE_PREFIX_RE, ""))) || /\b(deb|dcb)\b/i.test(String(brand || "")); }
 function invBrandCanon_(kind, brand) {
@@ -3943,6 +3948,7 @@ function invBrandCanon_(kind, brand) {
   if (k === "stent" && STENT_SAME[n]) return STENT_SAME[n];
   // 13.65: Terumo Runthrough NS however it is written (NS Run, NS Runthr, Runthru, Runtrough, Runthrough NS…);
   // 13.97: and "Runthrough's" / "Runthroughs"
+  if (k === "wire" && WIRE_SAME_19[n]) return WIRE_SAME_19[n];
   if (k === "wire" && /^(ns)?run(thr|thru|through|trough|thro|throgh)?s?(ns|nc)?$/.test(n)) return "runthroughns";
   return n;
 }
