@@ -424,12 +424,22 @@ fieldset.otlock:disabled{opacity:.55}
 .chkbill{margin:10px 0}.chkbill.kept{opacity:.95}.chkbill.kept .chkpage{border-style:dashed}
 .chkpage{position:relative;display:block;border:1px solid var(--hair);border-radius:8px;overflow:hidden;margin:6px 0;background:#fff;cursor:zoom-in}
 .chkpage img{display:block;width:100%;height:auto}.chkpage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.chkpage rect{fill:rgba(46,125,50,.18);stroke:#2e7d32;stroke-width:3}
+.chkpage rect,.chkzoomin rect{fill:rgba(46,125,50,.16);stroke:#2e7d32;stroke-width:3}.chkpage rect.bad,.chkzoomin rect.bad{fill:rgba(198,40,40,.16);stroke:#c62828;stroke-width:4}
 .chkzoom{position:fixed;inset:0;background:rgba(20,24,30,.92);z-index:9999;overflow:auto;padding:52px 8px 16px}
 .chkzoom>.b{position:fixed;top:8px;right:8px;z-index:2}.chkzoomin{position:relative;width:200%;max-width:2400px}
-.chkzoomin img{display:block;width:100%}.chkzoomin svg{position:absolute;inset:0;width:100%;height:100%}.chkzoomin rect{fill:rgba(46,125,50,.18);stroke:#2e7d32;stroke-width:3}
+.chkzoomin img{display:block;width:100%}.chkzoomin svg{position:absolute;inset:0;width:100%;height:100%}
 @media (min-width:900px){.chkzoomin{width:100%}}
 .chkfoot{position:sticky;bottom:0;background:var(--paper,#fff);padding:8px 0;border-top:1px solid var(--hair);z-index:3}
+.ic{width:18px;height:18px;flex:0 0 auto;vertical-align:-3px}
+.b .ic{margin-right:6px}.b.icon{padding:8px 10px}.b.icon .ic{margin:0}.linkbtn .ic{width:15px;height:15px;margin-right:4px}
+.chkzone{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1.5px dashed #9fb3c8;border-radius:12px;padding:12px 14px;margin:8px 0 10px;background:#f7fafc}
+.chkzonehd{display:flex;align-items:center;gap:10px;color:#1d4f86}.chkzonehd .ic{width:26px;height:26px}
+.chkzonehd b{display:block;color:var(--ink)}.chkzonehd small{display:block;color:var(--steel);font-size:12.5px}
+body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
+.chkbtns button{display:inline-flex;align-items:center;justify-content:center}.chkbtns .ic{width:19px;height:19px}
+.chkline.bad .chksays input{border-color:#e3a5a0;background:#fff}
+.chkmk.ok{color:#2e7d32}.chkmk.bad{color:#c62828}
+@media (hover:none){.chkzonehd small{display:none}}
 .chksearch{margin:8px 0}
 .chkitems{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chkitems span{background:#fff4dc;border:1px solid #f0d9a8;border-radius:999px;padding:2px 9px;font-size:12.5px}
 .chkflags{margin:6px 0 4px 18px;padding:0;font-size:13px;color:#8a4b00}
@@ -1094,6 +1104,13 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/* a page image as a short blob: URL, so a tap that redraws the page doesn't re-send a megabyte of image text */
+function chkBlobUrl(dataUrl) {
+  try {
+    const i = dataUrl.indexOf(","), mime = (dataUrl.slice(5, i).split(";")[0]) || "image/jpeg";
+    return URL.createObjectURL(new Blob([b64ToBytes(dataUrl.slice(i + 1))], { type: mime }));
+  } catch (e) { return dataUrl; }
+}
 function b64ToBytes(b64) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -18477,6 +18494,62 @@ function billRecSave() {
    is checked again. A right bill is accepted; when the final paper bill comes,
    a photo of it is checked against the accepted one and its items are received. */
 const CHK_STATE = { checking: ["To check", ""], correction: ["Correction asked", "amber"], accepted: ["Accepted · final bill to come", "blue"], final: ["Final bill in", "got"] };
+/* 14.03: line icons for the bill check (drawn, not emoji: the same on every phone and PC) */
+const CHK_IC = {
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  paste: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
+  back: '<path d="M19 12H5M12 19l-7-7 7-7"/>', send: '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'
+};
+function chkIc(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHK_IC[n] || ""}</svg>`; }
+/* a screenshot pasted (Ctrl+V) or a file dropped anywhere on Check bills: checked at once, on this device */
+async function chkTakeFile(f) {
+  if (!f) return;
+  let img;
+  try { img = await techImageFrom(f, 2000); }
+  catch (e) { billToast("That file could not be read: " + (e.message || e), true); return; }
+  const B = billSt();
+  if (!B.chk) chkStart(null, img);
+  else { B.chk.file = img; B.chk.read = null; B.chk.localMsg = ""; B.chk.pages = null; B.chk.hl = null; render(); }
+  const K = billSt().chk;
+  await chkPrepPages(K);
+  render();
+  chkLocal();
+}
+/* whose bill: the patient whose cath no. or whole name is on it (one only), from the bill's own words */
+function chkGuessPatient(K) {
+  const words = [];
+  (K.pages || []).forEach(function (p) { (p.words || []).forEach(function (w) { words.push(String(w.t || "")); }); });
+  const nums = {}; words.forEach(function (w) { (w.match(/\d{3,}/g) || []).forEach(function (d) { nums[d.replace(/^0+/, "")] = 1; }); });
+  const scored = chkPatients().map(function (p) {
+    const parts = String(p.patient || "").toLowerCase().split(/[^a-z]+/).filter(function (x) { return x.length >= 2; });
+    const name = parts.length && parts.every(function (x) { return words.some(function (w) { return chkNameSame(x, w); }); });
+    return { p: p, s: (p.cathNo && nums[p.cathNo] ? 2 : 0) + (name ? 2 : 0) + (p.ptca && words.some(function (w) { return w.toLowerCase().replace(/[^a-z0-9]/g, "").indexOf("ap" + p.ptca) >= 0; }) ? 1 : 0) };
+  }).filter(function (x) { return x.s >= 2; }).sort(function (a, b) { return b.s - a.s; });
+  if (!scored.length || (scored[1] && scored[1].s === scored[0].s)) return null;
+  return scored[0].p;
+}
+function chkOnPage() { return !!document.querySelector(".chkzone"); }
+if (!window.__chkPaste) {
+  window.__chkPaste = true;
+  document.addEventListener("paste", function (e) {
+    if (!chkOnPage()) return;
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const it of items) if (it.kind === "file" && /^image\//.test(it.type)) { e.preventDefault(); chkTakeFile(it.getAsFile()); return; }
+  });
+  document.addEventListener("dragover", function (e) { if (chkOnPage()) { e.preventDefault(); document.body.classList.add("chkdrag"); } });
+  document.addEventListener("dragleave", function (e) { if (!e.relatedTarget) document.body.classList.remove("chkdrag"); });
+  document.addEventListener("drop", function (e) {
+    document.body.classList.remove("chkdrag");
+    if (!chkOnPage()) return;
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f && (/^image\//.test(f.type) || /pdf/.test(f.type))) { e.preventDefault(); chkTakeFile(f); }
+  });
+}
 function billChecks() { const B = billSt(); return (B.data && B.data.checks) || []; }
 function chkCathOf(no) { const m = String(no || "").match(/^\D*(\d+)/); return m ? m[1].replace(/^0+/, "") : ""; }
 function chkPtcaOf(no) { const m = String(no || "").toUpperCase().match(/AP\D*(\d+)/); return m ? m[1].replace(/^0+/, "") : ""; }
@@ -18547,12 +18620,13 @@ function billCheckHtml() {
   const checks = billChecks();
   const n = function (st) { return checks.filter(function (c) { return c.state === st; }).length; };
   const show = B.chkShow || "open";
-  let h = `<p class="hint">A vendor's bill — the PDF on WhatsApp or the paper bill — is checked line by line against what we billed to that patient. Wrong lines are flagged and sent back; a right bill is accepted, and the final paper bill is checked once more by photo when it comes.</p>
+  let h = `
     <input type="file" accept="image/*" capture="environment" id="chkcam" hidden onchange="chkPick(this,true)">
     <input type="file" accept="image/*,application/pdf,.pdf" id="chkfile" hidden onchange="chkPick(this,true)">
-    <div class="btns"><button class="b primary" onclick="document.getElementById('chkcam').click()">📷 Photo of a bill</button>
-      <button class="b" onclick="document.getElementById('chkfile').click()">Choose PDF or photo</button>
-      <button class="b" onclick="chkStart(null)">Check without a file</button></div>
+    <div class="chkzone"><span class="chkzonehd">${chkIc("paste")}<span><b>Paste a screenshot of the bill</b><small>Ctrl+V anywhere here, or drop the file. Checked at once on this device, no Gemini.</small></span></span>
+      <div class="btns" style="margin:0"><button class="b primary" onclick="document.getElementById('chkcam').click()">${chkIc("camera")}Photo</button>
+      <button class="b" onclick="document.getElementById('chkfile').click()">${chkIc("file")}PDF or image</button>
+      <button class="b" onclick="chkStart(null)">${chkIc("edit")}By eye</button></div></div>
     <div class="tabs small" style="margin-top:10px">
       <button class="tab${show === "open" ? " on" : ""}" onclick="billSt().chkShow='open';render()">Waiting for a bill (${chkPatients().filter(function (p) { return !chkFor(p); }).length})</button>
       <button class="tab${show === "checking" ? " on" : ""}" onclick="billSt().chkShow='checking';render()">To check (${n("checking")})</button>
@@ -18561,6 +18635,7 @@ function billCheckHtml() {
       <button class="tab${show === "final" ? " on" : ""}" onclick="billSt().chkShow='final';render()">Done</button></div>`;
   if (B.chkWa) h += `<div class="warn"><a class="b primary" href="${esc2(B.chkWa)}" target="_blank" rel="noopener" onclick="billSt().chkWa='';setTimeout(render,300)">Open WhatsApp to send the corrections</a></div>`;
   h += chkSearchHtml("chkQ");
+  chkWarm();
   return h + `<div id="chkList">${chkListHtml()}</div>`;
 }
 /* the check already made for a patient's bill from this vendor */
@@ -18634,19 +18709,10 @@ function chkOpen(id, how) {
   render();
   chkLoadKept(B.chk);
 }
-async function chkPick(input, fresh) {
+async function chkPick(input) {
   const f = input.files && input.files[0];
   input.value = "";
-  if (!f) return;
-  let img;
-  try { img = await techImageFrom(f, 2000); }
-  catch (e) { billToast("That file could not be read: " + (e.message || e), true); return; }
-  if (img.pdf) { try { img.url = URL.createObjectURL(f); } catch (e) {} }
-  const B = billSt();
-  if (fresh && !B.chk) chkStart(null, img);
-  else if (B.chk) { B.chk.file = img; B.chk.read = null; B.chk.localMsg = ""; render(); }
-  const K = billSt().chk;
-  if (K) { await chkPrepPages(K); render(); }
+  if (f) await chkTakeFile(f);
 }
 function chkReqs(K) { const all = billReqs(); return K.requests.map(function (id) { return all.filter(function (r) { return r.id === id; })[0]; }).filter(Boolean); }
 /* the lines to tick: the patient's details, then each item billed to them */
@@ -18677,20 +18743,22 @@ function chkPickPatient(key) {
   const done = chkFor(p);
   if (done && !confirm("A check for this bill is already open (" + (CHK_STATE[done.state] || [done.state])[0] + "). Start another one anyway?")) { chkOpen(done.id); return; }
   Object.assign(K, { vendor: p.vendor, patient: p.patient, ptcaNo: p.ptcaNo, cathNo: p.cathNo, procDate: String(p.date || "").slice(0, 10), requests: p.reqs.map(function (r) { return r.id; }), pick: false });
-  if (K.read) chkAutoMark();
+  if (K.read && !K.read.local) chkAutoMark();
   render();
+  if (K.file && (K.autoCheck || (K.read && K.read.local))) { K.autoCheck = false; chkLocal(); }
 }
 function chkEditHtml() {
   const B = billSt(), K = B.chk;
   const title = K.view ? "Bill" : K.mode === "final" ? "Final paper bill" : K.newRound ? "Corrected bill (round " + ((Number(K.round) || 1) + 1) + ")" : K.id ? "Check the bill" : "New bill to check";
-  let h = `<div class="chkhead"><button class="b" onclick="billSt().chk=null;render()">← Back</button><b>${esc2(title)}</b></div>`;
+  let h = `<div class="chkhead"><button class="b icon" onclick="billSt().chk=null;render()" aria-label="Back">${chkIc("back")}</button><b>${esc2(title)}</b></div>`;
   // the file
   h += `<input type="file" accept="image/*" capture="environment" id="chkcam2" hidden onchange="chkPick(this)">
     <input type="file" accept="image/*,application/pdf,.pdf" id="chkfile2" hidden onchange="chkPick(this)">`;
-  if (!K.view) h += `<div class="chkfile">${K.file ? `<span class="chkpdf">${K.file.pdf ? "📄 " + esc2(K.file.name || "bill.pdf") : "📷 Photo of the bill"}</span>` : `<span class="hint" style="margin:0">${K.mode === "final" ? "Photograph the final paper bill." : "No file yet: add the bill, or check it by eye from WhatsApp."}</span>`}
-    <div class="btns" style="margin:0"><button class="b${K.file ? "" : " primary"}" onclick="document.getElementById('chkcam2').click()">📷 Photo</button><button class="b" onclick="document.getElementById('chkfile2').click()">PDF / photo</button>
-      ${K.file ? `<button class="b primary" onclick="chkLocal()" ${K.busy ? "disabled" : ""}>${K.busy === "local" ? "Checking…" : "Check on this phone"}</button>` : ""}
-      ${K.file && K.mode !== "final" ? `<button class="b" onclick="chkRead()" ${K.busy ? "disabled" : ""}>${K.busy === "read" ? "Reading… (about 30 s)" : "Read with Gemini"}</button>` : ""}</div></div>`;
+  if (!K.view) h += `<div class="chkfile chkzone">${K.file ? `<span class="chkzonehd">${chkIc(K.file.pdf ? "file" : "camera")}<span><b>${K.file.pdf ? esc2(K.file.name || "bill.pdf") : "Bill image"}</b><small>Paste or drop another to replace it</small></span></span>`
+      : `<span class="chkzonehd">${chkIc("paste")}<span><b>${K.mode === "final" ? "The final paper bill" : "Paste a screenshot of the bill"}</b><small>Ctrl+V, drop a file, or take a photo</small></span></span>`}
+    <div class="btns" style="margin:0"><button class="b${K.file ? "" : " primary"}" onclick="document.getElementById('chkcam2').click()">${chkIc("camera")}Photo</button><button class="b" onclick="document.getElementById('chkfile2').click()">${chkIc("file")}File</button>
+      ${K.file ? `<button class="b primary" onclick="chkLocal()" ${K.busy ? "disabled" : ""}>${chkIc("scan")}${K.busy === "local" ? "Checking…" : "Check again"}</button>` : ""}
+      ${K.file && K.mode !== "final" ? `<button class="b" onclick="chkRead()" ${K.busy ? "disabled" : ""}>${chkIc("spark")}${K.busy === "read" ? "Reading… (30 s)" : "Gemini"}</button>` : ""}</div></div>`;
   if (K.localMsg) h += `<p class="hint" id="chkLocalMsg">${esc2(K.localMsg)}</p>`;
   if (K.read && K.read.note) h += `<p class="hint">${esc2(K.read.note)}</p>`;
   // the patient
@@ -18706,21 +18774,21 @@ function chkEditHtml() {
   }
   // the lines
   const rows = chkRows(K);
-  h += `<p class="hint">${K.mode === "final" ? "Compare the paper bill (below) with what was accepted. Tick ✓ when it agrees, ✗ when it doesn't." : "For each line, tick ✓ if the bill below says the same, ✗ if not — type what the bill says on a wrong line."}</p>`;
+  h += `<p class="hint">${K.file ? "Green: the bill agrees. Red: the bill says something else, or leaves it out — tap to change any mark." : K.mode === "final" ? "Compare the paper bill with what was accepted, line by line." : "Mark each line right or wrong; type what the bill says on a wrong line."}</p>`;
   h += `<div class="chktable">` + rows.map(function (r) {
     const mk = K.marks[r.k] || "", says = K.says[r.k] != null ? K.says[r.k] : "";
     return `<div class="chkline ${mk}"><div class="chkours"><small>${esc2(r.lab)}${r.opt ? " · if on the bill" : ""}</small><b>${esc2(r.ours || "—")}</b></div>
       <div class="chksays">${mk === "bad" || says ? `<input placeholder="the bill says…" value="${esc2(says)}" oninput="billSt().chk.says['${esc2(r.k)}']=this.value">` : K.read && K.read.auto && K.read.auto[r.k] ? `<small>${esc2(K.read.auto[r.k])}</small>` : ""}</div>
-      ${K.view ? `<span class="chkmk">${mk === "ok" ? "✓" : mk === "bad" ? "✗" : ""}</span>` : `<div class="chkbtns"><button class="ok${mk === "ok" ? " on" : ""}" onclick="chkMark('${esc2(r.k)}','ok')" aria-label="right">✓</button><button class="bad${mk === "bad" ? " on" : ""}" onclick="chkMark('${esc2(r.k)}','bad')" aria-label="wrong">✗</button></div>`}</div>`;
+      ${K.view ? `<span class="chkmk ${mk}">${mk === "ok" ? chkIc("check") : mk === "bad" ? chkIc("x") : ""}</span>` : `<div class="chkbtns"><button class="ok${mk === "ok" ? " on" : ""}" onclick="chkMark('${esc2(r.k)}','ok')" aria-label="right">${chkIc("check")}</button><button class="bad${mk === "bad" ? " on" : ""}" onclick="chkMark('${esc2(r.k)}','bad')" aria-label="wrong">${chkIc("x")}</button></div>`}</div>`;
   }).join("");
   K.extra.forEach(function (x, i) {
     h += `<div class="chkline bad"><div class="chkours"><small>On the bill, not ours</small><b>—</b></div><div class="chksays"><input placeholder="item and size as billed" value="${esc2(x)}" oninput="billSt().chk.extra[${i}]=this.value"></div>
-      <div class="chkbtns"><button class="bad on" onclick="billSt().chk.extra.splice(${i},1);render()" aria-label="remove">✕</button></div></div>`;
+      <div class="chkbtns"><button class="bad on" onclick="billSt().chk.extra.splice(${i},1);render()" aria-label="remove">${chkIc("x")}</button></div></div>`;
   });
   h += `</div>`;
   h += chkPagesHtml(K) + chkKeptHtml(K);
   if (K.view) return h + chkHistoryHtml(K);
-  h += `<div class="btns"><button class="linkbtn" onclick="billSt().chk.extra.push('');render()">+ An item on the bill that isn't ours</button>${rows.every(function (r) { return K.marks[r.k]; }) ? "" : `<button class="linkbtn" onclick="chkAllOk()">Tick the rest ✓</button>`}</div>`;
+  h += `<div class="btns"><button class="linkbtn" onclick="billSt().chk.extra.push('');render()">${chkIc("plus")}An item on the bill that isn't ours</button>${rows.every(function (r) { return K.marks[r.k]; }) ? "" : `<button class="linkbtn" onclick="chkAllOk()">${chkIc("check")}Tick the rest</button>`}</div>`;
   const bad = rows.filter(function (r) { return K.marks[r.k] === "bad"; }).length + K.extra.filter(function (x) { return String(x).trim(); }).length;
   const open = rows.filter(function (r) { return !K.marks[r.k] && !r.opt; }).length;
   if (K.mode === "final") {
@@ -18732,9 +18800,9 @@ function chkEditHtml() {
     h += `<div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Bill no. (if on it)</span><input value="${esc2(K.billNo || "")}" oninput="billSt().chk.billNo=this.value"></label>
       <label class="fld" style="flex:0 1 150px"><span>Bill date</span><input type="date" value="${esc2(K.billDate || "")}" oninput="billSt().chk.billDate=this.value"></label></div>`;
   }
-  h += `<div class="chkfoot">${bad ? `<button class="b chkflag" onclick="chkSave('flag')" ${K.busy ? "disabled" : ""}>Flag ${bad} correction${bad === 1 ? "" : "s"} & send to ${esc2(K.vendor || "vendor")}</button>`
-      : K.mode === "final" ? `<button class="b primary" onclick="chkFinal()" ${K.busy || open ? "disabled" : ""}>Final bill right · receive ${chkReqs(K).length} item${chkReqs(K).length === 1 ? "" : "s"}</button>`
-      : `<button class="b primary" onclick="chkSave('accept')" ${K.busy || open ? "disabled" : ""}>Accept the bill</button>`}
+  h += `<div class="chkfoot">${bad ? `<button class="b chkflag" onclick="chkSave('flag')" ${K.busy ? "disabled" : ""}>${chkIc("send")}Flag ${bad} correction${bad === 1 ? "" : "s"} & send to ${esc2(K.vendor || "vendor")}</button>`
+      : K.mode === "final" ? `<button class="b primary" onclick="chkFinal()" ${K.busy || open ? "disabled" : ""}>${chkIc("check")}Final bill right · receive ${chkReqs(K).length} item${chkReqs(K).length === 1 ? "" : "s"}</button>`
+      : `<button class="b primary" onclick="chkSave('accept')" ${K.busy || open ? "disabled" : ""}>${chkIc("check")}Accept the bill</button>`}
     ${K.mode !== "final" ? `<button class="b" onclick="chkSave('save')" ${K.busy ? "disabled" : ""}>Save for later</button>` : ""}
     ${open && !bad ? `<span class="hint" style="margin:0">${open} line${open === 1 ? "" : "s"} still to tick</span>` : ""}</div>`;
   return h + chkHistoryHtml(K);
@@ -18900,12 +18968,13 @@ async function chkPrepPages(K) {
             parts.forEach(function (p) { const a = x0 + (x1 - x0) * at / tot, b = x0 + (x1 - x0) * (at + p.length) / tot; words.push({ t: p, x0: a, y0: y0, x1: b, y1: y1 }); at += p.length + 1; });
           });
         } catch (e) {}
-        pages.push({ url: cv.toDataURL("image/jpeg", 0.85), w: cv.width, h: cv.height, words: words, text: words.length > 8 });
+        const u = cv.toDataURL("image/jpeg", 0.85);
+        pages.push({ url: u, src: chkBlobUrl(u), w: cv.width, h: cv.height, words: words, text: words.length > 8 });
       }
       K.pages = pages;
     } else {
       const el = await loadImg(f.url);
-      K.pages = [{ url: f.url, w: el.naturalWidth || el.width, h: el.naturalHeight || el.height, words: [], text: false }];
+      K.pages = [{ url: f.url, src: chkBlobUrl(f.url), w: el.naturalWidth || el.width, h: el.naturalHeight || el.height, words: [], text: false }];
     }
   } catch (e) { K.pages = []; K.pageErr = "The bill could not be shown: " + (e.message || e); }
 }
@@ -18922,85 +18991,162 @@ function loadTesseract() {
   })();
   return TESS_LOADING;
 }
+/* one text reader, made once and kept (making it costs seconds; reading a screenshot then takes about one) */
+let TESS_WORKER = null, TESS_PROG = null;
+function tessWorker() {
+  if (TESS_WORKER) return TESS_WORKER;
+  TESS_WORKER = (async function () {
+    const T = await loadTesseract();
+    return await T.createWorker("eng", 1, { logger: function (m) { if (TESS_PROG && m && m.status === "recognizing text") TESS_PROG(m.progress || 0); } });
+  })();
+  TESS_WORKER.catch(function () { TESS_WORKER = null; });
+  return TESS_WORKER;
+}
+/* warmed up in the background as soon as Check bills opens, so the first bill doesn't wait for the download */
+function chkWarm() {
+  if (chkWarm.done) return; chkWarm.done = true;
+  const go = function () { tessWorker().catch(function () {}); loadPdfJs().catch(function () {}); };
+  if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 800);
+}
 async function chkLocal() {
   const K = billSt().chk; if (!K || !K.file || K.busy) return;
-  K.busy = "local"; K.localMsg = "Getting the bill ready…"; render();
+  K.busy = "local"; K.localMsg = "Checking the bill…"; render();
+  const t0 = Date.now();
   try {
     if (!K.pages) await chkPrepPages(K);
     for (let i = 0; i < K.pages.length; i++) {
       const p = K.pages[i];
       if (p.text || p.ocr) continue;
-      K.localMsg = "Reading the " + (K.pages.length > 1 ? "page " + (i + 1) + " of " + K.pages.length : "photo") + " on this phone…"; chkMsg();
-      const T = await loadTesseract();
-      const r = await T.recognize(p.url, "eng", { logger: function (m) { if (m && m.status === "recognizing text") { K.localMsg = "Reading on this phone… " + Math.round((m.progress || 0) * 100) + "%"; chkMsg(); } } });
+      K.localMsg = TESS_WORKER ? "Reading the bill…" : "Getting the text reader (first time only)…"; chkMsg();
+      const wk = await tessWorker();
+      TESS_PROG = function (f) { K.localMsg = "Reading the bill… " + Math.round(f * 100) + "%"; chkMsg(); };
+      const r = await wk.recognize(p.url);
+      TESS_PROG = null;
       p.words = ((r && r.data && r.data.words) || []).map(function (w) { return { t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }; });
       p.ocr = true;
     }
-    const n = chkTextMark(K);
-    K.localMsg = n.found + " of " + n.rows + " lines found on the bill and ticked. " + (n.rows - n.found ? "Check the rest by eye against the bill below." : "Glance at the green marks on the bill before accepting.");
-  } catch (e) { K.localMsg = "Could not read it on the phone: " + (e.message || e) + ". Tick the lines by eye."; }
+    if (K.pick) {
+      const g = chkGuessPatient(K);
+      if (!g) { K.localMsg = "Bill read. Choose whose bill it is — it is checked as soon as you do."; K.autoCheck = true; K.busy = false; render(); return; }
+      Object.assign(K, { vendor: g.vendor, patient: g.patient, ptcaNo: g.ptcaNo, cathNo: g.cathNo, procDate: String(g.date || "").slice(0, 10), requests: g.reqs.map(function (r) { return r.id; }), pick: false });
+    }
+    const n = chkTextMark(K), secs = ((Date.now() - t0) / 1000).toFixed(1);
+    K.localMsg = n.words < 5 ? "No text could be read from this bill. Tick the lines by eye, or try Read with Gemini."
+      : n.found + " right, " + n.wrong + " wrong or missing (" + secs + " s). Green and red boxes on the bill below show where each was found.";
+  } catch (e) { K.localMsg = "Could not read it: " + (e.message || e) + ". Tick the lines by eye."; }
+  TESS_PROG = null;
   K.busy = false;
   render();
 }
 function chkMsg() { const el = document.getElementById("chkLocalMsg"); if (el) el.textContent = billSt().chk.localMsg || ""; }
-/* every line of the check looked for among the bill's words; what is found is ticked and lit */
+/* every line of the check looked for among the bill's words. Found and the same: ✓, lit green.
+   Found but different (another size, date, number or name next to its label): ✗, lit red, with
+   what the bill says. Not on the bill at all: ✗ "not on the bill" (the PTCA no. only if the bill
+   gives one). The tech can turn any mark round by tapping. */
 function chkTextMark(K) {
   const W = [];
-  (K.pages || []).forEach(function (p, pi) { (p.words || []).forEach(function (w) { W.push(Object.assign({ p: pi, n: String(w.t || "").toLowerCase().replace(/[^a-z0-9.\/×*-]/g, "") }, w)); }); });
+  (K.pages || []).forEach(function (p, pi) { (p.words || []).forEach(function (w) { if (String(w.t || "").trim()) W.push(Object.assign({ p: pi }, w)); }); });
   const al = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
-  const hl = {}, auto = {};
-  const lite = function (k, idx) { idx.forEach(function (i) { (hl[W[i].p] = hl[W[i].p] || []).push({ x0: W[i].x0, y0: W[i].y0, x1: W[i].x1, y1: W[i].y1, k: k }); }); };
-  // windows of 1–3 words, joined with and without spaces
-  const win = function (i, n) { const s = W.slice(i, i + n); return { sp: s.map(function (w) { return w.t; }).join(" "), al: s.map(function (w) { return al(w.t); }).join(""), idx: s.map(function (w, j) { return i + j; }) }; };
-  // the fewest words that match: "NC Rockstar", not "1 NC Rockstar"
+  W.forEach(function (w) { w.a = al(w.t); w.cy = (w.y0 + w.y1) / 2; w.hh = Math.max(4, w.y1 - w.y0); });
+  const sameLine = function (i, j) { return W[i].p === W[j].p && Math.abs(W[i].cy - W[j].cy) < Math.max(W[i].hh, W[j].hh) * 0.7; };
+  // the words after word i on its line, left to right
+  const after = function (i, n) { const out = []; for (let j = 0; j < W.length && out.length < 40; j++) if (j !== i && sameLine(i, j) && W[j].x0 >= W[i].x1 - 2) out.push(j); out.sort(function (a, b) { return W[a].x0 - W[b].x0; }); return out.slice(0, n || 8); };
+  const hl = {}, auto = {}, marks = {};
+  const lite = function (k, idx, bad) { (idx || []).forEach(function (i) { (hl[W[i].p] = hl[W[i].p] || []).push({ x0: W[i].x0, y0: W[i].y0, x1: W[i].x1, y1: W[i].y1, k: k, bad: !!bad }); }); };
+  const txt = function (idx) { return idx.map(function (i) { return W[i].t; }).join(" "); };
+  const win = function (i, n) { const s = []; for (let j = i; j < W.length && s.length < n; j++) s.push(j); return { idx: s, sp: txt(s), al: s.map(function (j) { return W[j].a; }).join("") }; };
   const find = function (test) { for (let n = 1; n <= 3; n++) for (let i = 0; i + n <= W.length; i++) { const w = win(i, n); if (test(w)) return w.idx; } return null; };
-  let found = 0;
+  // the value printed after a label ("Cath No:", "Date of procedure", "Patient name")
+  const labelled = function (re, take) {
+    for (let i = 0; i < W.length; i++) {
+      const two = (W[i].t + " " + (W[i + 1] ? W[i + 1].t : "") + " " + (W[i + 2] ? W[i + 2].t : "")).toLowerCase();
+      if (!re.test(W[i].t.toLowerCase()) && !re.test(two)) continue;
+      const nx = after(i, 10).filter(function (j) { return !/^(no\.?|number|name|of|date|:|-|#|\.)$/i.test(W[j].t.replace(/[:]$/, "")) && !re.test(W[j].t.toLowerCase()); });
+      const got = take(nx);
+      if (got) return got;
+    }
+    return null;
+  };
+  const sizeOf = function (s) { const m = /^(\d(?:\.\d{1,2})?)\s*(?:mm)?\s*[x×*]\s*(\d{1,2}(?:\.\d)?)\s*(?:mm)?$/i.exec(String(s).replace(/\s+/g, "")); return m ? invSizeKeyApp(m[1] + "x" + m[2]) : ""; };
+  const sizeAt = function (i) { for (let n = 1; n <= 4; n++) { const w = win(i, n); const k = sizeOf(w.sp); if (k) return { k: k, idx: w.idx }; } return null; };
   const rows = chkRows(K);
+  let found = 0, wrong = 0;
+  if (W.length < 5) { K.hl = {}; return { found: 0, wrong: 0, rows: rows.length, words: W.length }; }
   rows.forEach(function (r) {
-    let idx = null;
+    let ok = null, bad = null, says = "";
     if (r.k === "patient") {
       const parts = String(K.patient || "").toLowerCase().replace(/^(mr|mrs|ms|smt|shri)\.?\s+/, "").split(/[^a-z]+/).filter(function (x) { return x.length >= 2; });
       const all = [];
       parts.forEach(function (p) { for (let i = 0; i < W.length; i++) if (chkNameSame(p, W[i].t)) { all.push(i); return; } });
-      if (parts.length && all.length === parts.length) idx = all;
+      if (parts.length && all.length === parts.length) ok = all;
+      else {
+        const v = labelled(/^(patient|patients|name|pt\.?)\b/, function (nx) { const w = nx.filter(function (j) { return /^[a-z.]+$/i.test(W[j].t); }).slice(0, 4); return w.length ? w : null; });
+        if (v) { bad = v; says = txt(v); }
+      }
     } else if (r.k === "procDate") {
-      if (K.procDate) idx = find(function (w) { return chkDate(w.sp.replace(/[,]/g, " ").replace(/\s+/g, " ")) === K.procDate || chkDate(w.al.length >= 6 ? w.sp : "") === K.procDate; });
+      if (K.procDate) {
+        ok = find(function (w) { return chkDate(w.sp.replace(/,/g, " ").replace(/\s+/g, " ")) === K.procDate; });
+        if (!ok) {
+          const v = labelled(/(procedure|implant|surgery|d\.?o\.?p|operation)/, function (nx) { for (let n = 1; n <= 3; n++) { const s = nx.slice(0, n); const d = chkDate(txt(s).replace(/,/g, " ")); if (d) return s; } return null; });
+          if (v) { bad = v; says = txt(v); }
+        }
+      }
     } else if (r.k === "cathNo") {
       const c = chkDigits(K.cathNo || chkCathOf(K.ptcaNo));
-      if (c) idx = find(function (w) { return w.idx.length === 1 && (String(W[w.idx[0]].t).match(/\d+/g) || []).some(function (d) { return d.replace(/^0+/, "") === c; }); });
+      if (c) {
+        ok = find(function (w) { return w.idx.length === 1 && (String(W[w.idx[0]].t).match(/\d+/g) || []).some(function (d) { return d.replace(/^0+/, "") === c; }); });
+        if (!ok) { const v = labelled(/^cath/, function (nx) { const j = nx.filter(function (j) { return /\d{3,}/.test(W[j].t); })[0]; return j != null ? [j] : null; }); if (v) { bad = v; says = txt(v); } }
+      }
     } else if (r.k === "ptcaNo") {
       const a = chkPtcaOf(K.ptcaNo);
-      if (a) idx = find(function (w) { return w.al.indexOf("ap" + a) >= 0; });
-    } else if (r.req) {
-      const br = al(r.req.brand), sz = invSizeKeyApp(r.req.size);
-      const bi = br ? find(function (w) { return w.al === br || (w.al.length >= 4 && (w.al.indexOf(br) >= 0 || (br.indexOf(w.al) === 0 && w.al.length >= br.length - 2))); }) : null;
-      let si = [];
-      if (bi && sz && /\dx\d/.test(sz)) {
-        const s = find(function (w) { const m = /^(\d(?:\.\d{1,2})?)\s*(?:mm)?\s*[x×*]\s*(\d{1,2}(?:\.\d)?)\s*(?:mm)?$/i.exec(w.sp.replace(/\s+/g, "")); return !!m && invSizeKeyApp(m[1] + "x" + m[2]) === sz; });
-        si = s || null;
+      if (a) {
+        ok = find(function (w) { return w.al.indexOf("ap" + a) >= 0; });
+        if (!ok) { const v = find(function (w) { return w.idx.length === 1 && /^ap\d+$/.test(w.al); }); if (v) { bad = v; says = txt(v); } }
       }
-      if (bi && si) idx = bi.concat(si);
-      else if (bi && !si) auto[r.k] = "brand found, size " + r.req.size + " not found";
+    } else if (r.req) {
+      const br = al(r.req.brand), sz = invSizeKeyApp(r.req.size), sized = /\dx\d/.test(sz);
+      // every place the brand is written; the size is the one on the same line, after the brand
+      const hits = [];
+      for (let n = 1; n <= 3; n++) for (let i = 0; i + n <= W.length; i++) {
+        const w = win(i, n);
+        if (w.al === br || (w.al.length >= 4 && w.al.indexOf(br) >= 0) || (n > 1 && w.al === br)) { if (!hits.some(function (h) { return h.indexOf(w.idx[0]) >= 0; })) hits.push(w.idx); }
+      }
+      if (hits.length) {
+        if (!sized) ok = hits[0];
+        else {
+          let other = null;
+          for (const h of hits) {
+            const line = after(h[h.length - 1], 12);
+            let got = null;
+            for (let t = 0; t < line.length && !got; t++) { const s = sizeAt(line[t]); if (s && s.idx.every(function (j) { return line.indexOf(j) >= 0; })) got = s; }
+            if (got && got.k === sz) { ok = h.concat(got.idx); break; }
+            if (got && !other) other = { h: h, s: got };
+          }
+          if (!ok && other) { bad = other.h.concat(other.s.idx); says = txt(other.h) + " " + txt(other.s.idx); }
+          if (!ok && !other) { bad = hits[0]; says = txt(hits[0]) + " (size not found)"; }
+        }
+      }
     }
-    if (idx) { found++; lite(r.k, idx); if (!K.marks[r.k]) K.marks[r.k] = "ok"; }
-    else if (!auto[r.k]) auto[r.k] = "not found on the bill";
+    if (ok) { found++; lite(r.k, ok, false); marks[r.k] = "ok"; auto[r.k] = ""; }
+    else if (bad) { wrong++; lite(r.k, bad, true); marks[r.k] = "bad"; auto[r.k] = says; }
+    else if (!(r.opt && !K.ptcaNo)) { if (r.opt) { auto[r.k] = "not on the bill"; } else { wrong++; marks[r.k] = "bad"; auto[r.k] = "not on the bill"; } }
   });
-  // the bill's own number and date, when printed as "Invoice No: …" / "Date: …"
+  Object.keys(marks).forEach(function (k) { K.marks[k] = marks[k]; if (marks[k] === "bad") K.says[k] = auto[k]; else delete K.says[k]; });
   const flat = W.map(function (w) { return w.t; }).join(" ");
   const bn = /(?:invoice|bill|challan)\s*(?:no|number|#)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-]{2,})/i.exec(flat);
   if (bn && !K.billNo) K.billNo = bn[1];
   const bd = /(?:invoice|bill)?\s*date\s*[:\-]?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i.exec(flat.replace(/(procedure|implant|surgery)\s+date|date\s+of\s+(procedure|implant|surgery)/ig, "X"));
   if (bd && !K.billDate && chkDate(bd[1])) K.billDate = chkDate(bd[1]);
   K.hl = hl; K.read = Object.assign({}, K.read || {}, { auto: auto, local: true });
-  return { found: found, rows: rows.filter(function (r) { return !r.opt || K.ptcaNo; }).length };
+  return { found: found, wrong: wrong, rows: rows.length, words: W.length };
 }
 function chkPagesHtml(K) {
   if (K.pageErr) return `<p class="hint">${esc2(K.pageErr)}</p>`;
   if (!K.pages) return K.file ? `<p class="hint">Getting the bill ready…</p>` : "";
   if (!K.pages.length) return "";
   return `<div class="chkbill"><div class="billlbl">The bill${K.pages.length > 1 ? " · " + K.pages.length + " pages" : ""} — tap to open full size</div>` + K.pages.map(function (p, i) {
-    const marks = ((K.hl || {})[i] || []).map(function (b) { return `<rect x="${b.x0 - 3}" y="${b.y0 - 3}" width="${b.x1 - b.x0 + 6}" height="${b.y1 - b.y0 + 6}" rx="4"/>`; }).join("");
-    return `<div class="chkpage" onclick="chkZoom(this)"><img src="${p.url}" alt="bill page ${i + 1}"><svg viewBox="0 0 ${p.w} ${p.h}" preserveAspectRatio="none">${marks}</svg></div>`;
+    const marks = ((K.hl || {})[i] || []).map(function (b) { return `<rect class="${b.bad ? "bad" : "ok"}" x="${b.x0 - 3}" y="${b.y0 - 3}" width="${b.x1 - b.x0 + 6}" height="${b.y1 - b.y0 + 6}" rx="4"/>`; }).join("");
+    return `<div class="chkpage" onclick="chkZoom(this)"><img src="${p.src || p.url}" alt="bill page ${i + 1}"><svg viewBox="0 0 ${p.w} ${p.h}" preserveAspectRatio="none">${marks}</svg></div>`;
   }).join("") + `</div>`;
 }
 /* a bill kept in Drive (an earlier round, the accepted bill), fetched to show beside the new one */
@@ -19022,7 +19168,7 @@ function chkKeptHtml(K) {
   if (k.busy) return `<p class="hint">Getting the ${K.mode === "final" ? "accepted" : "earlier"} bill…</p>`;
   if (k.err) return `<p class="hint">The ${K.mode === "final" ? "accepted" : "earlier"} bill could not be fetched: ${esc2(k.err)}</p>`;
   return `<div class="chkbill kept"><div class="billlbl">${K.mode === "final" ? "The accepted bill" : K.view ? "The bill as kept" : "The last bill (round " + esc2(String(K.round || 1)) + ")"} — tap to open full size</div>` + (k.pages || []).map(function (p) {
-    return `<div class="chkpage" onclick="chkZoom(this)"><img src="${p.url}" alt="kept bill"></div>`;
+    return `<div class="chkpage" onclick="chkZoom(this)"><img src="${p.src || p.url}" alt="kept bill"></div>`;
   }).join("") + `</div>`;
 }
 /* the bill full size, to pinch and scroll; the green marks go with it */
