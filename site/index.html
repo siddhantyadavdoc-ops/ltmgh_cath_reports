@@ -416,6 +416,24 @@ fieldset.otlock:disabled{opacity:.55}
   .billlog{columns:2;column-gap:28px}.billlog div{break-inside:avoid}
 }
 .billchips{display:flex;flex-wrap:wrap;gap:6px}
+.techtabs{display:flex;gap:0;border-bottom:2px solid var(--hair);margin:14px 0 10px;overflow-x:auto}
+.ttab{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:inherit;font-size:15px;color:var(--steel);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.ttab.on{color:var(--ink);font-weight:700;border-bottom-color:#1d4f86}
+.ttab .n{font-size:11.5px;background:#eef0f3;color:var(--steel);border-radius:999px;padding:1px 7px;font-weight:600}
+.ttab .n.bad{background:#c00000;color:#fff}
+.seg{display:flex;flex-wrap:wrap;gap:0;border:1px solid #1d4f86;border-radius:10px;overflow:hidden;margin:0 0 12px;width:max-content;max-width:100%}
+.seg button{background:#fff;border:0;border-right:1px solid #c7dbf2;padding:8px 14px;font:inherit;font-size:14px;color:#1d4f86;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.seg button:last-child{border-right:0}
+.seg button.on{background:#1d4f86;color:#fff;font-weight:600}
+.seg .n{font-size:11.5px;background:#e3edfb;color:#1d4f86;border-radius:999px;padding:0 7px}.seg .on .n{background:rgba(255,255,255,.25);color:#fff}.seg .n.bad{background:#c00000;color:#fff}
+.techafter{margin-top:18px}
+.billsendbox{margin-top:12px;border-top:1px dashed #efd9b0;padding-top:6px}
+.b.small.bill{border-color:#e0b562;color:#8a4b00;background:#fff8ec}
+.billdone{font-size:12px;color:#8a4b00;font-weight:600;align-self:center}
+.billlinkbox{background:var(--panel);border-radius:8px;padding:8px;margin-top:6px}
+#billToast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);background:#14573c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9999;max-width:90vw}
+#billToast.show{opacity:1;transform:translate(-50%,0)}#billToast.bad{background:#b42318}
+@media (min-width:1000px){#billToast{bottom:28px}}
 .billmat{margin-top:8px}
 .billkinds{margin-top:8px}.billkinds .billchip{border-color:color-mix(in srgb,var(--kc) 35%,#fff);color:var(--kc);background:#fff}
 .billkinds .billchip.pick{background:var(--kc);color:#fff;border-color:var(--kc)}
@@ -4117,7 +4135,8 @@ function debVessels(P) {
   }).map(function (g) { return g.name; });
 }
 /* a drug-eluting balloon among a vessel's balloons, by its name */
-const DEB_RE = /\b(deb|dcb|drug[- ]?(coated|eluting)|sequent|restore|elutax|magic\s*touch|selution|agent|prevail|in\.?pact|luminor|paclitaxel|sirolimus)\b/i;
+// 13.97: "Glutax" / "Elutex" as the technicians write Elutax (PTCA 2557AP705)
+const DEB_RE = /\b(deb|dcb|drug[- ]?(coated|eluting)|sequent|restore|elutax|glutax|elutex|glutex|magic\s*touch|selution|agent|prevail|in\.?pact|luminor|paclitaxel|sirolimus)\b/i;
 /* The vessels the PTCA-to ticks name, in the vessel order the report uses. */
 function ptcaToVessels(P) {
   const toks = ((P.proc || {}).to || []).map(function (t) { return String(t).trim(); });
@@ -4190,8 +4209,20 @@ function deviceDia(s) {
   return b ? parseFloat(b[1]) : NaN;
 }
 /* "2.75*44 Biomime Aura" → {size:"2.75*44", name:"Biomime Aura"} */
+/* 13.97 (Dr Yadav, 17 Dec): a stent size written with a dot for the "×" — "3.36" is 3×36 mm,
+   "3.5.28" is 3.5×28 mm. A diameter alone (2.25, 2.5, 2.75, 3.5…) is left as it is: the part after
+   the dot must be a stent length (8–48) other than 25 / 50 / 75. */
+function stentSizeFix(text) {
+  const t = String(text == null ? "" : text);
+  if (/\d\s*[*×xX]\s*\d/.test(t)) return t;
+  return t.replace(/(^|[\s(])(\d(?:\.\d{1,2})?)[.,](\d{1,2})(\s*mm)?(?=[\s)]|$)/, function (all, pre, d, l) {
+    const len = Number(l), dia = Number(d);
+    if (!(len >= 8 && len <= 48) || ["25", "50", "75", "5"].indexOf(l) >= 0 || !(dia >= 2 && dia <= 5)) return all;
+    return pre + d + "×" + l;
+  });
+}
 function stentParts(s) {
-  s = String(s == null ? "" : s).trim();
+  s = stentSizeFix(String(s == null ? "" : s).trim());
   const m = s.match(/(\d+(?:\.\d+)?\s*[*×xX]\s*\d+(?:\.\d+)?)/);
   if (!m) return { size: "", name: s };
   const size = m[1].replace(/\s+/g, "");
@@ -4235,7 +4266,7 @@ const DEFAULT_HARDWARE = [
   { name: "BMW", role: "Wire", aliases: [] },
   { name: "NC Rockstar", role: "Balloon", aliases: ["RS", "Rockstar", "Rockstar NC"] },   // 13.42: "Rockstar" alone prints with its NC
   { name: "Lineage", role: "Balloon", aliases: ["LN", "Legend"] },
-  { name: "Seguro", role: "Balloon", aliases: ["SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },
+  { name: "Seguro NC", role: "Balloon", aliases: ["Seguro", "SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },   // 13.97: every Seguro is the NC
   { name: "Tanzor", role: "Balloon", aliases: ["TZ", "Tamor", "Tantor", "Tanzer", "TX"] },
   { name: "Aperi SC", role: "Balloon", aliases: ["SC Aperi", "Aperi"] },
   { name: "Aperi NC", role: "Balloon", aliases: ["NC Aperi"] },
@@ -4257,12 +4288,20 @@ const DEFAULT_HARDWARE = [
    them right on the phone, without Gemini.
    13.71 (3 Dec, Dr Yadav): "Legend" written on a sheet is Lineage, not Seguro — it is taken off
    Seguro wherever it still sits (an older shared list, a learned spelling) and given to Lineage. */
-const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"] };
-const HW_NOT_ALIASES = { "seguro": ["Legend"] };
+const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "seguronc": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"],
+  "elutax": ["Glutax", "Elutex", "Glutex"] };   // 13.97: the Elutax DEB as written on the utilization sheet
+const HW_NOT_ALIASES = { "seguro": ["Legend"], "seguronc": ["Legend"] };
+/* 13.97 (Dr Yadav, 17 Dec): "Make it Seguro NC" — a list in force (the shared one in Settings included)
+   that still names the balloon "Seguro" prints it as Seguro NC, "Seguro" kept as one of its spellings */
+const HW_RENAME = { "seguro": "Seguro NC" };
 function activeHardware() {
   const list = activeRoster("hardware", DEFAULT_HARDWARE);
   // 13.69: …and the spellings the residents have corrected again and again (learnGet)
   return learnHwExtra((list || []).map(function (e) {
+    const to = e && HW_RENAME[hwNorm(e.name)];
+    if (to) e = Object.assign({}, e, { name: to, aliases: [e.name].concat((e.aliases || []).filter(function (a) { return hwNorm(a) !== hwNorm(to); })) });
+    return e;
+  }).map(function (e) {
     const add = e && HW_KNOWN_MISREADS[hwNorm(e.name)];
     if (!add) return e;
     const have = (e.aliases || []).map(hwNorm);
@@ -4723,6 +4762,7 @@ function invDevice(raw, rowKind, where, list, opt) {
   const reused = isReused(raw);
   // a "?" the scanner left (and nobody corrected) stays: the item shows it was doubtful
   let t = stripPrePost(stripReuse(raw));
+  if (rowKind === "stent") t = stentSizeFix(t);   // 13.97: "3.36" = 3×36
   const q = invUnits(t, rowKind);
   t = q.text;
   // the name in full, as the report has it ("RS" → "NC Rockstar", "XB3" → "6F XB 3.0")
@@ -4753,6 +4793,8 @@ function invDevice(raw, rowKind, where, list, opt) {
     : (hwNorm(brand).length >= HW_CODE_LEN ? hwFind(brand, "", list) : null);
   if (e) { brand = e.name; const k = hwKind(e.role); if (k && INV_KIND_BY[k] && k !== "other") kind = k; }
   else if (kind === "other") { const k2 = invKindFromText(brand); if (k2) kind = k2; }
+  // 13.97: a drug-eluting balloon in a stent row is a DEB (it comes off the stock from the sheet)
+  if ((kind === "stent" || kind === "balloon") && DEB_RE.test(brand)) kind = "dcb";
   if (kind === "rota" && /^(?:rota(?:blator)?\s*)?(?:burr)?$/i.test(brand)) brand = "Rota burr";
   // 13.45: the "IVUS / OCT / ELCA" cell — IVUS and OCT catheters each go to their own shelf
   if (kind === "imaging") { const k3 = invKindOf(raw); if (k3 === "ivus" || k3 === "oct") kind = k3; }
@@ -4913,20 +4955,24 @@ function utilLookup(P, vesselKey, field) {
   }
   return "";
 }
+/* 13.97: a drug-eluting balloon written in a stent row ("3.5x40 Glutax", PTCA 2557AP705) is one of
+   the vessel's balloons, not a stent — so "DEB to" prints it as the DEB */
 function utilBalloonsOf(P, colName) {
   const c = utilCol(P, colName);
-  return splitDevices(c.balloon1).concat(splitDevices(c.balloon2));
+  return splitDevices(c.balloon1).concat(splitDevices(c.balloon2),
+    splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return DEB_RE.test(x); }));
 }
+/* every balloon that may postdilate a stent — 13.97: never a drug-eluting balloon */
 function utilAllBalloons(P) {
   const out = [];
   UTIL_VESSELS.forEach(function (v) {
-    utilBalloonsOf(P, v).forEach(function (b) { if (out.indexOf(b) < 0) out.push(b); });
+    utilBalloonsOf(P, v).forEach(function (b) { if (out.indexOf(b) < 0 && !DEB_RE.test(b)) out.push(b); });
   });
   return out;
 }
 function utilStentsOf(P, colName) {
   const c = utilCol(P, colName);
-  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3));
+  return splitDevices(c.stent1).concat(splitDevices(c.stent2), splitDevices(c.stent3)).filter(function (x) { return !DEB_RE.test(x); }).map(stentSizeFix);
 }
 /* The postdilation balloon for a stent: the smallest balloon whose diameter
    is equal to or larger than the stent's — from anywhere on the sheet, so a
@@ -13091,6 +13137,12 @@ function viewSettings() {
     <div class="btns">${S.cfg.editKey ? `<button class="b" onclick="techKeyMake()" ${S.cfg.sheetUrl ? "" : "disabled"}>${String(S.cfg.techKey || "").trim() ? "Make this the technicians' key" : "Remove the technicians' key"}</button>` : ""}
       <button class="b" onclick="openTech()" ${techOn() ? "" : "disabled"}>Stents &amp; inventory</button></div>
     ${S.cfg.editKey ? `<p class="hint">Editors: type a key above and press “Make this the technicians' key” to set it in the shared sheet (it must differ from the edit key), then give it to the technicians — they put it here, without the edit key.</p>` : ""}
+    <label class="fld" style="flex:1 1 100%;margin-top:14px"><span>Billing key (HOD / billing technician)</span>
+      <input type="password" value="${esc2(S.cfg.billKey || "")}" placeholder="the billing key"
+        oninput="S.cfg.billKey=this.value;saveCfg();if(S.tech.billing){S.tech.billing.at=0}"></label>
+    <p class="hint">With the technicians' key, this opens <b>billing and vendors</b> on this device. Without it, technicians add only the materials used in each case.</p>
+    ${S.cfg.editKey ? `<label class="fld" style="flex:1 1 100%"><span>Editors: billing keys to allow (one per person, comma between)</span><input id="billKeysNew" placeholder="e.g. the HOD's key, the billing technician's key"></label>
+      <div class="btns"><button class="b" onclick="billKeyMake()" ${S.cfg.sheetUrl ? "" : "disabled"}>Set the billing keys in the shared sheet</button></div>` : ""}
     </div><div>
     <label class="fld" style="flex:1 1 100%;margin-top:14px"><span>Your name (recorded as “Saved by” on shared cases)</span>
       <input value="${esc2(S.cfg.userName || "")}" placeholder="e.g. Dr Priyanka"
@@ -13990,7 +14042,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.01", SCRIPT_WANTED = 13;
+const APP_VERSION = "14.02", SCRIPT_WANTED = 13;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -14011,7 +14063,7 @@ async function sheetApi(action, payload, ms) {
   if (!S.cfg.sheetUrl) throw new Error("No shared registry URL is set in Settings.");
   const bad = sheetUrlProblem(S.cfg.sheetUrl);
   if (bad) throw new Error(bad);
-  const body = JSON.stringify(Object.assign({ action: action, key: S.cfg.editKey || "", tkey: String(S.cfg.techKey || "").trim() }, payload || {}));
+  const body = JSON.stringify(Object.assign({ action: action, key: S.cfg.editKey || "", tkey: String(S.cfg.techKey || "").trim(), bkey: String(S.cfg.billKey || "").trim() }, payload || {}));
   const ctrl = new AbortController();
   const t = setTimeout(function () { ctrl.abort(); }, ms || 25000);
   let res, text;
@@ -16159,7 +16211,8 @@ function viewTech() {
   if (!st) return h + (T.loading ? `<p class="hint">Loading…</p>` : "");
   if (T.said) h += `<div class="warn ${T.saidBad ? "err" : "okmsg"}" id="techSaid">${esc2(T.said)}</div>`;
   if (T.caseView) h += techCaseHtml();
-  h += techReviewHtml();
+  // 14.02: on Billing the stents to check come after the billing, not before it
+  if (T.tab !== "billing") h += techReviewHtml();
   const neg = T.inv ? (T.inv.items || []).filter(function (x) { return x.tracked && x.stock < 0; }).length : 0;
   const s2 = st.stents || {};
   const expN = T.inv ? techExpiryList().filter(function (b) { return b.status === "in stock"; }).length : 0;
@@ -16170,12 +16223,13 @@ function viewTech() {
   h += billBannerHtml();   // 13.98
   // 13.98: the Billing tab stays clean — the photo cards show on the other tabs
   if (T.tab !== "billing") { h += techNightBanner(); h += techAddPhotosHtml(); }
-  h += `<div class="tabs">` + TECH_TABS.map(function (t) {
-    return `<button class="tab${T.tab === t[0] ? " on" : ""}" onclick="techTab('${t[0]}')">${t[1]}${badge[t[0]] || ""}</button>`;
+  h += `<div class="techtabs" role="tablist">` + TECH_TABS.map(function (t) {
+    const lab = t[0] === "billing" && !billSt().canBill ? "Materials used" : t[1];
+    return `<button role="tab" aria-selected="${T.tab === t[0]}" class="ttab${T.tab === t[0] ? " on" : ""}" onclick="techTab('${t[0]}')">${lab}${badge[t[0]] || ""}</button>`;
   }).join("") + `</div>`;
   if (T.tab === "inv" || T.tab === "stents") h += techInvHtml();
   else if (T.tab === "bill") h += techBillHtml();
-  else if (T.tab === "billing") h += billHtml();
+  else if (T.tab === "billing") { h += billHtml(); const rv = techReviewHtml(); if (rv) h += `<div class="techafter"><div class="billlbl">Stents to check</div>${rv}</div>`; }
   else if (T.tab === "search") h += techSearchHtml();
   else h += techPhotosHtml();
   h += techBoxShowHtml();
@@ -17023,14 +17077,18 @@ function techRemindHtml() {
 /* 13.64: one day photo's result in plain words — each line says what is wrong and what to do.
    "Sheets" = the PTCA Utilization Reports (the technician's one-page hardware sheet) saved
    with that day's PTCA reports; the photo = the box flaps / labels photographed at day's end. */
-function techDayResultHtml(p) {
+function techDayResultHtml(p, sameDay) {
   const r = p.result || {}, dayTxt = techDate(r.day || String(p.uploaded).slice(0, 10));
   const diffs = r.differs || [], noBox = r.noBox || [], wait = r.waiting || [];
   const noSheets = r.sheetCases === 0 || (r.sheetCases == null && diffs.length && diffs.every(function (d) { return !Number(d.sheets); }));
   const plural = function (n, w) { return n + " " + w + (n === 1 ? "" : "s"); };
   let h = `<div class="boxlist"><div class="ns1">${techThumb(p.fileId, "Stock out photo · " + dayTxt, { big: true, cap: "tap to see" })}<div><b>${esc2(dayTxt)}</b><br><span class="hint">${esc2(p.file)} · ${plural(r.matched || 0, "device")} found on the shelf list${noBox.length ? " · " + noBox.length + " not on the shelf list" : ""}</span></div></div>`;
   if (r.dayGuessed) h += `<div class="hint">Uploaded on ${esc2(techDate(r.dayUploaded))} in the morning, so taken as <b>${esc2(dayTxt)}</b>'s devices (that day's sheets match it better).</div>`;
-  if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
+  // 13.97: all of one day's photos are compared with its sheets together — the result is shown once, on the newest
+  if (sameDay) h += `<div class="hint">Compared with the sheets together with ${esc2(dayTxt)}'s other photo${(r.dayPhotos || []).length > 2 ? "s" : ""} above.</div>`;
+  else if ((r.dayPhotos || []).length > 1) h += `<div class="hint">${esc2(dayTxt)} has ${r.dayPhotos.length} stock-out photos — what they show together is compared with the day's sheets.</div>`;
+  if (sameDay) { }
+  else if (!diffs.length) h += `<div class="hint" style="color:var(--live)">✓ Matches the utilization sheets saved for ${esc2(dayTxt)}.</div>`;
   else if (techInGrace(r.day)) {
     // 13.65: the day's sheets have 3 days to be saved before a difference is an alert
     h += `<div class="hint" style="margin-top:4px">⏳ Not compared yet — ${esc2(dayTxt)}'s utilization sheets have until <b>${esc2(techDate(techIsoAdd(String(r.day).slice(0, 10), TECH_GRACE_DAYS)))}</b> to be saved.
@@ -17051,6 +17109,8 @@ function techDayResultHtml(p) {
       less.map(function (d) { return `<div>${esc2(d.what)} — sheets ${d.sheets}, photo ${d.photo}</div>`; }).join("");
     h += `</div>`;
   }
+  // 13.97: kinds of device the photo shows none of (their flaps are not photographed) are not compared
+  if ((r.skipped || []).length && !noSheets && !sameDay) h += `<div class="hint" style="margin-top:4px">Not photographed, so not compared: ${esc2(r.skipped.map(function (x) { return x.label.toLowerCase() + (x.label.slice(-1) === "s" ? "" : "s") + " " + x.n; }).join(", "))} on the sheets.${r.skipped.some(function (x) { return x.kind === "stent"; }) ? " Stents are checked against their stickers instead." : ""}</div>`;
   // 13.72: a device on the photo that was not used but given back to the company
   const T2 = S.tech, mineBx = ((T2.inv && T2.inv.boxes) || []).filter(function (b) { return b.status === "used" && (b.same === p.id || b.up === p.id); });
   if (mineBx.length) h += `<details class="boxlist" style="margin-top:6px"><summary><b>Devices matched on this photo (${mineBx.length})</b> <span class="hint">one not used — given back to the company?</span></summary>` +
@@ -17076,7 +17136,8 @@ function techDayHtml() {
       <button class="b" onclick="document.getElementById('dayfile').click()" ${T.uploading ? "disabled" : ""}>Upload</button>
       <button class="b" onclick="document.getElementById('wkfile').click()" ${T.uploading ? "disabled" : ""}>Weekly shelf photos</button></div>`;
   const last = ph.filter(function (p) { return p.status === "scanned"; }).slice(0, 3);
-  last.forEach(function (p) { h += techDayResultHtml(p); });
+  const daysShown = {};
+  last.forEach(function (p) { const d = String((p.result || {}).day || "").slice(0, 10); h += techDayResultHtml(p, !!(d && daysShown[d] && ((p.result || {}).dayPhotos || []).length > 1)); if (d) daysShown[d] = 1; });
   ph.filter(function (p) { return p.status === "queued"; }).slice(0, 1).forEach(function (p) { h += `<p class="hint" style="color:#8a6a12">${p.result && p.result._job ? "Today's photo is in Google's half-price queue — the result appears here when it is back." : "Today's photo is uploaded; it is " + esc2(techNightNote(true)) + " and checked against the day's sheets. Needed now? Read now (full price)."}</p>`; });
   if (wr && ((wr.sizes || []).length || unseen.length)) {
     h += `<details class="boxlist"${unseen.length || (wr.sizes || []).length ? " open" : ""}><summary><b>Weekly shelf check — ${esc2(techDate(wr.day))}</b> <span class="hint">${wr.photos} photo${wr.photos === 1 ? "" : "s"} · ${esc2((wr.brands || []).length + " brand" + ((wr.brands || []).length === 1 ? "" : "s"))}</span></summary>`;
@@ -17538,14 +17599,22 @@ function techInvAddSave() {
    is kept in the Billing log with who and when. The sheet's Billing.gs keeps
    the Bill requests, Vendors and Billing log tabs. */
 const BILL_LATE = 7, BILL_VERY_LATE = 14;
+/* 14.02: billing says what it did in a small note at the bottom that fades — no jump to the top of the page */
+function billToast(msg, bad) {
+  let el = document.getElementById("billToast");
+  if (!el) { el = document.createElement("div"); el.id = "billToast"; document.body.appendChild(el); }
+  el.textContent = (bad ? "" : "✓ ") + msg; el.className = "show" + (bad ? " bad" : "");
+  clearTimeout(billToast.t); billToast.t = setTimeout(function () { el.className = ""; }, bad ? 6000 : 2200);
+}
 function billSt() { return S.tech.billing || (S.tech.billing = { data: null, at: 0, view: "case", caseKey: "", q: "", show: "open", rec: null, vform: null, copied: "", busy: false, other: null, vendorPick: {} }); }
 async function billLoad(force) {
   const B = billSt();
-  if (!B.data) { const c = swrLoad("billGet"); if (c) B.data = c.j; }
+  if (!B.data) { const c = swrLoad("billGet"); if (c) { B.data = c.j; B.canBill = !!(c.j && c.j.canBill) && !!String(S.cfg.billKey || "").trim(); } }
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
     B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {} }; B.at = Date.now();
+    B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill;
     swrSave("billGet", B.data);
   } catch (e) {
     if (/unknown action/i.test(String(e && e.message))) B.err = "The shared sheet's script is older than this app: billing needs Code 13.98 (deployed with this release).";
@@ -17555,17 +17624,18 @@ async function billLoad(force) {
 async function billSave(op) {
   const B = billSt();
   if (B.busy) return false;
-  if (!String(S.cfg.userName || "").trim()) { techSay("Put your name in Settings (Your name) first, so the billing log says who did it.", true); return false; }
-  B.busy = true; render();
+  if (!String(S.cfg.userName || "").trim()) { billToast("Put your name in Settings (Your name) first, so the billing log says who did it.", true); return false; }
+  B.busy = true;
   let ok = false;
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 45000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {} }; B.at = Date.now();
+    B.canBill = !!j.canBill;
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, canBill: B.canBill }; B.at = Date.now();
     swrSave("billGet", B.data);
-    techSay(j.said || "Saved.", false);
+    billToast(j.said || "Saved.", false);
     if (op.op === "received" || op.op === "reopen") S.tech.invStale = true;
     ok = true;
-  } catch (e) { techSay("Not saved: " + (e.message || e), true); }
+  } catch (e) { billToast("Not saved: " + (e.message || e), true); }
   B.busy = false;
   render();
   return ok;
@@ -17649,11 +17719,14 @@ function billHtml() {
   const toSend = billReqs().filter(function (r) { return r.status === "to send"; });
   const open = billReqs().filter(billOpen);
   const late = billOverdue().length;
-  const views = [["case", "Bill to a patient", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
-  let h = `<div class="card billcard">
-    <div class="tabs small billtabs">${views.map(function (v) {
-      return `<button class="tab${B.view === v[0] ? " on" : ""}" onclick="billView('${v[0]}')">${v[1]}${v[2] ? `<span class="n${v[3] ? " bad" : ""}">${v[2]}</span>` : ""}</button>`;
-    }).join("")}</div>`;
+  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
+  // 14.02: without the billing key, only the materials used of each case (junior technicians)
+  if (!B.canBill) B.view = "case";
+  let h = `<div class="card billcard">`;
+  h += B.canBill ? `<div class="seg">${views.map(function (v) {
+      return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}${v[2] ? `<span class="n${v[3] ? " bad" : ""}">${v[2]}</span>` : ""}</button>`;
+    }).join("")}</div>`
+    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>`;
   if (B.err) h += `<div class="warn err">${esc2(B.err)}</div>`;
   if (B.view === "send") h += billSendHtml();
   else if (B.view === "await") h += billAwaitHtml();
@@ -17668,7 +17741,8 @@ function billView(v) { const B = billSt(); B.view = v; B.rec = null; render(); }
 function billCaseHtml() {
   const B = billSt(), cases = billCases();
   const c = cases.filter(function (x) { return x.key === B.caseKey; })[0];
-  let h = `<p class="hint">Choose the patient. <b>Actually used</b> is what went into the patient; <b>Billed</b> is what goes on their bill. A stent is billed exactly as used; anything else can be billed flexibly and goes to <b>Send to vendors</b>.</p>
+  let h = B.canBill ? `<p class="hint">Choose the patient. <b>Actually used</b> is what went into the patient; <b>Billed</b> is what goes on their bill. A stent is billed exactly as used; anything else can be billed flexibly.</p>` : "";
+  h += `
     <div class="row alignend"><label class="fld" style="flex:1 1 220px"><span>Patient</span><select onchange="billPickCase(this.value)">
       <option value="">Choose a recent case…</option>
       ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey && !B.adding ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
@@ -17695,6 +17769,7 @@ function billCaseHtml() {
   h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div></div>`;
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
+  if (!B.canBill) return h + `</section></div>`;
   h += `</section><section class="billpanel billed"><div class="billpanelhd"><b>Billed to this patient</b><span>what goes on the patient's bill</span></div>`;
   const st = billCaseStents(c, devs);
   h += `<div class="billlbl">Stents · billed exactly as used</div>` + (st.length ? st.map(function (x) {
@@ -17714,9 +17789,32 @@ function billCaseHtml() {
   const all = ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent" && x.kind !== "contrast"; });
   h += `<datalist id="billAll">${all.map(function (x) { return `<option value="${esc2([x.brand, x.size].filter(Boolean).join(" "))}">`; }).join("")}</datalist>`;
   h += `<div style="margin-top:12px"></div>` + billMatHtml("bill");
-  if (reqs.some(function (r) { return r.status === "to send"; })) h += `<div class="btns"><button class="b primary" onclick="billView('send')">Next: send to vendors</button></div>`;
+  h += billCaseSendHtml(c, reqs);
   h += `</section></div>`;
   return h;
+}
+/* 14.02: send this patient's items to their vendors from the bill itself — one WhatsApp per vendor */
+function billCaseSendHtml(c, reqs) {
+  const B = billSt(), toSend = reqs.filter(function (r) { return r.status === "to send"; });
+  if (!toSend.length) return "";
+  const groups = {}; toSend.forEach(function (r) { (groups[r.vendor || ""] = groups[r.vendor || ""] || []).push(r); });
+  const vs = (B.data.vendors || []).map(function (v) { return v.name; });
+  let h = `<div class="billsendbox"><div class="billlbl">Send the bill request</div>`;
+  Object.keys(groups).sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b); }).forEach(function (name) {
+    const list = groups[name], ids = list.map(function (r) { return r.id; }).join(",");
+    if (!name) {
+      h += list.map(function (r) {
+        return `<div class="billrow slim"><span>${esc2(billLabel(r))} — no vendor yet</span><select onchange="if(this.value==='__new'){billSt().vform={name:'',phone:'',was:''};billView('vendors')}else if(this.value)billSave({op:'vendorOf',id:'${esc2(r.id)}',vendor:this.value})">
+          <option value="">Choose the vendor…</option>${vs.map(function (v) { return `<option>${esc2(v)}</option>`; }).join("")}<option value="__new">New vendor…</option></select></div>`;
+      }).join("");
+      return;
+    }
+    const v = billVendor(name), text = billMessage(name, list);
+    h += `<div class="billrow"><span><b>${esc2(name)}</b><small>${esc2(list.map(billLabel).join(", "))}</small></span>
+      ${v && v.phone ? `<a class="b wa small" href="${esc2(billWa(name, text))}" target="_blank" rel="noopener" onclick="billSent('${esc2(ids)}','wa')">Send on WhatsApp</a>`
+        : `<button class="b small" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors')">Add WhatsApp no.</button>`}</div>`;
+  });
+  return h + `</div>`;
 }
 /* the stents of a case, for the bill: the used-stent stickers and the stents added under Actually used, each once */
 function billStentKey(t) {
@@ -17746,9 +17844,9 @@ function billNewPatient() {
   const B = billSt(), o = B.newPt || {};
   const name = String(o.patient || "").trim(), cath = String(o.cath || "").replace(/\D/g, ""), no = String(o.no || "").trim().replace(/\s+/g, "");
   const proc = o.proc === "Other" ? String(o.other || "").trim().replace(/[\/]/g, " ") : (o.proc || "PTCA");
-  if (!name) { techSay("Type the patient's name.", true); return; }
-  if (!cath) { techSay("Type the cath number.", true); return; }
-  if (!proc) { techSay("Type the procedure's name.", true); return; }
+  if (!name) { billToast("Type the patient's name.", true); return; }
+  if (!cath) { billToast("Type the cath number.", true); return; }
+  if (!proc) { billToast("Type the procedure's name.", true); return; }
   const ptcaNo = proc === "PTCA" ? cath + (no.replace(/\D/g, "") ? "AP" + no.replace(/\D/g, "") : "") : cath + "/" + proc + (no ? "-" + no : "");
   const list = billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== billCaseKey(ptcaNo, name); });
   list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso() });
@@ -17862,19 +17960,30 @@ function billScanSave() {
   const B = billSt(), c = billCurrentCase(), S0 = B.scan; if (!c || !S0) return;
   const rows = S0.rows.filter(function (r) { return r.keep; });
   if (!rows.length) { B.scan = null; render(); return; }
-  if (rows.some(function (r) { return !String(r.brand || "").trim(); })) { techSay("Type the name (brand) of each device, or untick it.", true); return; }
+  if (rows.some(function (r) { return !String(r.brand || "").trim(); })) { billToast("Type the name (brand) of each device, or untick it.", true); return; }
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: rows.map(function (r) {
     return { kind: r.kind, brand: r.brand, size: r.size, qty: r.qty, lot: r.lot, expiry: r.expiry, serial: r.serial, gtin: r.gtin, barcode: r.barcode, box: r.box || "" };
   }) }).then(function (ok) { if (ok) { B.scan = null; render(); } });
 }
 function billHandSave() {
   const B = billSt(), c = billCurrentCase(), H = B.hand; if (!c || !H) return;
-  if (!String(H.brand || "").trim()) { techSay("Type the device's name (brand).", true); return; }
+  if (!String(H.brand || "").trim()) { billToast("Type the device's name (brand).", true); return; }
   const isStent = H.kind === "stent";
-  if (isStent && !String(H.why || "").trim()) { techSay("A stent needs its barcode or a pick from the stock list. If there is none, tap or type why.", true); return; }
+  if (isStent && !String(H.why || "").trim()) { billToast("A stent needs its barcode or a pick from the stock list. If there is none, tap or type why.", true); return; }
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: H.kind, brand: H.brand, size: H.size, qty: Number(H.qty || 1), lot: H.lot,
     ox: !isStent && !!H.ox, noBcWhy: isStent ? String(H.why || "").trim() : "" }] })
     .then(function (ok) { if (ok) { B.hand = null; render(); } });
+}
+/* 14.02: an item used in the case put on the patient's bill with one tap (its own name and size) */
+function billIsBilled(c, d) {
+  const k = billStentKey(d.brand + " " + d.size);
+  return billCaseReqs(c).some(function (r) { return r.status !== "removed" && billStentKey(r.brand + " " + r.size) === k; });
+}
+function billFromUsed(id) {
+  const c = billCurrentCase(), d = (((billSt().data || {}).caseDevices) || []).filter(function (x) { return x.id === id; })[0];
+  if (!c || !d) return;
+  const it = billMatItemsAll().filter(function (x) { return x.kind === d.kind && billStentKey(x.brand + " " + x.size) === billStentKey(d.brand + " " + d.size); })[0];
+  billSave({ op: "add", item: it ? it.id : "", kind: d.kind, brand: d.brand, size: d.size, qty: Number(d.qty) || 1, vendor: billVendorFor(d.brand, d.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
 }
 function billDevRemove(id) {
   const why = prompt("Take this off the case? Say why (optional) — it stays in the log.", "");
@@ -18054,9 +18163,15 @@ function billSizeFix(raw, kind) {
   }).join(" ");
   return { size: out, warn: warn };
 }
-function billMatItems() {
-  return ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent" && x.brand && x.brand !== "?"; });
+/* 14.02: names that are not a device ("?", "6", "(no name written)", "Okay II used", "P'") are left out of the choices */
+function billJunkName(b) {
+  const t = String(b || "").trim();
+  return !t || /\bused\b|no name|^\(|^\?$/i.test(t) || (t.replace(/[^a-z]/gi, "").length < 2);
 }
+function billMatItemsAll() {
+  return ((S.tech.inv && S.tech.inv.items) || []).filter(function (x) { return x.kind !== "stent" && !billJunkName(x.brand); });
+}
+function billMatItems() { return billMatItemsAll(); }
 function billMatKinds() {
   const have = {}; billMatItems().forEach(function (x) { have[x.kind] = (have[x.kind] || 0) + 1; });
   return INV_KINDS.filter(function (k) { return k.kind !== "stent" && have[k.kind]; });
@@ -18070,7 +18185,8 @@ function billMatSuggest(q) {
   const brands = {}, out = [];
   billMatItems().forEach(function (x) {
     const bw = (x.brand + " " + techKindOne(x.kind)).toLowerCase().split(/[\s\-\/]+/);
-    if (!al.every(function (a) { return bw.some(function (b) { return b.indexOf(a) === 0; }) || x.brand.toLowerCase().indexOf(a) >= 0; })) return;
+    // every typed word must start a word of the name ("se" → Seguro, not "used")
+    if (!al.every(function (a) { return bw.some(function (b) { return b.indexOf(a) === 0; }); })) return;
     brands[x.brand + "|" + x.kind] = x;
     if (num.length) {
       const want = billSizeFix(num.join(" "), x.kind).size;
@@ -18134,7 +18250,8 @@ function billMatHtml(ctx) {
     const sizes = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === M.brand && x.size; });
     const f = billSizeFix(M.size, M.kind);
     h += `<div class="billmatsel">
-      ${M.other ? `<label class="fld"><span>Name (brand)</span><input value="${esc2(M.brand)}" oninput="billMatSt('${ctx}').brand=this.value"></label>` : `<b>${esc2(M.brand)}</b> <small>${esc2(techKindOne(M.kind))}</small>`}
+      ${M.other ? `<label class="fld"><span>New ${esc2(techKindOne(M.kind).toLowerCase())} — name (brand)</span><input value="${esc2(M.brand)}" oninput="billMatSt('${ctx}').brand=this.value"></label>
+        ${B.canBill ? `<label class="billradio"><input type="checkbox" ${M.keep !== false ? "checked" : ""} onchange="billMatSt('${ctx}').keep=this.checked"> Add it to the stock list as a new material</label>` : ""}` : `<b>${esc2(M.brand)}</b> <small>${esc2(techKindOne(M.kind))}</small>`}
       ${sizes.length ? `<div class="billchips" style="margin:6px 0">${sizes.map(function (x) {
         return `<button type="button" class="billchip${billStentKey(x.size) === billStentKey(f.size) ? " pick" : ""}" onclick="billMatSt('${ctx}').size=${JSON.stringify(x.size).replace(/"/g, "&quot;")};billMatSt('${ctx}').item='${esc2(x.id)}';render()">${esc2(x.size)} <small>${x.stock}</small></button>`;
       }).join("")}</div>` : ""}
@@ -18147,20 +18264,27 @@ function billMatHtml(ctx) {
   }
   return h + `</div>`;
 }
+function B0canBill() { return !!billSt().canBill; }
 function billMatKind(ctx, k) { const M = billMatSt(ctx); M.kind = M.kind === k ? "" : k; M.brand = ""; M.other = false; M.size = ""; M.item = ""; render(); }
 function billMatBrand(ctx, b) { const M = billMatSt(ctx); M.brand = b; M.other = !b; M.size = ""; M.item = ""; render(); }
 function billMatReset(ctx) { const B = billSt(); B[ctx === "bill" ? "matB" : "matU"] = null; if (ctx === "used") B.matOpen = false; render(); }
 function billMatAdd(ctx) {
   const M = billMatSt(ctx), c = billCurrentCase(); if (!c) return;
-  const brand = String(M.brand || "").trim(); if (!brand) { techSay("Choose or type the name (brand).", true); return; }
+  const brand = String(M.brand || "").trim(); if (!brand) { billToast("Choose or type the name (brand).", true); return; }
   const f = billSizeFix(M.size, M.kind), qty = Number(M.qty || 1);
   if (f.warn && f.warn !== "no size" && !(f.warn === "no length" && !INV_SIZED[M.kind])) {
     if (!confirm(brand + " " + (f.size || "") + ": " + f.warn + ". Add it anyway?")) return;
   } else if (f.warn === "no size" && !confirm(brand + " has no size. Add it without a size?")) return;
-  if (!(qty >= 1 && qty <= 50)) { techSay("How many: 1 to 50.", true); return; }
+  if (!(qty >= 1 && qty <= 50)) { billToast("How many: 1 to 50.", true); return; }
   if (qty > 5 && !confirm(qty + " × " + brand + " on one patient — is that right?")) return;
   // the stock item of that name and size, when there is one
   const it = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === brand && billStentKey(x.size) === billStentKey(f.size); })[0];
+  // 14.02: a new material, with the billing key: put on the stock list too (none in stock yet)
+  if (!it && M.other && B0canBill() && M.keep !== false) {
+    sheetApi("invSave", { op: { op: "add", kind: M.kind, brand: brand, size: f.size, units: 0, note: "added from Billing" }, by: S.cfg.userName || "" }, 45000)
+      .then(function (j) { techInvTake(j); billToast(j.said || "Added to the stock list."); render(); })
+      .catch(function (e) { if (!/already on the list/i.test(String(e && e.message))) billToast("Not added to the stock list: " + (e.message || e), true); });
+  }
   let p;
   if (ctx === "bill") p = billSave({ op: "add", item: it ? it.id : "", kind: M.kind, brand: brand, size: f.size, qty: qty, vendor: billVendorFor(brand, f.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
   else p = billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: M.kind, brand: brand, size: f.size, qty: qty, ox: !!M.ox }] });
@@ -18178,7 +18302,7 @@ function billMaterialsHtml(c, devs) {
     const ox = d.ox === "ox", isStent = d.kind === "stent";
     return `<div class="billrow${ox ? " ox" : ""}"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${ox ? ` <em class="billox">Ox</em>` : ""}</b>
       <small>${esc2([isStent ? "stent" : techKindOne(d.kind), d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : isStent ? "no barcode: " + (d.noBcWhy || "?") : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
-      <span class="billrowbtns">${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
+      <span class="billrowbtns">${!isStent && !ox && B.canBill ? (billIsBilled(c, d) ? `<span class="billdone">billed</span>` : `<button class="b small bill" onclick="billFromUsed('${esc2(d.id)}')" ${B.busy ? "disabled" : ""} title="Put it on this patient's bill">Bill →</button>`) : ""}${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
       <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button></span></div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, pick a stent from the stock list, or add by hand. Mark an item <b>Ox</b> where it applies.</p>`;
   if (B.scan) {
@@ -18268,8 +18392,8 @@ function billCopy(key) {
   const ids = key.split(","), reqs = billReqs().filter(function (r) { return ids.indexOf(r.id) >= 0; });
   const text = billMessage(reqs[0] ? reqs[0].vendor : "", reqs);
   const done = function () { billSt().copied = key; render(); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { techSay("Could not copy — take a screenshot of the box instead.", true); });
-  else techSay("Copy is not available on this browser — take a screenshot of the box instead.", true);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { billToast("Could not copy — take a screenshot of the box instead.", true); });
+  else billToast("Copy is not available on this browser — take a screenshot of the box instead.", true);
 }
 
 /* ---- Awaiting bill ---- */
@@ -18308,7 +18432,7 @@ function billAwaitHtml() {
 }
 function billRecSave() {
   const B = billSt(), R = B.rec; if (!R) return;
-  if (!String(R.billNo || "").trim()) { techSay("Type the bill number.", true); return; }
+  if (!String(R.billNo || "").trim()) { billToast("Type the bill number.", true); return; }
   billSave({ op: "received", id: R.id, billNo: R.billNo, billDate: R.billDate, stock: R.stock }).then(function (ok) { if (ok) { B.rec = null; render(); } });
 }
 
@@ -18348,22 +18472,38 @@ function billVendorsHtml() {
     return `<div class="billvend"><div class="billcasehd"><b>${esc2(v.name)}</b><span>${v.phone ? esc2(v.phone) : "no WhatsApp number"} · <button class="linkbtn" onclick="billVendorEdit(${i})">Change name or number</button></span></div>
       <div class="billlbl">Brands</div>
       <div class="billchips">${ps.length ? ps.map(function (p) { return `<span class="billchip on">${esc2(p)}</span>`; }).join("") : `<span class="hint">None linked yet.</span>`}</div>
-      <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Link a brand</span><input id="billLink${i}" list="billProds" placeholder="e.g. NC Rockstar" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
-        <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button></div>
+      ${B.linkOf === v.name ? billVendorBrandsHtml(v, i) : `<div class="btns"><button class="b" onclick="billSt().linkOf='${esc2(v.name).replace(/'/g, "")}';billSt().linkKind='balloon';render()">+ Link brands</button></div>`}
       ${ps.length ? (B.unlinkOf === v.name ? `<div class="billunlink"><label class="fld" style="flex:1 1 200px"><span>Unlink which brand from ${esc2(v.name)}?</span><select id="billUnl${i}"><option value="">Choose…</option>${ps.map(function (p, j) { return `<option value="${j}">${esc2(p)}</option>`; }).join("")}</select></label>
         <div class="btns"><button class="b" onclick="billUnlink(${i})" ${B.busy ? "disabled" : ""}>Unlink</button><button class="b" onclick="billSt().unlinkOf='';render()">Cancel</button></div></div>`
         : `<p class="hint" style="margin:6px 0 0"><button class="linkbtn" onclick="billSt().unlinkOf='${esc2(v.name).replace(/'/g, "")}';render()">Unlink a brand…</button></p>`) : ""}</div>`;
   }).join("") + `</div>`;
 }
+/* 14.02: the brands a vendor sends, chosen by tapping — by type, the way they are in the stock list */
+function billVendorBrandsHtml(v, i) {
+  const B = billSt(), kinds = INV_KINDS.filter(function (k) { return k.kind !== "contrast" && billMatItemsAll().some(function (x) { return x.kind === k.kind; }); });
+  const kind = B.linkKind || (kinds[0] && kinds[0].kind) || "balloon";
+  const n = function (x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+  const owner = {}; (B.data.vendors || []).forEach(function (x) { billProducts(x).forEach(function (p) { owner[n(p)] = x.name; }); });
+  const brands = []; billMatItemsAll().filter(function (x) { return x.kind === kind; }).forEach(function (x) { if (brands.indexOf(x.brand) < 0) brands.push(x.brand); });
+  return `<div class="billlinkbox"><div class="billlbl">Tap a brand to link it to ${esc2(v.name)}</div>
+    <div class="billchips billkinds">${kinds.map(function (k) { return `<button type="button" class="billchip${kind === k.kind ? " pick" : ""}" style="--kc:${k.color}" onclick="billSt().linkKind='${k.kind}';render()">${esc2(k.label)}</button>`; }).join("")}</div>
+    <div class="billchips" style="margin-top:6px">${brands.sort().map(function (b) {
+      const who = owner[n(b)];
+      if (who === v.name) return `<span class="billchip on">✓ ${esc2(b)}</span>`;
+      return `<button type="button" class="billchip" onclick="billLink(${i},${JSON.stringify(b).replace(/"/g, "&quot;")})" ${B.busy ? "disabled" : ""}>+ ${esc2(b)}${who ? ` <small>(${esc2(who)})</small>` : ""}</button>`;
+    }).join("") || `<span class="hint">None of this type on the stock list.</span>`}</div>
+    <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Or type a brand</span><input id="billLink${i}" list="billProds" placeholder="e.g. NC Rockstar" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
+      <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button><button class="b" onclick="billSt().linkOf='';render()">Done</button></div></div>`;
+}
 function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, was: v.name }; render(); }
 function billVendorSave() {
   const f = billSt().vform; if (!f) return;
-  if (!String(f.name || "").trim()) { techSay("Type the vendor's name.", true); return; }
+  if (!String(f.name || "").trim()) { billToast("Type the vendor's name.", true); return; }
   billSave({ op: "vendor", name: f.name, phone: f.phone, was: f.was }).then(function (ok) { if (ok) { billSt().vform = null; render(); } });
 }
-function billLink(i) {
+function billLink(i, brand) {
   const v = (billSt().data.vendors || [])[i], el = document.getElementById("billLink" + i);
-  let p = el ? String(el.value || "").trim() : "";
+  let p = brand != null ? String(brand) : el ? String(el.value || "").trim() : "";
   if (!v || !p) return;
   // brands only: "NC Rockstar 3.5x12" typed is linked as NC Rockstar
   const n = function (x) { return String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
@@ -19366,6 +19506,14 @@ async function techThumbsLoad() {
 document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && TV.el) techPhotoClose(); });
 
 /* ---------------- Settings: the technicians' key ---------------- */
+async function billKeyMake() {
+  const el = document.getElementById("billKeysNew"), v = el ? String(el.value || "").trim() : "";
+  if (!confirm(v ? "Make these the billing keys in the shared sheet? Any billing key set before stops working." : "The box is empty: remove every billing key? Nobody will see billing until keys are set again.")) return;
+  try {
+    const r = await sheetApi("billKeySet", { newBillKeys: v }, 20000);
+    flash("ok", r.billSet ? r.n + " billing key" + (r.n === 1 ? "" : "s") + " set. Each person puts theirs in Settings → Billing key." : "The billing keys were removed.");
+  } catch (e) { flash("err", "Could not set the billing keys: " + (e.message || e)); }
+}
 async function techKeyMake() {
   const k = String(S.cfg.techKey || "").trim();
   if (k && k === String(S.cfg.editKey || "").trim()) { flash("err", "The technicians' key must differ from the edit key — it would let them edit cases too."); return; }

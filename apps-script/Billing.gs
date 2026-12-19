@@ -317,6 +317,8 @@ function caseDevLearned_(rows) {
   rows.forEach(function (o) { if (o.status !== "removed" && /^\d{14}$/.test(o.gtin) && o.brand) m["G:" + o.gtin] = { kind: o.kind, brand: o.brand, size: o.size }; });
   return m;
 }
+/* 14.02: what the technicians' key alone may read — the materials used of each case */
+function billGetUsed_() { var cd = caseDevGet_(); return { requests: [], vendors: [], log: [], caseDevices: cd.caseDevices, learned: cd.learned }; }
 function caseDevGet_() {
   var rows = caseDevRows_();
   var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
