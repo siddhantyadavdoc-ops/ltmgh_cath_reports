@@ -440,6 +440,29 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .chkline.bad .chksays input{border-color:#e3a5a0;background:#fff}
 .chkmk.ok{color:#2e7d32}.chkmk.bad{color:#c62828}
 @media (hover:none){.chkzonehd small{display:none}}
+.chkgrid{display:block}.chkside{display:none}
+@media (min-width:1100px){.chkgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}.chkside{display:block;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}.chksidebar,.chksidebtn{display:none!important}}
+@media (max-width:1099px){.chkside.open{display:block;position:fixed;z-index:9990;right:0;top:0;bottom:0;width:min(92vw,420px);background:var(--paper,#fff);box-shadow:-8px 0 30px rgba(0,0,0,.25);overflow:auto;padding:0 12px 16px}.chkside.open.full{width:100vw}}
+.chksidebar{position:sticky;top:0;background:inherit;display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair);margin-bottom:8px;z-index:1}.chksidebar span{display:flex;gap:6px}
+.chksidein .billpanel{margin:8px 0}.chksidehd b{display:block;font-size:16px}.chksidehd span{color:var(--steel);font-size:13px}
+.chksrow{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)}.chksrow small{color:var(--steel);font-size:12px}
+.chktopbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chktray{border:1px solid var(--hair);border-radius:12px;padding:10px 12px;margin:8px 0 12px;background:#fff}
+.chktrayhd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.chktrayhd b{flex:1}
+.chktraygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.chktcard{display:flex;gap:10px;align-items:center;border:1px solid var(--hair);border-left:4px solid #b9c3cf;border-radius:10px;padding:8px;cursor:pointer;background:#fafbfc}
+.chktcard.ok{border-left-color:#2e7d32}.chktcard.bad{border-left-color:#c62828}.chktcard:hover{background:#f1f5fa}
+.chktthumb{width:56px;height:56px;flex:0 0 56px;border-radius:6px;overflow:hidden;background:#eef1f4;display:flex;align-items:center;justify-content:center;color:var(--steel)}.chktthumb img{width:100%;height:100%;object-fit:cover;object-position:top}
+.chktbody{flex:1;min-width:0}.chktbody b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chktbody small{display:block;color:var(--steel);font-size:12px}
+.chktcount{display:flex;gap:10px;font-size:13px;margin-top:2px}.chktcount em{font-style:normal;display:inline-flex;align-items:center;gap:3px;font-weight:600}.chktcount .g{color:#2e7d32}.chktcount .r{color:#c62828}.chktcount .ic{width:14px;height:14px}.chktcount i{color:var(--steel);font-size:12px}
+.chkmodal{position:fixed;inset:0;background:rgba(20,24,30,.45);z-index:9995;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px}
+.chkcompose{background:var(--paper,#fff);border-radius:14px;padding:14px 16px;width:min(680px,100%);box-shadow:0 12px 40px rgba(0,0,0,.3)}
+@media (max-width:600px){.chkmodal{padding:0}.chkcompose{border-radius:0;min-height:100vh}}
+.chkchd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.chkchd b{display:flex;align-items:center;gap:8px;font-size:16px}
+.seg.small button{padding:7px 12px;font-size:13.5px}
+.chkmsg{margin:10px 0}.chkmsghd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.chkmsghd b{font-size:13.5px}
+.chkmsg textarea{width:100%;font:inherit;font-size:13.5px;line-height:1.45;padding:9px 10px;border:1px solid var(--hair);border-radius:8px;resize:vertical;box-sizing:border-box}
+.chkbackbar{margin:0 0 10px}
 .chksearch{margin:8px 0}
 .chkitems{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chkitems span{background:#fff4dc;border:1px solid #f0d9a8;border-radius:999px;padding:2px 9px;font-size:12.5px}
 .chkflags{margin:6px 0 4px 18px;padding:0;font-size:13px;color:#8a4b00}
@@ -17746,7 +17769,7 @@ function billCases() {
   billAdded().forEach(function (x) { add(x.ptcaNo, x.patient, x.date, "", false); });
   const cut = techIsoAdd(techTodayIso(), -21);
   return Object.keys(cases).map(function (k) { return cases[k]; })
-    .filter(function (c) { return !c.date || c.date >= cut; })
+    .filter(function (c) { return !c.date || c.date >= cut || c.key === billSt().caseKey; })
     .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.ptcaNo).localeCompare(String(a.ptcaNo)); })
     .slice(0, 40);
 }
@@ -17776,6 +17799,7 @@ function billHtml() {
     }).join("")}</div>`
     : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>`;
   if (B.err) h += `<div class="warn err">${esc2(B.err)}</div>`;
+  if (B.view === "case" && B.chkBack) h += `<div class="chkbackbar"><button class="b primary" onclick="chkBackToBill()">${chkIc("back")}Back to the bill of ${esc2(B.chkBack.patient || "this patient")}</button></div>`;
   if (B.view === "send") h += billSendHtml();
   else if (B.view === "await") h += billAwaitHtml();
   else if (B.view === "check") h += billCheckHtml();
@@ -18507,20 +18531,35 @@ const CHK_IC = {
 };
 function chkIc(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHK_IC[n] || ""}</svg>`; }
 /* a screenshot pasted (Ctrl+V) or a file dropped anywhere on Check bills: checked at once, on this device */
-async function chkTakeFile(f) {
-  if (!f) return;
-  let img;
-  try { img = await techImageFrom(f, 2000); }
-  catch (e) { billToast("That file could not be read: " + (e.message || e), true); return; }
+async function chkTakeFile(f) { return chkTakeFiles([f]); }
+/* one bill: opened straight away. Several: each becomes a card in "Bills just added", read and
+   matched one after another on this device; open any of them to look at it. */
+async function chkTakeFiles(list) {
+  list = Array.prototype.filter.call(list || [], function (f) { return f && (/^image\//.test(f.type) || /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || "")); });
+  if (!list.length) return;
   const B = billSt();
-  if (!B.chk) chkStart(null, img);
-  else { B.chk.file = img; B.chk.read = null; B.chk.localMsg = ""; B.chk.pages = null; B.chk.hl = null; render(); }
-  const K = billSt().chk;
-  await chkPrepPages(K);
+  if (list.length === 1 && (B.chk || !(B.chkTray && B.chkTray.length))) {
+    let img;
+    try { img = await techImageFrom(list[0], 2000); } catch (e) { billToast("That file could not be read: " + (e.message || e), true); return; }
+    if (!B.chk) chkStart(null, img);
+    else { Object.assign(B.chk, { file: img, read: null, localMsg: "", pages: null, hl: null, fileSent: false }); render(); }
+    const K = billSt().chk;
+    await chkPrepPages(K); render();
+    chkLocalK(K);
+    return;
+  }
+  B.chk = null; B.chkShow = B.chkShow || "open";
+  const tray = B.chkTray || (B.chkTray = []);
+  const ks = [];
+  for (const f of list) {
+    let img;
+    try { img = await techImageFrom(f, 2000); } catch (e) { billToast((f.name || "A file") + " could not be read.", true); continue; }
+    const K = chkNewK(null, img); K.tray = true; K.localMsg = "Waiting…"; tray.push(K); ks.push(K);
+  }
+  billToast(ks.length + " bill" + (ks.length === 1 ? "" : "s") + " added. Reading them on this device…", false);
   render();
-  chkLocal();
-}
-/* whose bill: the patient whose cath no. or whole name is on it (one only), from the bill's own words */
+  for (const K of ks) { await chkPrepPages(K); await chkLocalK(K); }
+}/* whose bill: the patient whose cath no. or whole name is on it (one only), from the bill's own words */
 function chkGuessPatient(K) {
   const words = [];
   (K.pages || []).forEach(function (p) { (p.words || []).forEach(function (w) { words.push(String(w.t || "")); }); });
@@ -18539,15 +18578,17 @@ if (!window.__chkPaste) {
   document.addEventListener("paste", function (e) {
     if (!chkOnPage()) return;
     const items = (e.clipboardData && e.clipboardData.items) || [];
-    for (const it of items) if (it.kind === "file" && /^image\//.test(it.type)) { e.preventDefault(); chkTakeFile(it.getAsFile()); return; }
+    const fs = [];
+    for (const it of items) if (it.kind === "file" && (/^image\//.test(it.type) || /pdf/.test(it.type))) fs.push(it.getAsFile());
+    if (fs.length) { e.preventDefault(); chkTakeFiles(fs); }
   });
   document.addEventListener("dragover", function (e) { if (chkOnPage()) { e.preventDefault(); document.body.classList.add("chkdrag"); } });
   document.addEventListener("dragleave", function (e) { if (!e.relatedTarget) document.body.classList.remove("chkdrag"); });
   document.addEventListener("drop", function (e) {
     document.body.classList.remove("chkdrag");
     if (!chkOnPage()) return;
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f && (/^image\//.test(f.type) || /pdf/.test(f.type))) { e.preventDefault(); chkTakeFile(f); }
+    const fs = e.dataTransfer && e.dataTransfer.files;
+    if (fs && fs.length) { e.preventDefault(); chkTakeFiles(fs); }
   });
 }
 function billChecks() { const B = billSt(); return (B.data && B.data.checks) || []; }
@@ -18616,16 +18657,16 @@ function chkRefresh() {
 
 function billCheckHtml() {
   const B = billSt();
-  if (B.chk) return chkEditHtml();
+  if (B.chk) return chkEditWrap();
   const checks = billChecks();
   const n = function (st) { return checks.filter(function (c) { return c.state === st; }).length; };
   const show = B.chkShow || "open";
   let h = `
     <input type="file" accept="image/*" capture="environment" id="chkcam" hidden onchange="chkPick(this,true)">
-    <input type="file" accept="image/*,application/pdf,.pdf" id="chkfile" hidden onchange="chkPick(this,true)">
-    <div class="chkzone"><span class="chkzonehd">${chkIc("paste")}<span><b>Paste a screenshot of the bill</b><small>Ctrl+V anywhere here, or drop the file. Checked at once on this device, no Gemini.</small></span></span>
+    <input type="file" accept="image/*,application/pdf,.pdf" id="chkfile" multiple hidden onchange="chkPick(this,true)">
+    <div class="chkzone"><span class="chkzonehd">${chkIc("paste")}<span><b>Paste screenshots of bills</b><small>Ctrl+V anywhere here, or drop one or many files. Checked at once on this device, no Gemini.</small></span></span>
       <div class="btns" style="margin:0"><button class="b primary" onclick="document.getElementById('chkcam').click()">${chkIc("camera")}Photo</button>
-      <button class="b" onclick="document.getElementById('chkfile').click()">${chkIc("file")}PDF or image</button>
+      <button class="b" onclick="document.getElementById('chkfile').click()">${chkIc("file")}PDFs or images</button>
       <button class="b" onclick="chkStart(null)">${chkIc("edit")}By eye</button></div></div>
     <div class="tabs small" style="margin-top:10px">
       <button class="tab${show === "open" ? " on" : ""}" onclick="billSt().chkShow='open';render()">Waiting for a bill (${chkPatients().filter(function (p) { return !chkFor(p); }).length})</button>
@@ -18634,9 +18675,10 @@ function billCheckHtml() {
       <button class="tab${show === "accepted" ? " on" : ""}" onclick="billSt().chkShow='accepted';render()">Final bill to come (${n("accepted")})</button>
       <button class="tab${show === "final" ? " on" : ""}" onclick="billSt().chkShow='final';render()">Done</button></div>`;
   if (B.chkWa) h += `<div class="warn"><a class="b primary" href="${esc2(B.chkWa)}" target="_blank" rel="noopener" onclick="billSt().chkWa='';setTimeout(render,300)">Open WhatsApp to send the corrections</a></div>`;
+  h += chkTrayHtml();
   h += chkSearchHtml("chkQ");
   chkWarm();
-  return h + `<div id="chkList">${chkListHtml()}</div>`;
+  return h + `<div id="chkList">${chkListHtml()}</div>` + (B.chkCompose ? `<div class="chkmodal">${chkComposeHtml()}</div>` : "");
 }
 /* the check already made for a patient's bill from this vendor */
 function chkFor(p) {
@@ -18666,11 +18708,16 @@ function chkListHtml() {
       ${c.state === "correction" && fl.length ? `<ul class="chkflags">${fl.map(function (x) { return `<li><b>${esc2(CHK_LAB[x.f] || x.f)}${x.what ? " (" + esc2(x.what) + ")" : ""}</b>: ${x.f === "extra" ? esc2(x.bill) + " is on the bill but was not billed to this patient" : "bill says " + esc2(x.bill || "—") + ", should be " + esc2(x.ours || "—")}</li>`; }).join("")}</ul>` : ""}
       <small>${esc2(c.updatedBy)} · ${d === 0 ? "today" : d + " day" + (d === 1 ? "" : "s") + " ago"}${chkFileLinks(c)}</small>
       <div class="btns">${c.state === "checking" ? `<button class="b primary" onclick="chkOpen('${esc2(c.id)}')">Check</button>` : ""}
-        ${c.state === "correction" ? `<button class="b primary" onclick="chkOpen('${esc2(c.id)}',{newRound:true})">Corrected bill came</button>${c.vendor ? `<a class="b" href="${esc2(billWa(c.vendor, chkWaText(c, fl)))}" target="_blank" rel="noopener">Send again</a>` : ""}` : ""}
+        ${c.state === "correction" ? `<button class="b primary" onclick="chkOpen('${esc2(c.id)}',{newRound:true})">Corrected bill came</button><button class="b" onclick="chkComposeFor('${esc2(c.id)}')">${chkIc("paste")}Copy the correction text</button>` : ""}
         ${c.state === "accepted" ? `<button class="b primary" onclick="chkOpen('${esc2(c.id)}',{final:true})">Final bill came</button><button class="b" onclick="chkOpen('${esc2(c.id)}')">View</button>` : ""}
         ${c.state === "final" ? `<button class="b" onclick="chkOpen('${esc2(c.id)}',{view:true})">View</button>` : ""}
         ${c.state !== "final" ? `<button class="linkbtn" onclick="chkRemove('${esc2(c.id)}')">Remove</button>` : ""}</div></div>`;
   }).join("") + `</div>`;
+}
+function chkComposeFor(id) {
+  const c = billChecks().filter(function (x) { return x.id === id; })[0]; if (!c) return;
+  let fl = []; try { fl = JSON.parse(c.flags || "[]"); } catch (e) {}
+  chkComposeOpen([Object.assign({}, c, { flagsSaved: fl, state: "correction" })]);
 }
 function chkFileLinks(c) {
   const ids = String(c.files || "").split(/\s+/).filter(Boolean);
@@ -18686,11 +18733,15 @@ function chkWaText(c, flags) {
 
 /* ---- the check itself ---- */
 function chkStart(pkey, file) {
-  const B = billSt(), p = pkey ? chkPatients().filter(function (x) { return x.key === pkey; })[0] : null;
-  B.chk = { id: "", mode: "draft", file: file || null, vendor: p ? p.vendor : "", patient: p ? p.patient : "", ptcaNo: p ? p.ptcaNo : "", cathNo: p ? p.cathNo : "",
-    procDate: p ? String(p.date || "").slice(0, 10) : "", billNo: "", billDate: "", requests: p ? p.reqs.map(function (r) { return r.id; }) : [], says: {}, marks: {}, extra: [], read: null, busy: false, pick: !p };
-  if (!p) B.chkP = null;
+  const B = billSt();
+  B.chk = chkNewK(pkey, file);
+  if (!pkey) B.chkP = null;
   render();
+}
+function chkNewK(pkey, file) {
+  const p = pkey ? chkPatients().filter(function (x) { return x.key === pkey; })[0] : null;
+  return { id: "", mode: "draft", file: file || null, vendor: p ? p.vendor : "", patient: p ? p.patient : "", ptcaNo: p ? p.ptcaNo : "", cathNo: p ? p.cathNo : "",
+    procDate: p ? String(p.date || "").slice(0, 10) : "", billNo: "", billDate: "", requests: p ? p.reqs.map(function (r) { return r.id; }) : [], says: {}, marks: {}, extra: [], read: null, busy: false, pick: !p };
 }
 function chkOpen(id, how) {
   const B = billSt(), c = billChecks().filter(function (x) { return x.id === id; })[0]; if (!c) return;
@@ -18710,9 +18761,9 @@ function chkOpen(id, how) {
   chkLoadKept(B.chk);
 }
 async function chkPick(input) {
-  const f = input.files && input.files[0];
+  const fs = Array.prototype.slice.call(input.files || []);
   input.value = "";
-  if (f) await chkTakeFile(f);
+  if (fs.length) await chkTakeFiles(fs);
 }
 function chkReqs(K) { const all = billReqs(); return K.requests.map(function (id) { return all.filter(function (r) { return r.id === id; })[0]; }).filter(Boolean); }
 /* the lines to tick: the patient's details, then each item billed to them */
@@ -18767,7 +18818,7 @@ function chkEditHtml() {
     return h;
   }
   h += `<div class="billcasetop"><div><b>${esc2(K.patient || "?")}</b><span>${esc2([K.vendor, K.state ? (CHK_STATE[K.state] || [K.state])[0] : ""].filter(Boolean).join(" · "))}</span></div>
-    ${!K.id ? `<button class="linkbtn" onclick="billSt().chk.pick=true;render()">Change patient</button>` : ""}</div>`;
+    <span class="chktopbtns"><button class="b chksidebtn" onclick="chkSidePop()">${chkIc("file")}Billed &amp; used</button>${!K.id ? `<button class="linkbtn" onclick="billSt().chk.pick=true;render()">Change patient</button>` : ""}</span></div>`;
   if (!K.vendor) {
     const vs = (B.data.vendors || []);
     h += `<label class="fld"><span>Vendor</span><select onchange="billSt().chk.vendor=this.value;render()"><option value="">Choose…</option>${vs.map(function (v) { return `<option>${esc2(v.name)}</option>`; }).join("")}</select></label>`;
@@ -18800,12 +18851,21 @@ function chkEditHtml() {
     h += `<div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Bill no. (if on it)</span><input value="${esc2(K.billNo || "")}" oninput="billSt().chk.billNo=this.value"></label>
       <label class="fld" style="flex:0 1 150px"><span>Bill date</span><input type="date" value="${esc2(K.billDate || "")}" oninput="billSt().chk.billDate=this.value"></label></div>`;
   }
-  h += `<div class="chkfoot">${bad ? `<button class="b chkflag" onclick="chkSave('flag')" ${K.busy ? "disabled" : ""}>${chkIc("send")}Flag ${bad} correction${bad === 1 ? "" : "s"} & send to ${esc2(K.vendor || "vendor")}</button>`
+  h += `<div class="chkfoot">${bad ? `<button class="b chkflag" onclick="chkSave('flag')" ${K.busy ? "disabled" : ""}>${chkIc("send")}${bad} correction${bad === 1 ? "" : "s"} · write the message</button>`
       : K.mode === "final" ? `<button class="b primary" onclick="chkFinal()" ${K.busy || open ? "disabled" : ""}>${chkIc("check")}Final bill right · receive ${chkReqs(K).length} item${chkReqs(K).length === 1 ? "" : "s"}</button>`
       : `<button class="b primary" onclick="chkSave('accept')" ${K.busy || open ? "disabled" : ""}>${chkIc("check")}Accept the bill</button>`}
     ${K.mode !== "final" ? `<button class="b" onclick="chkSave('save')" ${K.busy ? "disabled" : ""}>Save for later</button>` : ""}
     ${open && !bad ? `<span class="hint" style="margin:0">${open} line${open === 1 ? "" : "s"} still to tick</span>` : ""}</div>`;
   return h + chkHistoryHtml(K);
+}
+/* the check with the patient's billed and used lists beside it (desktop), or in a pop-up (phone) */
+function chkEditWrap() {
+  const B = billSt(), K = B.chk;
+  const main = chkEditHtml(), side = chkSideHtml(K);
+  let h = side ? `<div class="chkgrid"><div class="chkmain">${main}</div><aside class="chkside${B.chkSide ? " open " + B.chkSide : ""}">
+      <div class="chksidebar"><b>Billed &amp; used</b><span><button class="b icon" onclick="chkSidePop(billSt().chkSide==='full'?'pop':'full')" aria-label="Full page">${B.chkSide === "full" ? "Smaller" : "Full page"}</button><button class="b icon" onclick="chkSidePop('close')" aria-label="Close">${chkIc("x")}</button></span></div>${side}</aside></div>` : main;
+  if (B.chkCompose) h += `<div class="chkmodal">${chkComposeHtml()}</div>`;
+  return h;
 }
 function chkHistoryHtml(K) {
   if (!K.id) return "";
@@ -18881,11 +18941,11 @@ function chkFlags(K) {
   K.extra.forEach(function (x) { if (String(x).trim()) out.push({ f: "extra", what: "", bill: String(x).trim(), ours: "not billed to this patient" }); });
   return out;
 }
-async function chkCall(op) {
-  const B = billSt(), K = B.chk || { };
+async function chkCall(op, Kx) {
+  const B = billSt(), K = Kx || B.chk || { };
   if (!String(S.cfg.userName || "").trim()) { billToast("Put your name in Settings (Your name) first, so the log says who checked it.", true); return null; }
   if (B.chkBusy) return null;
-  B.chkBusy = true; K.busy = true; if (B.chk) render();
+  B.chkBusy = true; K.busy = true; render();
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 150000);
     B.canBill = !!j.canBill;
@@ -18898,24 +18958,23 @@ async function chkCall(op) {
 }
 async function chkSave(result) {
   const B = billSt(), K = B.chk; if (!K || K.busy) return;
-  const flags = chkFlags(K);
-  // the WhatsApp window opens at the tap (a phone blocks it after waiting for the sheet)
-  let win = null;
-  if (result === "flag" && K.vendor && billVendor(K.vendor) && billVendor(K.vendor).phone) { try { win = window.open("about:blank", "_blank"); } catch (e) {} }
-  const r = K.read ? { bill: K.read.bill, items: (K.read.items || []).map(function (x) { return { brand: x.brand, description: x.description, size: x.size, dia: x.dia, len: x.len, qty: x.qty }; }), model: K.read.model } : null;
-  const op = { op: "checkSave", id: K.id || "", newRound: !!K.newRound, vendor: K.vendor, patient: K.patient, cathNo: K.cathNo || chkCathOf(K.ptcaNo), ptcaNo: K.ptcaNo, procDate: K.procDate,
-    billNo: K.billNo, billDate: K.billDate, requests: K.requests, flags: flags, result: result, read: r,
-    file: K.file && !K.fileSent ? { b64: K.file.b64, mime: K.file.mime, name: K.file.name || "" } : null };
-  const j = await chkCall(op);
-  if (!j) { if (win) try { win.close(); } catch (e) {} return; }
-  if (result === "flag") {
-    const c = billChecks().filter(function (x) { return x.id === j.checkId; })[0] || K;
-    const url = billWa(K.vendor, chkWaText(c, flags));
-    if (win) win.location.href = url; else if (K.vendor) B.chkWa = url;
-  }
-  if (result === "save") { K.id = j.checkId; K.fileSent = true; K.newRound = false; render(); return; }
-  B.chk = null; B.chkShow = result === "flag" ? "correction" : "accepted";
+  if (result === "flag") { chkComposeOpen([K]); return; }
+  const j = await chkSaveK(K, result);
+  if (!j) return;
+  if (result === "save") { render(); return; }
+  chkTrayDone(K);
+  B.chk = null; B.chkShow = "accepted";
   render();
+}
+async function chkSaveK(K, result, note) {
+  const flags = chkFlags(K);
+  const r = K.read && !K.read.local ? { bill: K.read.bill, items: (K.read.items || []).map(function (x) { return { brand: x.brand, description: x.description, size: x.size, dia: x.dia, len: x.len, qty: x.qty }; }), model: K.read.model } : null;
+  const op = { op: "checkSave", id: K.id || "", newRound: !!K.newRound, vendor: K.vendor, patient: K.patient, cathNo: K.cathNo || chkCathOf(K.ptcaNo), ptcaNo: K.ptcaNo, procDate: K.procDate,
+    billNo: K.billNo, billDate: K.billDate, requests: K.requests, flags: flags, result: result, read: r, note: note != null ? note : undefined,
+    file: K.file && !K.fileSent ? { b64: K.file.b64, mime: K.file.mime, name: K.file.name || "" } : null };
+  const j = await chkCall(op, K);
+  if (j) { K.id = j.checkId; K.fileSent = true; K.newRound = false; }
+  return j;
 }
 async function chkFinal() {
   const B = billSt(), K = B.chk; if (!K || K.busy) return;
@@ -19008,8 +19067,9 @@ function chkWarm() {
   const go = function () { tessWorker().catch(function () {}); loadPdfJs().catch(function () {}); };
   if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 800);
 }
-async function chkLocal() {
-  const K = billSt().chk; if (!K || !K.file || K.busy) return;
+function chkLocal() { return chkLocalK(billSt().chk); }
+async function chkLocalK(K) {
+  if (!K || !K.file || K.busy) return;
   K.busy = "local"; K.localMsg = "Checking the bill…"; render();
   const t0 = Date.now();
   try {
@@ -19038,7 +19098,7 @@ async function chkLocal() {
   K.busy = false;
   render();
 }
-function chkMsg() { const el = document.getElementById("chkLocalMsg"); if (el) el.textContent = billSt().chk.localMsg || ""; }
+function chkMsg() { const K = billSt().chk; const el = document.getElementById("chkLocalMsg"); if (el && K) el.textContent = K.localMsg || ""; }
 /* every line of the check looked for among the bill's words. Found and the same: ✓, lit green.
    Found but different (another size, date, number or name next to its label): ✗, lit red, with
    what the bill says. Not on the bill at all: ✗ "not on the bill" (the PTCA no. only if the bill
@@ -19178,6 +19238,144 @@ function chkZoom(el) {
   ov.innerHTML = `<button class="b" onclick="this.parentNode.remove()">✕ Close</button><div class="chkzoomin">${el.innerHTML}</div>`;
   document.body.appendChild(ov);
 }
+
+/* ---- bills just added (several at once) ---- */
+function chkTrayHtml() {
+  const B = billSt(), tray = B.chkTray || [];
+  if (!tray.length) return "";
+  const flagged = tray.filter(function (K) { return !K.pick && chkFlags(K).length; });
+  return `<div class="chktray"><div class="chktrayhd"><b>Bills just added · ${tray.length}</b>
+      ${flagged.length > 1 ? `<button class="b" onclick="chkComposeOpen(billSt().chkTray.filter(function(K){return !K.pick&&chkFlags(K).length}))">${chkIc("send")}Corrections for all ${flagged.length}</button>` : ""}
+      <button class="linkbtn" onclick="if(confirm('Clear the bills just added? Nothing has been saved for them.')){billSt().chkTray=[];render()}">Clear</button></div>
+    <div class="chktraygrid">${tray.map(function (K, i) {
+      const rows = K.pick ? [] : chkRows(K), ok = rows.filter(function (r) { return K.marks[r.k] === "ok"; }).length, bad = rows.filter(function (r) { return K.marks[r.k] === "bad"; }).length;
+      const pg = (K.pages || [])[0];
+      return `<div class="chktcard${bad ? " bad" : ok && !bad ? " ok" : ""}" onclick="chkTrayOpen(${i})">
+        <div class="chktthumb">${pg ? `<img src="${pg.src || pg.url}" alt="">` : chkIc("file")}</div>
+        <div class="chktbody"><b>${esc2(K.pick ? "Whose bill?" : K.patient || "?")}</b>
+          <small>${esc2(K.pick ? (K.busy ? "Reading…" : "Choose the patient") : [K.cathNo ? "Cath " + K.cathNo : "", K.vendor].filter(Boolean).join(" · "))}</small>
+          <span class="chktcount">${K.busy ? `<i>${esc2(K.localMsg || "Reading…")}</i>` : K.pick ? "" : `<em class="g">${chkIc("check")}${ok}</em><em class="r">${chkIc("x")}${bad}</em>`}</span></div>
+        <button class="linkbtn" onclick="event.stopPropagation();billSt().chkTray.splice(${i},1);render()" aria-label="Remove">${chkIc("x")}</button></div>`;
+    }).join("")}</div></div>`;
+}
+function chkTrayOpen(i) { const B = billSt(), K = (B.chkTray || [])[i]; if (!K) return; B.chk = K; if (K.pick) B.chkP = null; render(); }
+function chkTrayDone(K) { const B = billSt(); if (B.chkTray) B.chkTray = B.chkTray.filter(function (x) { return x !== K; }); }
+
+/* ---- what was billed and used for this patient, beside the check ---- */
+function chkCaseOf(K) {
+  const key = billCaseKey(K.ptcaNo || K.cathNo, K.patient);
+  const c = billCases().filter(function (x) { return x.key === key; })[0];
+  return c || { key: key, patient: K.patient, ptcaNo: K.ptcaNo, date: K.procDate, stents: [], used: [] };
+}
+function chkSideHtml(K) {
+  if (K.pick) return "";
+  const c = chkCaseOf(K), devs = billCaseDevs(c), reqs = billReqs().filter(function (r) { return r.status !== "removed" && billCaseKey(r.ptcaNo, r.patient) === c.key; });
+  const st = billCaseStents(c, devs);
+  const by = function (r) { return [r.by, billDateShort(r.created)].filter(Boolean).join(", "); };
+  const used = devs.filter(function (d) { return d.kind !== "stent"; });
+  return `<div class="chksidein">
+    <div class="chksidehd"><b>${esc2(K.patient || "?")}</b><span>${esc2([K.cathNo ? "Cath " + K.cathNo : "", chkPtcaOf(K.ptcaNo) ? "PTCA " + chkPtcaOf(K.ptcaNo) : "", K.procDate ? billDateShort(K.procDate) : ""].filter(Boolean).join(" · "))}</span></div>
+    <section class="billpanel billed"><div class="billpanelhd"><b>Billed to this patient</b><span>what the senior tech added</span></div>
+      ${st.map(function (x) { return `<div class="chksrow"><span>${esc2(x.label)}</span><small>stent · ${esc2(x.from)}</small></div>`; }).join("")}
+      ${reqs.map(function (r) { return `<div class="chksrow"><span>${esc2(billLabel(r))}</span><small>${esc2([r.vendor, r.status, by(r)].filter(Boolean).join(" · "))}</small></div>`; }).join("") || (st.length ? "" : `<p class="hint">Nothing billed.</p>`)}</section>
+    <section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>
+      ${used.map(function (d) { return `<div class="chksrow"><span>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${d.ox ? " · Ox" : ""}</span><small>${esc2([d.by, billDateShort(d.t)].filter(Boolean).join(", "))}</small></div>`; }).join("") || `<p class="hint">Nothing entered under Actually used.</p>`}</section>
+    <div class="btns"><button class="b" onclick="chkOpenCase()">${chkIc("file")}Open the case page</button></div></div>`;
+}
+function chkSidePop(full) { const B = billSt(); B.chkSide = full === "close" ? "" : full ? "full" : "pop"; render(); }
+/* the case page itself (Actually used and Billed, editable), with a way back to the bill */
+function chkOpenCase() {
+  const B = billSt(), K = B.chk; if (!K) return;
+  const c = chkCaseOf(K);
+  B.chkBack = K; B.chkSide = "";
+  B.caseKey = c.key; B.adding = false; B.matOpen = false; B.matU = null; B.matB = null;
+  B.chk = null; B.view = "case";
+  render();
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+function chkBackToBill() { const B = billSt(); if (!B.chkBack) return; B.chk = B.chkBack; B.chkBack = null; B.view = "check"; render(); }
+
+/* ---- the correction text: all together, or one message per correction; each can be edited, then copied ---- */
+function chkComposeOpen(ks) {
+  const B = billSt();
+  ks = (ks || []).filter(Boolean);
+  if (!ks.length) return;
+  const items = ks.map(function (K) { return { K: K, flags: K.flagsSaved || chkFlags(K) }; }).filter(function (x) { return x.flags.length; });
+  if (!items.length) { billToast("Mark what is wrong first.", true); return; }
+  const C = { items: items, mode: "all", all: {}, each: [], copied: {} };
+  const vendors = [];
+  items.forEach(function (x) { const v = x.K.vendor || "Vendor"; if (vendors.indexOf(v) < 0) vendors.push(v); });
+  vendors.forEach(function (v) { C.all[v] = chkMsgAll(items.filter(function (x) { return (x.K.vendor || "Vendor") === v; })); });
+  items.forEach(function (x, i) { x.flags.forEach(function (f, j) { C.each.push({ i: i, j: j, vendor: x.K.vendor || "Vendor", text: chkMsgOne(x.K, f) }); }); });
+  B.chkCompose = C;
+  render();
+}
+function chkWho(K) { return (K.patient || "") + (K.cathNo || K.ptcaNo ? " (" + [K.cathNo || chkCathOf(K.ptcaNo) ? "Cath " + (K.cathNo || chkCathOf(K.ptcaNo)) : "", chkPtcaOf(K.ptcaNo) ? "PTCA AP" + chkPtcaOf(K.ptcaNo) : ""].filter(Boolean).join(", ") + ")" : "") + (K.procDate ? ", procedure " + techDate(K.procDate) : ""); }
+function chkFlagLine(f) {
+  return f.f === "extra" ? "\"" + f.bill + "\" is on the bill but was not used for this patient — please remove it"
+    : f.f === "missing" ? (f.ours || "An item") + " is missing from the bill — please add it"
+    : (CHK_LAB[f.f] || f.f) + ": the bill says \"" + (f.bill || "—") + "\", it should be \"" + (f.ours || "—") + "\"";
+}
+function chkMsgAll(items) {
+  const sign = "\n— " + (S.cfg.userName || "Cath lab") + ", LTMGH Cath Lab";
+  if (items.length === 1) {
+    const K = items[0].K;
+    return "Bill correction" + (K.billNo ? " — bill no. " + K.billNo : "") + "\nPatient: " + chkWho(K) + "\nPlease correct and send the bill again:\n"
+      + items[0].flags.map(function (f, i) { return (i + 1) + ". " + chkFlagLine(f); }).join("\n") + sign;
+  }
+  return "Bill corrections for " + items.length + " patients — please correct and send these bills again:\n"
+    + items.map(function (x, n) { return "\n" + (n + 1) + ") " + chkWho(x.K) + (x.K.billNo ? " — bill no. " + x.K.billNo : "") + "\n" + x.flags.map(function (f) { return "   • " + chkFlagLine(f); }).join("\n"); }).join("\n") + "\n" + sign;
+}
+function chkMsgOne(K, f) { return "Bill correction — " + chkWho(K) + (K.billNo ? ", bill no. " + K.billNo : "") + ":\n" + chkFlagLine(f) + "\nPlease send the corrected bill.\n— " + (S.cfg.userName || "Cath lab"); }
+function chkComposeHtml() {
+  const B = billSt(), C = B.chkCompose; if (!C) return "";
+  const saved = C.items.every(function (x) { return x.K.id && x.K.state === "correction" && !x.K.dirty; });
+  let h = `<div class="chkcompose"><div class="chkchd"><b>${chkIc("send")}Corrections to send</b><button class="b icon" onclick="billSt().chkCompose=null;render()" aria-label="Close">${chkIc("x")}</button></div>
+    <div class="seg small"><button class="${C.mode === "all" ? "on" : ""}" onclick="billSt().chkCompose.mode='all';render()">All together</button><button class="${C.mode === "each" ? "on" : ""}" onclick="billSt().chkCompose.mode='each';render()">One by one (${C.each.length})</button></div>
+    <p class="hint">Edit the text if needed, copy it and paste it in the vendor's WhatsApp chat.</p>`;
+  if (C.mode === "all") {
+    h += Object.keys(C.all).map(function (v, n) {
+      return `<div class="chkmsg"><div class="chkmsghd"><b>To ${esc2(v)}</b><button class="b${C.copied["a" + n] ? "" : " primary"}" onclick="chkCopy('a${n}', document.getElementById('chkA${n}').value)">${chkIc(C.copied["a" + n] ? "check" : "paste")}${C.copied["a" + n] ? "Copied" : "Copy"}</button></div>
+        <textarea id="chkA${n}" rows="${Math.min(22, Math.ceil(C.all[v].length / 48) + C.all[v].split("\n").length)}" oninput="billSt().chkCompose.all[${JSON.stringify(v).replace(/"/g, "&quot;")}]=this.value">${esc2(C.all[v])}</textarea></div>`;
+    }).join("");
+  } else {
+    h += C.each.map(function (e, n) {
+      return `<div class="chkmsg"><div class="chkmsghd"><b>${n + 1}. To ${esc2(e.vendor)} · ${esc2(C.items[e.i].K.patient || "")}</b><button class="b${C.copied["e" + n] ? "" : " primary"}" onclick="chkCopy('e${n}', document.getElementById('chkE${n}').value)">${chkIc(C.copied["e" + n] ? "check" : "paste")}${C.copied["e" + n] ? "Copied" : "Copy"}</button></div>
+        <textarea id="chkE${n}" rows="${Math.min(10, Math.ceil(e.text.length / 48) + e.text.split("\n").length)}" oninput="billSt().chkCompose.each[${n}].text=this.value">${esc2(e.text)}</textarea></div>`;
+    }).join("");
+  }
+  h += `<div class="chkfoot">${saved ? `<span class="hint" style="margin:0">Saved as “Correction asked”.</span><button class="b" onclick="billSt().chkCompose=null;render()">Done</button>`
+    : `<button class="b chkflag" onclick="chkComposeSave()" ${B.chkBusy ? "disabled" : ""}>${chkIc("check")}Sent — save as “Correction asked”${C.items.length > 1 ? " (" + C.items.length + " bills)" : ""}</button>`}</div></div>`;
+  return h;
+}
+async function chkCopy(key, text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    try { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch (e2) {}
+  }
+  const C = billSt().chkCompose; if (C) C.copied[key] = ok;
+  billToast(ok ? "Copied. Paste it in the vendor's WhatsApp chat." : "Could not copy: select the text and copy it by hand.", !ok);
+  render();
+}
+/* each bill in the message saved as flagged, with the text that went */
+async function chkComposeSave() {
+  const B = billSt(), C = B.chkCompose; if (!C) return;
+  const text = C.mode === "all" ? Object.keys(C.all).map(function (v) { return C.all[v]; }).join("\n\n") : C.each.map(function (e) { return e.text; }).join("\n\n");
+  let n = 0;
+  for (const x of C.items) {
+    if (x.K.id && x.K.state === "correction" && !x.K.dirty) { n++; continue; }
+    const j = await chkSaveK(x.K, "flag", cathClip(text, 380));
+    if (j) { n++; x.K.id = j.checkId; x.K.state = "correction"; x.K.dirty = false; chkTrayDone(x.K); }
+  }
+  if (n === C.items.length) {
+    B.chkCompose = null;
+    if (B.chk && C.items.some(function (x) { return x.K === B.chk; })) B.chk = null;
+    B.chkShow = "correction";
+    billToast(n + " bill" + (n === 1 ? "" : "s") + " saved as “Correction asked”.", false);
+  }
+  render();
+}
+function cathClip(t, n) { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
 
 /* ---- Log ---- */
 function billLogHtml() {
