@@ -313,7 +313,7 @@
  * "OT lists", and now "Batch scans", "Batch log", "Batch prompts".
  */
 
-var SCRIPT_VERSION = 13;   // 14.01: no change in this file (materials chosen by type, brand and size with forgiving size typing; Stents first in the menu); 14.00: no change in this file (the technicians open on Billing; adding a patient hides the one chosen before); 13.98: billing to patients — Billing.gs (Bill requests / Vendors / Billing log tabs; billGet, billSave): items billed to a patient, sent to the vendor on WhatsApp, the bill received adds the item to the stock; consignment stock-in waits for its bill; 13.82: the ECG import — ECG.gs beside this file, reached by ?app=ecg on the same URL (doGet/doPost hand those to it); site/ecg.html uploads the ICU PC's decoded ECGs, matches them to cases; 13.81: batchRetryAll — "Re-read all failed CAG / PTCA": every failed case of one type goes back to its inbox folder in one step, to be read in the next night scan (half-price queue as before); a case whose files housekeeping removed is skipped and named; 13.80: no change in this file (the menu's echo icon is an ultrasound sector); 13.79: no change in this file (echo proforma v2.2: the MV row has a MAC+ box, read as Mitral annular calcification; Calcified moved to the line below); 13.78: no change in this file (CAG v2.9 / PTCA v2.8 proformas: two edge markers per page, ids 68-83, add_edge_markers.py; the app's MARKER_NOTE names them); 13.77: no change in this file (echo proforma v2.1 with four ArUco corner markers, page codes 15-16, ids 60-67; the echo prompt told to ignore them); 13.76: no change in this file (echo: the CAG/PTCA hours by default, and the Drive folders Echo scans / Echo scan uploads / Echo processed / Echo training data); 13.75: no change in this file (the echo part gets Google's half-price batch queue for its night scans, in Echo.gs); 13.74: the echo scanner joins the app — Echo.gs beside this file, reached by ?app=echo on the same URL (doGet/doPost hand those to it); echo keeps its own key (ECHO_GEMINI_KEY), thinking level, cost log, accuracy log, training data and lock; 13.73: the technicians' page shows each kind's last 4 photos and opens their Drive folders (techFolders_, lastUps); 13.72: dayReturn — a device on a stock-out photo that was given back to the company (box "returned", not "used", and not compared with the sheets); a Retry button on every failed photo of the "Already uploaded" strip, and Retry all failed (stentRetryAll); Google answering 402 (prepaid credit used up) stops the run with a plain message and leaves the photos queued instead of failing them (batchGemini_ billing); 13.71: "Legend" on a sheet is Lineage, not Seguro (Dr Yadav, 3 Dec) — taken off Seguro and given to Lineage in the shared hardware list once (hwLegend3Dec_); 13.70: a PTCA's utilization sheet comes off the stock as soon as the scanner has read it (invScanApply, sent by the app from the readings: by "scanner", noted "not yet checked"); the residents' save replaces those entries — under its own case number, or the one the scanner read (INV_SCAN keeps which inbox case put which key); invScanMap lets the app see what is done; 13.69: learnGet — what the residents keep correcting, read from the Scan accuracy tab (learnBuild_: misread words by field, digits misread in dates and numbers, boxes ticked that the scan left empty, how often the app's own fixes were kept); accList counts no bookkeeping or formatting-only change (flagLog, a % sign) as a scanner error; 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
+var SCRIPT_VERSION = 13;   // 14.02: billing keys (BILL_KEYS, billKeySet; the technicians' key alone reads and adds the materials used only); balloon names merged once more (Tanzor / NC Tanzer → Tanzor NC, sy / guro / Nc Seguro / SEGURO NC / Seguro Pre, Post → Seguro NC, NC ROCKSTAR / 12ATM → NC Rockstar, Lineage Post / linege post dil → Lineage NC, Apex dottering → Apex; UM / Ultimaster 9ATM → Ultimaster Tansei; Runthro gh / Runthrough NC → Runthrough NS) with 13.97's merge, once (INV_MERGE_19DEC); 14.01: no change in this file (materials chosen by type, brand and size with forgiving size typing; Stents first in the menu); 14.00: no change in this file (the technicians open on Billing; adding a patient hides the one chosen before); 13.98: billing to patients — Billing.gs (Bill requests / Vendors / Billing log tabs; billGet, billSave): items billed to a patient, sent to the vendor on WhatsApp, the bill received adds the item to the stock; consignment stock-in waits for its bill; 13.97: stock-out photos — a day's photos compared with its sheets together, only the kinds a photo shows compared (guides / wires / sheaths / stents listed as not photographed), brands through invBrandCanon_ (Seguro NC = Seguro, Rockstar = NC Rockstar, Ultima = Ultima PC, Yukon (Choice) = Yukon Choice Swift, Biomin = Biomime Aura, Ultimaster = Ultimaster Tansei, a site before the name dropped, Runthrough's); Glutax / Elutex = the Elutax DEB (dcb kind, its sticker not a stent sticker); invMerge17Dec_ merges the inventory rows that are one device, once; 13.82: the ECG import — ECG.gs beside this file, reached by ?app=ecg on the same URL (doGet/doPost hand those to it); site/ecg.html uploads the ICU PC's decoded ECGs, matches them to cases; 13.81: batchRetryAll — "Re-read all failed CAG / PTCA": every failed case of one type goes back to its inbox folder in one step, to be read in the next night scan (half-price queue as before); a case whose files housekeeping removed is skipped and named; 13.80: no change in this file (the menu's echo icon is an ultrasound sector); 13.79: no change in this file (echo proforma v2.2: the MV row has a MAC+ box, read as Mitral annular calcification; Calcified moved to the line below); 13.78: no change in this file (CAG v2.9 / PTCA v2.8 proformas: two edge markers per page, ids 68-83, add_edge_markers.py; the app's MARKER_NOTE names them); 13.77: no change in this file (echo proforma v2.1 with four ArUco corner markers, page codes 15-16, ids 60-67; the echo prompt told to ignore them); 13.76: no change in this file (echo: the CAG/PTCA hours by default, and the Drive folders Echo scans / Echo scan uploads / Echo processed / Echo training data); 13.75: no change in this file (the echo part gets Google's half-price batch queue for its night scans, in Echo.gs); 13.74: the echo scanner joins the app — Echo.gs beside this file, reached by ?app=echo on the same URL (doGet/doPost hand those to it); echo keeps its own key (ECHO_GEMINI_KEY), thinking level, cost log, accuracy log, training data and lock; 13.73: the technicians' page shows each kind's last 4 photos and opens their Drive folders (techFolders_, lastUps); 13.72: dayReturn — a device on a stock-out photo that was given back to the company (box "returned", not "used", and not compared with the sheets); a Retry button on every failed photo of the "Already uploaded" strip, and Retry all failed (stentRetryAll); Google answering 402 (prepaid credit used up) stops the run with a plain message and leaves the photos queued instead of failing them (batchGemini_ billing); 13.71: "Legend" on a sheet is Lineage, not Seguro (Dr Yadav, 3 Dec) — taken off Seguro and given to Lineage in the shared hardware list once (hwLegend3Dec_); 13.70: a PTCA's utilization sheet comes off the stock as soon as the scanner has read it (invScanApply, sent by the app from the readings: by "scanner", noted "not yet checked"); the residents' save replaces those entries — under its own case number, or the one the scanner read (INV_SCAN keeps which inbox case put which key); invScanMap lets the app see what is done; 13.69: learnGet — what the residents keep correcting, read from the Scan accuracy tab (learnBuild_: misread words by field, digits misread in dates and numbers, boxes ticked that the scan left empty, how often the app's own fixes were kept); accList counts no bookkeeping or formatting-only change (flagLog, a % sign) as a scanner error; 13.68: stickers whose PTCA is read in the inbox but not saved are linked to that case; a saved sheet with no stent counts as a sheet; flag decisions kept in the training labels; 13.67: techStatus folder counts kept 90 s (they took ~12 s on every opening); 13.66: a device marked by an arrow or ditto from another vessel's column (app: sameAs) is recorded as reused with its own note; 13.65: registry/case/OT/roster reads no longer wait for the scanner's lock; list, batchList, invGet, stentList answered from the script cache until the sheet changes (respCached_); 13.64: balloon names merged once (invMerge2Dec_: NC→Seguro, NC RS→NC Rockstar, NC Trck→NC Trek, Tanzor→Tanzor NC, Lineage→Lineage NC, sequo→Seguro) and kept merged for new sheets (invBrandCanon_); the photo behind each inventory message is shown beside it (photoThumbs: Drive previews, 12 at a time; noSheet and day photos carry their file ids; recentUps = every upload of the last 3 days), and a photo uploaded before is caught (photoSeen, the "Photo fingerprints" tab, SHA-256 of the photo as taken); a used-instruments photo keeps what it shows (shown), and the newest three are checked again against the utilization sheets each time the inventory is opened (dayCheckLive_), with the day's PTCAs still waiting for their sheet (waiting) — so "sheets 0" clears once the sheets are saved. 13.63: no script change (the Gemini costs page: Last 24 h and 3 days, and From/To dates chosen by hand). 13.62: the scan accuracy log, and the "Scan training data" folder in the CAG Inbox (page images + labels.json per saved scanned case, inbox files copied before housekeeping removes them; TRAIN_OFF=1 stops it); - the "Scan accuracy" tab (accLog / accList): what the residents changed between the scanned report and the saved one, per sheet with its model and thinking level; each sheet the inbox scanner reads keeps the thinking level it was sent with and its route (Read by _think / _path). 13.61: no script change (scan screen redesign). 13.60: the Ultimaster shelf of 26 Nov (60 boxes) put right once — LOTs of stock_20261120-100045 re-read, a third 3.0 × 28 and a new 2.75 × 15 counted, the boxes of PTCA 2397 and 2411 marked used, Ultimaster uses counted from 20 Nov; a sticker photo's barcodes (read on the phone) are given to its stickers ("Scanned barcode", the LOT corrected by them) and every sticker — stent or any other device — marks its very box used (own number (91)/(93)/(21), serial, else LOT among boxes photographed by then); a barcode naming a box not in stock is flagged; a removed sticker gives its box back; the "Devices used" tab — every sticker (with its barcode and own number), every utilization-sheet line of every device, every device taken off by hand or matched on a used-instruments photo — kept for ever (never deleted: a record that goes is marked removed), with a filter, and searched from the app (devSearch). 13.58: no script change (scan screen: whole-case upload, then the tabs Upload page by page / Scan page by page NOW). 13.57: no script change (the app can upload a whole CAG or PTCA case file straight to Drive). 13.56: no script change (the app keeps photos as taken and sends nothing to Gemini until "Read now"). 13.55: caseUpload takes one PDF holding all of a case's sheets (stored once if sent twice); 13.54: caseUpload - the app's "Upload to Drive - read later" saves a case in the CAG or PTCA inbox folder for the night scan. 13.53: no script change (Dr. Abhinav Anand taken off the printed PTCA report). 13.52: the PTCA diagram sheet (heart drawing with the stent sticker) is its own slot qd — never read as the utilization report — and its Cath No. is one more PTCA-number source; caseStickers gives the review screen a case's technicians' stickers; CAG numbers are stored as number/year (2145/2026), a bare number taking the year of its CAG, the inbox cases flagged only for a missing year put right once. 13.51: a photo whose every box was read by barcode (known products) is read with no Gemini; the barcodes read on the phone (Photo barcodes tab) settle a box's LOT and expiry and, by its own (91)/(93) number, repeat or new; a LOT and expiry that do not fit are kept to check; the 24 Nov barcode corrections, once. 13.50: stock photos read for every instrument (foreground only, each box placed in the photo), per-item "Counts from" date, a folder per instrument. 13.49: a case's files are served without reading every row's readings, and the inbox list carries each case's file ids (the app fetches the pages ahead); a CAG proforma with no CAG number takes it from the diagram sheet, with a note. 13.48: the night runs send each case's sheets to Google's half-price batch queue (BATCH_HALF_PRICE, BATCH_QUEUE_HOURS); a CAG proforma in the PTCA folder (or the reverse) is read as what it is; the PTCA number is checked across the sheets and the CAG proforma's CAG number against its year; each page's token use is logged. 13.47 / 13.46: no script change. 13.45: stents are taken off the inventory from their stickers (a stent on a utilization sheet with no sticker is put to the technicians to accept or reject), IVUS, OCT and contrast have inventory kinds of their own, contrast and other items can be taken off by hand, and the department's hardware list is put on the inventory once. 13.44: the cath lab's technicians — their own key (TECH_KEY), the stent stickers read from the photos in "Stents uploads" (Stents / Stent uploads tabs, photos moved to "Stents scanned", the newest 200 kept), bills read and matched from the app, and the inventory (Inventory / Inventory moves tabs) that every saved PTCA's utilization sheet subtracts from, ox / oxy items excepted. 13.43: every request to a Gemini model has a time limit of its own (90 s; BATCH_FETCH_SEC), a model that does not answer is left alone for 30 minutes and the next one carries on, a run that Google still cuts off leaves its model alone for an hour, each case row is written through at once, and a scan started from the app is told when more work is left (more). 13.42: no script change (the app prints "Rockstar" as NC Rockstar and a stent's site code in words). 13.41: the Rosters tab also keeps the hardware list (key "hardware"). 13.40: the PTCA utilization sheet's copy is filed in Drive and its link kept on the PTCA row ("Utilization sheet image"). 13.39: no script change (white text on the Read by labels). 13.38: reserve 12 by default; the model that read each sheet is kept (Read by) and shown in the app. 13.37: automatic scans only in a night window (default 20:00–04:00 IST), keeping a reserve of requests for scans started from the app; the leftover reserve is spent in the 90 min before Google's daily reset
 var LEGACY_REG = "Registry", LES = "Lesions", OT = "OT lists";
 var OT_HEAD = ["Date", "Order", "Case id", "CAG No", "Name", "IPD/OPD No", "Age", "Sex",
                "Clinical Diagnosis", "Vessel disease", "Type", "Status", "Note", "Updated",
@@ -403,7 +403,10 @@ function handle(e) {
   if (action === "billGet") {
     try {
       if (!techAllowed(req.tkey)) return out({ ok: false, error: techRefused_(), canTech: false });
-      return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, billGet_()));
+      // 14.02: billing and vendors only with a billing key (the HOD's or the billing technician's); the
+      // technicians' key alone gets the materials used of each case, nothing of the bills or vendors
+      var canBill = billAllowed_(req.bkey);
+      return out(Object.assign({ ok: true, canTech: true, canBill: canBill, billSet: billKeyIsSet_(), v: SCRIPT_VERSION }, canBill ? billGet_() : billGetUsed_()));
     } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
   }
   if (action === "batchStatus" || action === "batchList" || action === "batchGet") {
@@ -439,7 +442,7 @@ function handle(e) {
     if (!lock.tryLock(25000)) return out({ ok: false, error: "The sheet is busy (the batch scanner is reading a case) — try again in a minute.", busy: true });
     if (action !== "whoami" && action !== "costList" && action !== "accList") dataGenBump_();   // 13.65: the cached reads are made again
     var canEdit = editAllowed(req.key);
-    var needEdit = { append: 1, remove: 1, otSave: 1, batchPrompts: 1, batchRetry: 1, batchRetryAll: 1, batchMark: 1, batchRunNow: 1, rosterSave: 1, batchDraft: 1, batchHousekeepSet: 1, batchScheduleSet: 1, techKeySet: 1 };
+    var needEdit = { append: 1, remove: 1, otSave: 1, batchPrompts: 1, batchRetry: 1, batchRetryAll: 1, batchMark: 1, batchRunNow: 1, rosterSave: 1, batchDraft: 1, batchHousekeepSet: 1, batchScheduleSet: 1, techKeySet: 1, billKeySet: 1 };
     if (needEdit[action] && !canEdit) return out({ ok: false, error: "This device is view-only. Add the edit key in Settings to make changes.", canEdit: false });
     // 13.44 — what changes the inventory or the stents needs the technicians' key
     // 13.70: the scanner's reading of a utilization sheet, sent by any phone with either key
@@ -486,7 +489,15 @@ function handle(e) {
       case "batchRunNow": { lock.releaseLock(); return out(Object.assign({ ok: true, canEdit: true, v: SCRIPT_VERSION }, batchTick({ fromApp: true, caseId: String(req.caseId || "") }))); }
       // 13.44 — the technicians' key, the inventory and the stents
       case "techKeySet": return out(Object.assign({ ok: true, canEdit: true, v: SCRIPT_VERSION }, techKeySet_(req)));
-      case "billSave": return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, billSave_(req)));
+      case "billSave": {
+        var opB = String((req.op && req.op.op) || "");
+        if (!(opB === "devAdd" || opB === "devRemove" || opB === "devOx") && !billAllowed_(req.bkey))
+          return out({ ok: false, error: "Billing needs the billing key (Settings → Billing key). The technicians' key adds the materials used only.", canBill: false });
+        var rB = billSave_(req);
+        if (!billAllowed_(req.bkey)) { var u = billGetUsed_(); rB = { said: rB.said, caseDevices: u.caseDevices, learned: u.learned, requests: [], vendors: [], log: [] }; }
+        return out(Object.assign({ ok: true, canTech: true, canBill: billAllowed_(req.bkey), v: SCRIPT_VERSION }, rB));
+      }
+      case "billKeySet": return out(Object.assign({ ok: true, canEdit: true, v: SCRIPT_VERSION }, billKeySet_(req)));
       case "invSave": return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, invSave_(req)));
       case "invApplyPending": return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, invApplyPending_(req)));
       case "stentSave": return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, stentSave_(req)));
@@ -1597,7 +1608,7 @@ function batchTick(opts) {
   try { fixing = invAutoFix_(runId); headFill_();
     // 13.50: the one-time imports, ONE per run (in this order), so no run comes near Google's 6-minute limit
     invImport20Nov_(runId) || invFix21Nov_(runId) || invImport23Nov_(runId) || invImport23NovB_(runId) || invImport23NovC_(runId) ||
-      invReturn23Nov_(runId) || invUsed23Nov_(runId) || invStickers23Nov_(runId) || invFix24Nov_(runId) || invShelf24Nov_(runId) || cagYears1352_(runId) || ptcaSorte25Nov_(runId) || boxUltima25Nov_(runId) || boxRockstar25Nov_(runId) || boxPhoto20Nov9_(runId) || stickers25Nov_(runId) || ptcaDiagResort_(runId) || boxX12Fix25Nov_(runId) || boxUltShelf26Nov_(runId) || invMerge2Dec_(runId) || invMerge2DecB_(runId) || hwLegend3Dec_(runId);
+      invReturn23Nov_(runId) || invUsed23Nov_(runId) || invStickers23Nov_(runId) || invFix24Nov_(runId) || invShelf24Nov_(runId) || cagYears1352_(runId) || ptcaSorte25Nov_(runId) || boxUltima25Nov_(runId) || boxRockstar25Nov_(runId) || boxPhoto20Nov9_(runId) || stickers25Nov_(runId) || ptcaDiagResort_(runId) || boxX12Fix25Nov_(runId) || boxUltShelf26Nov_(runId) || invMerge2Dec_(runId) || invMerge2DecB_(runId) || hwLegend3Dec_(runId) || invMerge17Dec_(runId);
     try { devRegSync_(false); } catch (eD) { batchLogRow_(runId, "", "", "devices used register", "error", String(eD && eD.message || eD)); } } catch (eF) { batchLogRow_(runId, "", "", "stock correction", "error", String(eF && eF.message || eF)); }
   if (!opts.fromApp && fixing && batchPlan_().mode === "closed") { opts.only = "inventory"; opts.fromApp = true; BATCH_QUEUE_MODE_ = ""; PHOTO_MODE_ = "now"; }
   if (!opts.fromApp) {
@@ -3796,6 +3807,24 @@ function techKeySet_(req) {
   props.setProperty(TECH_KEY_PROP, k);
   return { techSet: true };
 }
+/* 14.02: the billing keys — one or more (the HOD's, the billing technician's), set by an editor;
+   each must differ from the edit key and the technicians' key */
+var BILL_KEY_PROP = "BILL_KEYS";
+function billKeys_() { return String(PropertiesService.getScriptProperties().getProperty(BILL_KEY_PROP) || "").split(/[\n,]/).map(function (k) { return k.trim(); }).filter(Boolean); }
+function billKeyIsSet_() { return billKeys_().length > 0; }
+function billAllowed_(bkey) { var k = String(bkey == null ? "" : bkey).trim(); return !!k && billKeys_().indexOf(k) >= 0; }
+function billKeySet_(req) {
+  var props = PropertiesService.getScriptProperties();
+  var list = String(req.newBillKeys == null ? "" : req.newBillKeys).split(/[\n,]/).map(function (k) { return k.trim(); }).filter(Boolean);
+  if (!list.length) { props.deleteProperty(BILL_KEY_PROP); return { billSet: false, n: 0 }; }
+  var edit = String(props.getProperty("EDIT_KEY") || "").trim(), tech = String(props.getProperty(TECH_KEY_PROP) || "").trim();
+  list.forEach(function (k) {
+    if (k.length < 4) throw new Error("each billing key must be at least 4 characters long");
+    if (k === edit || k === tech) throw new Error("a billing key must differ from the edit key and the technicians' key");
+  });
+  props.setProperty(BILL_KEY_PROP, list.join("\n"));
+  return { billSet: true, n: list.length };
+}
 function cathNow_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss"); }
 function cathToday_() { return Utilities.formatDate(new Date(), BATCH_TZ, "yyyy-MM-dd"); }
 var CATH_SEQ_ = 0;
@@ -3860,11 +3889,61 @@ var BALLOON_SAME = { tanzor: "tanzornc", lineage: "lineagenc", ncrs: "ncrockstar
   // 13.65: the technicians' short forms on the utilization sheet (checked on the sheets 2 Dec): SG = Seguro
   // (read by Gemini as "SQ" / "S4"), TZ = Tanzor NC (read as "Tx"), LN = Lineage NC
   sg: "seguro", sq: "seguro", s4: "seguro", tz: "tanzornc", tx: "tanzornc", ln: "lineagenc" };
+/* 13.97 (17 Dec): the 10 Dec stock-out photo put "Seguro NC 3.5×12" (box) beside "Seguro 3.5×12"
+   (sheet) as two devices, and the inventory held one stent under several names. Checked against
+   the shelf boxes and the stickers (17 Dec): every Seguro box is Seguro NC (LOT S26NC…), every
+   Ultima box Ultima PC, every Yukon box and sticker Yukon Choice Swift, every Ultimaster box and
+   sticker Ultimaster Tansei, every Biomime box Biomime Aura; "Rockstar" alone is NC Rockstar (13.42).
+   Glutax / Elutex is the Elutax drug-eluting balloon (PTCA 2557AP705: "DEB to LAD" on the proforma). */
+var BALLOON_SAME_97 = { seguronc: "seguro", ncseguro: "seguro", rockstar: "ncrockstar", rockstarnc: "ncrockstar" };
+/* 14.02 (19 Dec, Dr Yadav): "Tanzor and Tanzor NC are Tanzor NC", "sy is probably Seguro"; the inventory list of
+   19 Dec also held Nc Seguro, SEGURO NC, guro, NC Tanzer, NC ROCKSTAR, Lineage Post / linege post dil, and names
+   carrying how the balloon was used (Pre, Post, post dil, 12ATM, dottering) — that is not part of the name */
+var BALLOON_SAME_19 = { sy: "seguro", guro: "seguro", nseguro: "seguro", nctanzer: "tanzornc", nctanzor: "tanzornc", tanzer: "tanzornc",
+  tanzornc: "tanzornc", linege: "lineagenc", lineage: "lineagenc", apex: "apex" };
+var BALLOON_USE_RE = /(pre|post|postdil|predil|postdilatation|predilatation|dil|\d{1,2}atm|dottering|dotter)+$/;
+var STENT_SAME = { um: "ultimastertansei", ultima: "ultimapc", ultimaster: "ultimastertansei", ultimastertanes: "ultimastertansei", tansei: "ultimastertansei",
+  yukon: "yukonchoiceswift", yukonchoice: "yukonchoiceswift", yukonswift: "yukonchoiceswift", ycs: "yukonchoiceswift",
+  biomin: "biomimeaura", biomime: "biomimeaura", biomimeaura: "biomimeaura", xience: "xiencealpine", xiencealpinerx: "xiencealpine" };
+var DEB_NAME_RE = /^(elutax|glutax|elutex|glutex|elutaz|elutaxsv|elutax3?debcatheter|elutax3)/;
+/* a site written before the stent's name on the sheet ("Ost Yukon…", "prox Yukon…") is not its name */
+var SITE_PREFIX_RE = /^(?:(?:ost(?:ial)?|prox(?:imal)?|mid|dist(?:al)?|lm|lad|lcx|rca|om\d?|d\d|pda|plv|ramus)[\s.\-–:,]+)+/i;
+/* 13.97 (Dr Yadav, 17 Dec): a stent size written with a dot for the "×" — "3.36" = 3×36, "3.5.28" = 3.5×28;
+   a diameter alone (2.25, 2.75, 3.5…) is left alone (the part after the dot must be a length 8–48, not 25/50/75) */
+function invStentSizeFix_(size) {
+  var t = String(size == null ? "" : size).trim();
+  if (/\d\s*[*×xX]\s*\d/.test(t)) return t;
+  var m = /^(\d(?:\.\d{1,2})?)[.,](\d{1,2})\s*(?:mm)?$/i.exec(t);
+  if (!m) return t;
+  var len = Number(m[2]), dia = Number(m[1]);
+  if (!(len >= 8 && len <= 48) || ["25", "50", "75", "5"].indexOf(m[2]) >= 0 || !(dia >= 2 && dia <= 5)) return t;
+  return m[1] + "×" + m[2];
+}
+/* the name each device is kept under once its spellings are merged (17 Dec, Dr Yadav: Seguro → Seguro NC) */
+var INV_BRAND_NAME = { seguro: "Seguro NC", ncrockstar: "NC Rockstar", ultimapc: "Ultima PC", ultimastertansei: "Ultimaster Tansei",
+  yukonchoiceswift: "Yukon Choice Swift", biomimeaura: "Biomime Aura", xiencealpine: "Xience Alpine", runthroughns: "Runthrough NS", elutax: "Elutax",
+  tanzornc: "Tanzor NC", lineagenc: "Lineage NC", nctrek: "NC Trek", apex: "Apex" };
+function invBrandName_(kind, brand) { return INV_BRAND_NAME[invBrandCanon_(kind, brand)] || brand; }
+function invIsDebName_(brand) { return DEB_NAME_RE.test(invNorm_(String(brand || "").replace(SITE_PREFIX_RE, ""))) || /\b(deb|dcb)\b/i.test(String(brand || "")); }
 function invBrandCanon_(kind, brand) {
-  var n = invNorm_(brand), k = invKindOf_(kind);
+  var k = invKindOf_(kind);
+  var b = (k === "stent" || k === "balloon" || k === "dcb") ? String(brand == null ? "" : brand).replace(/[™®]/g, "").replace(SITE_PREFIX_RE, "") : brand;
+  var n = invNorm_(b);
+  if ((k === "dcb" || k === "stent" || k === "balloon") && DEB_NAME_RE.test(n)) return "elutax";
   if (k === "balloon" && BALLOON_SAME[n]) return BALLOON_SAME[n];
-  // 13.65: Terumo Runthrough NS however it is written (NS Run, NS Runthr, Runthru, Runtrough, Runthrough NS…)
-  if (k === "wire" && /^(ns)?run(thr|thru|through|trough|thro)?(ns)?$/.test(n)) return "runthroughns";
+  if (k === "balloon" && BALLOON_SAME_97[n]) return BALLOON_SAME_97[n];
+  if (k === "balloon") {
+    var n2 = n.replace(BALLOON_USE_RE, "");
+    if (n2 && n2 !== n) n = n2;
+    if (BALLOON_SAME_19[n]) return BALLOON_SAME_19[n];
+    if (BALLOON_SAME[n]) return BALLOON_SAME[n];
+    if (BALLOON_SAME_97[n]) return BALLOON_SAME_97[n];
+  }
+  if (k === "stent") n = n.replace(/\d{1,2}atm$/, "");
+  if (k === "stent" && STENT_SAME[n]) return STENT_SAME[n];
+  // 13.65: Terumo Runthrough NS however it is written (NS Run, NS Runthr, Runthru, Runtrough, Runthrough NS…);
+  // 13.97: and "Runthrough's" / "Runthroughs"
+  if (k === "wire" && /^(ns)?run(thr|thru|through|trough|thro|throgh)?s?(ns|nc)?$/.test(n)) return "runthroughns";
   return n;
 }
 function invItemKey_(it) { return invKey_(it.kind, it.brand, it.size); }
@@ -3999,7 +4078,7 @@ function invEnsure_(items, kind, brand, size, by) {
   kind = invKindOf_(kind);
   var it = invFind_(items, kind, brand, size);
   if (it) return it;
-  it = { id: cathId_("I"), kind: kind, type: INV_KIND_LABEL[kind], brand: brand || INV_KIND_LABEL[kind], size: size || "",
+  it = { id: cathId_("I"), kind: kind, type: INV_KIND_LABEL[kind], brand: (brand && invBrandName_(kind, brand)) || INV_KIND_LABEL[kind], size: size || "",
     low: null, tracked: true, notes: "", keys: [], updated: cathNow_(), by: by || "", isNew: true };
   items.push(it);
   return it;
@@ -4079,6 +4158,10 @@ function invApplyCase0_(c) {
     var kind = invKindOf_(u.kind || u.type);
     var brand = cathStr_(u.brand, 120), size = cathStr_(u.size, 60);
     if (!brand && !size) return;
+    // 13.97: a drug-eluting balloon written in a stent row ("3.5x40 Glutax", PTCA 2557AP705) is a DEB:
+    // it comes off the stock from the sheet, not waited for as a stent sticker
+    if ((kind === "stent" || kind === "balloon") && invIsDebName_(brand)) { kind = "dcb"; if (DEB_NAME_RE.test(invNorm_(brand.replace(SITE_PREFIX_RE, "")))) brand = "Elutax"; }
+    if (kind === "stent") size = invStentSizeFix_(size);   // 13.97: "3.36" = 3×36
     var it = invEnsure_(items, kind, brand || INV_KIND_LABEL[kind], size, c.by);
     var units = Math.max(1, Math.min(20, Math.round(Number(u.units) || 1)));
     // 13.45: the stent stickers are what take stents off; a stent written on
@@ -4264,7 +4347,9 @@ function invStickerDate_(s) {
   if (d && sc && Math.abs(Date.parse(d) - Date.parse(sc)) > 60 * 86400000) d = sc;
   return d || sc || cathToday_();
 }
-function invIsStentSticker_(s) { return s && s.id && String(s.device || "Stent") === "Stent" && (s.brand || s.size || s.dia); }
+/* 13.97: a drug-eluting balloon's sticker (Elutax "DEB Catheter", PTCA 2527AP697) is not a stent:
+   the DEB comes off the stock from the utilization sheet */
+function invIsStentSticker_(s) { return s && s.id && String(s.device || "Stent") === "Stent" && (s.brand || s.size || s.dia) && !invIsDebName_(s.brand); }
 /* 13.52 — stickers read off the PTCA "diagram stent sheet" are kept with the
    upload id "DIAGRAM <PTCA No>". They take a stent off the stock only while
    the technicians' sticker photo of that case has not been read: that photo
@@ -4372,7 +4457,7 @@ function invSyncStickers_(items, moves, by) {
    (at zero; "not counted yet" until stock is entered) */
 var INV_SEED = [
   ["stent", "Yukon Choice", ""], ["stent", "Yukon Choice Swift", ""], ["stent", "Xience Alpine", ""], ["stent", "Ultimaster Tansei", ""], ["stent", "Biomime Aura", ""],
-  ["balloon", "NC Rockstar", ""], ["balloon", "Lineage", ""], ["balloon", "Seguro", ""], ["balloon", "Tanzor", ""], ["balloon", "Sapphire", ""],
+  ["balloon", "NC Rockstar", ""], ["balloon", "Lineage", ""], ["balloon", "Seguro NC", ""], ["balloon", "Tanzor", ""], ["balloon", "Sapphire", ""],
   ["dcb", "Elutax", ""],
   ["wire", "Runthrough NS", ""], ["wire", "Blue Star", ""], ["wire", "Fielder FC", ""], ["wire", "BMW", ""], ["wire", "Amplatz Super Stiff", ""],
   ["guide", "XB 3.0", "6F"], ["guide", "JR 3.5 SH", "6F"],
@@ -4484,11 +4569,24 @@ function invGet_(req) {
     var ur = stentUpRows_().rows;
     var lastOf = function (p) { var l = ur.filter(function (r) { return r.purpose === p; }).map(function (r) { return String(r.uploaded).slice(0, 10); }).sort(); return l.length ? l[l.length - 1] : ""; };
     o.dayLast = lastOf("day"); o.weeklyLast = lastOf("weekly");
-    o.dayPhotos = ur.filter(function (r) { return r.purpose === "day"; }).slice(-14).reverse().map(function (r, i) {
+    // 13.97: every stock-out photo of one day is compared with that day's sheets together
+    var dayUps = ur.filter(function (r) { return r.purpose === "day"; }), shownOfDay = {}, photosOfDay = {};
+    dayUps.forEach(function (r) {
+      var rs = r.result; if (!rs || !rs.day || r.status !== "scanned" || !Array.isArray(rs.shown)) return;
+      var d = String(rs.day).slice(0, 10);
+      shownOfDay[d] = (shownOfDay[d] || []).concat(rs.shown); (photosOfDay[d] = photosOfDay[d] || []).push(r.file);
+    });
+    var withDay = function (rs) {
+      var c = JSON.parse(JSON.stringify(rs)), d = String(c.day).slice(0, 10);
+      if (Array.isArray(c.shown) && (photosOfDay[d] || []).length > 1) { c.shownAll = shownOfDay[d]; c.dayPhotos = photosOfDay[d]; }
+      return c;
+    };
+    o.dayPhotos = dayUps.slice(-14).reverse().map(function (r, i) {
       var res = r.result || null;
-      // 13.64: the newest three are checked again against the sheets saved since the photo was read
-      if (res && res.day && i < 3 && r.status === "scanned") {
+      // 13.64: checked again against the sheets saved since the photo was read (13.97: all 14 listed, not only the newest three)
+      if (res && res.day && r.status === "scanned") {
         try {
+          res = withDay(res);
           var lv = dayCheckLive_(res, items, moves);
           res = JSON.parse(JSON.stringify(res));
           // a photo uploaded in the morning with no day chosen (before 13.64) may show the day before's devices:
@@ -4500,7 +4598,8 @@ function invGet_(req) {
             var bad = function (x) { return x.differs.reduce(function (a, d) { return a + Math.abs(d.sheets - d.photo); }, 0) + (x.sheetCases ? 0 : 50); };
             if (lp.sheetCases && bad(lp) < bad(lv)) { res.dayUploaded = res.day; res.day = prev.day; res.dayGuessed = true; lv = lp; }
           }
-          res.differs = lv.differs; res.sheetCases = lv.sheetCases;
+          res.differs = lv.differs; res.sheetCases = lv.sheetCases; res.skipped = lv.skipped;
+          delete res.shownAll;
           res.waiting = (chk.noSheet || []).filter(function (x) { return x.date === res.day; });
         } catch (eL) {}
       }
@@ -6363,7 +6462,7 @@ function dayTakePhoto_(up, list, day, readBy, boxes) {
   out.shown = Object.keys(shown).map(function (k) { var o = shown[k]; return { what: [o.brand, o.size].filter(Boolean).join(" "), kind: o.kind, n: o.n }; });
   out.day = day;
   var live = dayCheckLive_(out, invItems_(), invMovesAll_());
-  out.differs = live.differs; out.sheetCases = live.sheetCases;
+  out.differs = live.differs; out.sheetCases = live.sheetCases; out.skipped = live.skipped;
   return out;
 }
 /* 13.64: the day whose devices a stock-out photo shows: the one the technician chose (in the file name), else the upload day */
@@ -6371,9 +6470,24 @@ function dayForOf_(file) { var m = /_for-(\d{4})(\d{2})(\d{2})/.exec(String(file
 function dayOfUsedPhoto_(r) { return dayForOf_(r.file) || String(r.uploaded || cathNow_()).slice(0, 10); }
 function dayBefore_(d) { var t = new Date(d + "T12:00:00"); t.setDate(t.getDate() - 1); return Utilities.formatDate(t, Session.getScriptTimeZone(), "yyyy-MM-dd"); }
 /* 13.64: one key for "brand size" however it is written ("NC ROCKSTAR 2.5×12" = "NC Rockstar 2.50 x 12 mm") */
-function dayWhatKey_(kind, what) { return (kind || "stent") + "|" + invNorm_(invSizeKey_(what)); }
+/* 13.97: the brand is put through the same name rules as the stock (invBrandCanon_), so the box's
+   "Seguro NC 3.5×12" and the sheet's "Seguro 3.5×12" are one device; a DEB in a stent row is a DEB */
+function daySplit_(what) {
+  var t = String(what || "").trim();
+  var m = /^(.*?)\s*(\d+(?:\.\d+)?\s*[x×*]\s*\d+(?:\.\d+)?\s*(?:mm)?|\d+(?:\.\d+)?\s*f(?:r)?\.?)\s*$/i.exec(t);
+  return m ? { brand: m[1], size: m[2] } : { brand: t, size: "" };
+}
+function dayKindOf_(kind, brand) { var k = invKindOf_(kind || "stent"); return (k === "stent" || k === "balloon") && invIsDebName_(brand) ? "dcb" : k; }
+function dayWhatKey_(kind, what) {
+  var p = daySplit_(what), k = dayKindOf_(kind, p.brand);
+  return k + "|" + invBrandCanon_(k, p.brand) + "|" + invSizeKey_(p.size);
+}
 /* 13.64: a day photo's result checked against the utilization sheets saved by now.
    Results from before 13.64 kept only the lines that differed, so only those are checked again. */
+/* 13.97: all of a day's stock-out photos are taken together (res.shownAll, put together by invGet_),
+   so a second photo of the same day no longer makes the first one's devices look missing; and only
+   the kinds of device the photos show are compared — guides, wires, sheaths (and stents, which their
+   stickers take off) whose flaps are not photographed are listed apart as "not photographed". */
 function dayCheckLive_(res, items, moves) {
   var day = res.day, byId = {}, onSheet = {}, cases = {};
   items.forEach(function (it) { byId[it.id] = it; });
@@ -6383,24 +6497,31 @@ function dayCheckLive_(res, items, moves) {
     if (m.kind === "reused") return;
     var it = byId[m.item]; if (!it) return;
     var w = [it.brand, it.size].filter(Boolean).join(" "), k = dayWhatKey_(it.kind, w);
-    onSheet[k] = onSheet[k] || { kind: it.kind, what: w, n: 0 }; onSheet[k].n += m.units || 1;
+    onSheet[k] = onSheet[k] || { kind: dayKindOf_(it.kind, it.brand), what: w, n: 0 }; onSheet[k].n += m.units || 1;
   });
-  var photo = {}, keys;
-  if (Array.isArray(res.shown)) {
-    res.shown.forEach(function (o) { var k = dayWhatKey_(o.kind, o.what); photo[k] = photo[k] || { kind: o.kind, what: o.what, n: 0 }; photo[k].n += o.n; });
+  var photo = {}, keys, shown = Array.isArray(res.shownAll) ? res.shownAll : res.shown, kindsShown = {};
+  if (Array.isArray(shown)) {
+    shown.forEach(function (o) {
+      var k = dayWhatKey_(o.kind, o.what);
+      photo[k] = photo[k] || { kind: k.split("|")[0], what: o.what, n: 0 }; photo[k].n += o.n;
+      kindsShown[k.split("|")[0]] = 1;
+    });
     keys = uniq_(Object.keys(onSheet).concat(Object.keys(photo)));
   } else {
-    (res.differs || []).forEach(function (d) { var k = dayWhatKey_(d.kind, d.what); photo[k] = { kind: d.kind, what: d.what, n: Number(d.photo) || 0 }; });
+    (res.differs || []).forEach(function (d) { var k = dayWhatKey_(d.kind, d.what); photo[k] = { kind: d.kind, what: d.what, n: Number(d.photo) || 0 }; kindsShown[k.split("|")[0]] = 1; });
     keys = Object.keys(photo);
   }
-  var differs = [];
+  var differs = [], notShown = {};
   keys.forEach(function (k) {
     var a = onSheet[k] ? onSheet[k].n : 0, p = photo[k] ? photo[k].n : 0;
+    var kind = k.split("|")[0];
+    if (!p && !kindsShown[kind]) { notShown[kind] = (notShown[kind] || 0) + a; return; }
     if (a === p) return;
     var o = photo[k] || onSheet[k];
     differs.push({ what: o.what, kind: o.kind, sheets: a, photo: p });
   });
-  return { differs: differs, sheetCases: Object.keys(cases).length };
+  var skipped = INV_KIND_ORDER.filter(function (k) { return notShown[k]; }).map(function (k) { return { kind: k, label: INV_KIND_LABEL[k], n: notShown[k] }; });
+  return { differs: differs, sheetCases: Object.keys(cases).length, skipped: skipped };
 }
 
 /* ---- 13.50: the weekly shelf photos. Once a day's weekly photos are all
@@ -7732,6 +7853,78 @@ function invMerge2Dec_(runId) {
   invWriteTab_(items);
   pr.setProperty("INV_MERGE_2DEC", JSON.stringify({ at: cathNow_(), merged: done, moves: n, boxes: bn, missed: missed }));
   batchLogRow_(runId, "", "", "balloon names merged", "ok", done.length + " items, " + n + " records, " + bn + " boxes" + (missed.length ? "; not found: " + missed.join(", ") : ""));
+  return true;
+}
+/* 13.97 (17 Dec, Dr Yadav): one device, one inventory row — done once.
+   1. A "stent" whose name is the Elutax DEB (Glutax, ELUTAX "3" DEB Catheter) becomes a drug-coated
+      balloon; its utilization-sheet records, kept as stents waiting for a sticker, are taken off the
+      stock as used.
+   2. Rows that are now the same device by name (invBrandCanon_: Seguro NC = Seguro, Ultima = Ultima PC,
+      Yukon / Yukon Choice = Yukon Choice Swift, Biomin = Biomime Aura, Ultimaster = Ultimaster Tansei,
+      "Ost / prox Yukon…" = Yukon…, Runthrough's = Runthrough NS) are merged into the row that has the
+      stock (else the one with most records); its old names stay among its keys. */
+function invMerge17Dec_(runId) {
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty("INV_MERGE_19DEC")) return false;
+  pr.setProperty("INV_MERGE_19DEC", "started " + cathNow_());
+  var who = "Claude (one name per device, 17 Dec)";
+  var items = invItems_(), moves = invMovesAll_(), debIds = {}, renamed = [];
+  items.forEach(function (it) {
+    if ((it.kind === "stent" || it.kind === "balloon") && invIsDebName_(it.brand)) {
+      var old = invItemKey_(it);
+      it.kind = "dcb"; it.type = INV_KIND_LABEL.dcb; it.brand = "Elutax"; it.updated = cathNow_(); it.by = who;
+      it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+      debIds[it.id] = 1; renamed.push(old);
+    }
+  });
+  // "3.36" written for 3×36 (Yukon Choice 3.36, PTCA 2496AP690)
+  items.forEach(function (it) {
+    if (it.kind !== "stent") return;
+    var fx = invStentSizeFix_(it.size);
+    if (fx === it.size) return;
+    var old = invItemKey_(it);
+    it.size = fx; it.updated = cathNow_(); it.by = who;
+    it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+    renamed.push(old + " → " + fx);
+  });
+  if (renamed.length) invWriteTab_(items, moves);
+  // the DEB's sheet records: "sheet" (a stent waiting for its sticker) → used
+  var sh = invMovesSheet_(), debMoves = 0;
+  moves.forEach(function (m) {
+    if (!debIds[m.item] || m.kind !== "sheet") return;
+    var u = Math.max(1, m.units || 1);
+    sh.getRange(m.row, 4, 1, 3).setValues([["used", u, -u]]);
+    sh.getRange(m.row, 14).setValue("a drug-eluting balloon (Elutax) written in the stent row — taken off as used (17 Dec)");
+    debMoves++;
+  });
+  // rows that are now one device
+  items = invItems_(); moves = invMovesAll_();
+  var tot = invTotals_(items, moves), cnt = {}, groups = {}, list = [];
+  moves.forEach(function (m) { cnt[m.item] = (cnt[m.item] || 0) + 1; });
+  items.forEach(function (it) { var k = invItemKey_(it); (groups[k] = groups[k] || []).push(it); });
+  Object.keys(groups).forEach(function (k) {
+    var g = groups[k];
+    if (g.length < 2) return;
+    g.sort(function (a, b) {
+      return (tot[b.id].received - tot[a.id].received) || ((b.from ? 1 : 0) - (a.from ? 1 : 0)) || ((cnt[b.id] || 0) - (cnt[a.id] || 0)) || (b.brand.length - a.brand.length);
+    });
+    g.slice(1).forEach(function (it) { list.push([it.id, g[0].id, "the same device: " + (it.brand + " " + it.size).trim() + " = " + (g[0].brand + " " + g[0].size).trim()]); });
+  });
+  var r = list.length ? invMergeList_(list, who) : { done: [], n: 0, missed: [] };
+  // each merged device under the name kept for it (Seguro → Seguro NC, Yukon Choice → Yukon Choice Swift…)
+  items = invItems_();
+  var named = 0;
+  items.forEach(function (it) {
+    var nm = invBrandName_(it.kind, it.brand);
+    if (nm === it.brand) return;
+    var old = invItemKey_(it);
+    it.brand = nm; it.updated = cathNow_(); it.by = who; named++;
+    it.keys = (it.keys || []).concat([old]).filter(function (k, i, a) { return k && a.indexOf(k) === i && k !== invItemKey_(it); });
+  });
+  if (named) invWriteTab_(items);
+  pr.setProperty("INV_MERGE_19DEC", JSON.stringify({ at: cathNow_(), deb: renamed, debMoves: debMoves, merged: r.done, moves: r.n, missed: r.missed, named: named }).slice(0, 8500));
+  batchLogRow_(runId, "", "", "one name per device (17–19 Dec)", "ok", renamed.length + " DEB row(s) out of stents (" + debMoves + " sheet records now used); "
+    + r.done.length + " rows merged, " + r.n + " records moved" + (r.missed.length ? "; not found: " + r.missed.join(", ") : ""));
   return true;
 }
 /* 13.65: the Runthrough wire under one name (2 Dec, asked by Dr Yadav); "Run-2" is left as written */
