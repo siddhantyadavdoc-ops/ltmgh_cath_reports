@@ -90,8 +90,40 @@ function billGet_() {
   }
   var cd = caseDevGet_();
   return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log,
-    caseDevices: cd.caseDevices, learned: cd.learned };
+    caseDevices: cd.caseDevices, learned: cd.learned, checks: billChecksGet_() };
 }
+
+/* a request's bill came (one request): its status, the stock, the log; says what happened to the stock */
+function billReceive_(o, billNo, billDate, stock, by, why) {
+  if (o.status !== "sent" && o.status !== "to send" && o.status !== "consignment") throw new Error(billLabelS_(o) + " is already " + o.status);
+  o.billNo = cathStr_(billNo, 40); o.billDate = cathStr_(billDate, 10);
+  if (!o.billNo) throw new Error("type the bill number");
+  o.received = cathNow_(); o.receivedBy = by; o.updated = o.received; o.updatedBy = by;
+  var stockSaid = "";
+  if (o.status === "consignment") {
+    o.status = "billed";
+    stockSaid = "already in stock (consignment)";
+  } else {
+    o.status = "received";
+    var how = stock === "photo" ? "photo" : "added";
+    if (how === "added") {
+      var items = invItems_();
+      var it = o.item ? items.filter(function (x) { return x.id === o.item; })[0] : null;
+      if (!it) it = invEnsure_(items, o.kind || "other", o.brand, o.size, by);
+      if (it.kind === "stent") throw new Error("Stents come into stock from a stock photo.");
+      invAppendMoves_([invMoveRow_({ item: it.id, kind: "received", units: o.qty, qty: o.qty, by: by,
+        note: "bill " + o.billNo + (o.vendor ? " from " + o.vendor : "") + " for " + billWhomS_(o) + " (request " + o.id + ")" })]);
+      invWriteTab_(items);
+      o.item = it.id; o.stock = "added";
+      stockSaid = "+" + o.qty + " to stock";
+    } else { o.stock = "photo"; stockSaid = "stock to come from the stock photo"; }
+  }
+  billWrite_(o);
+  billLog_(by, "bill received", o.id, "bill " + o.billNo + (o.billDate ? " of " + o.billDate : "") + (o.vendor ? " from " + o.vendor : "") + " · " + billLabelS_(o) + (billWhomS_(o) ? " for " + billWhomS_(o) : "") + " · " + stockSaid + (why ? " · " + why : ""));
+  return stockSaid;
+}
+function billLabelS_(o) { return [o.brand, o.size].filter(Boolean).join(" ") + (o.qty > 1 ? " ×" + o.qty : ""); }
+function billWhomS_(o) { return [o.patient, o.ptcaNo].filter(Boolean).join(", "); }
 
 function billSave_(req) {
   var op = req.op && typeof req.op === "object" ? req.op : null;
@@ -168,31 +200,7 @@ function billSave_(req) {
       // the stock now (stock "added") unless the technicians say a stock photo will count it
       // (stock "photo"). For a consignment item: it was already on the shelf, so only the bill.
       o = find(op.id); if (!o) throw new Error("that request is no longer there");
-      if (o.status !== "sent" && o.status !== "to send" && o.status !== "consignment") throw new Error("this one is already " + o.status);
-      o.billNo = cathStr_(op.billNo, 40); o.billDate = cathStr_(op.billDate, 10);
-      if (!o.billNo) throw new Error("type the bill number");
-      o.received = cathNow_(); o.receivedBy = by; o.updated = o.received; o.updatedBy = by;
-      var stockSaid = "";
-      if (o.status === "consignment") {
-        o.status = "billed";
-        stockSaid = "already in stock (consignment)";
-      } else {
-        o.status = "received";
-        var how = op.stock === "photo" ? "photo" : "added";
-        if (how === "added") {
-          var items = invItems_();
-          var it = o.item ? items.filter(function (x) { return x.id === o.item; })[0] : null;
-          if (!it) it = invEnsure_(items, o.kind || "other", o.brand, o.size, by);
-          if (it.kind === "stent") throw new Error("Stents come into stock from a stock photo.");
-          invAppendMoves_([invMoveRow_({ item: it.id, kind: "received", units: o.qty, qty: o.qty, by: by,
-            note: "bill " + o.billNo + (o.vendor ? " from " + o.vendor : "") + " for " + whom(o) + " (request " + o.id + ")" })]);
-          invWriteTab_(items);
-          o.item = it.id; o.stock = "added";
-          stockSaid = "+" + o.qty + " to stock";
-        } else { o.stock = "photo"; stockSaid = "stock to come from the stock photo"; }
-      }
-      billWrite_(o);
-      billLog_(by, "bill received", o.id, "bill " + o.billNo + (o.billDate ? " of " + o.billDate : "") + (o.vendor ? " from " + o.vendor : "") + " · " + label(o) + (whom(o) ? " for " + whom(o) : "") + " · " + stockSaid);
+      var stockSaid = billReceive_(o, op.billNo, op.billDate, op.stock, by);
       said = "Bill " + o.billNo + " received · " + label(o) + " · " + stockSaid + ".";
       break;
     }
@@ -281,10 +289,14 @@ function billSave_(req) {
       }
       break;
     }
+    case "checkSave": case "checkFinal": case "checkRemove": {
+      said = billCheckOp_(op, by, rows, find);
+      break;
+    }
     default:
       throw new Error("unknown change " + op.op);
   }
-  return Object.assign(billGet_(), { said: said });
+  return Object.assign(billGet_(), { said: said, checkId: BILL_CHECK_LAST_ });
 }
 
 /* 13.98: the materials used in a case, added by the technicians — by barcode
@@ -318,7 +330,7 @@ function caseDevLearned_(rows) {
   return m;
 }
 /* 14.02: what the technicians' key alone may read — the materials used of each case */
-function billGetUsed_() { var cd = caseDevGet_(); return { requests: [], vendors: [], log: [], caseDevices: cd.caseDevices, learned: cd.learned }; }
+function billGetUsed_() { var cd = caseDevGet_(); return { requests: [], vendors: [], log: [], caseDevices: cd.caseDevices, learned: cd.learned, checks: [] }; }
 function caseDevGet_() {
   var rows = caseDevRows_();
   var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
@@ -384,5 +396,136 @@ function caseDevSave_(op, by) {
     billLog_(by, "material taken off the case", o2.id, [o2.brand, o2.size].filter(Boolean).join(" ") + " · " + [o2.patient, o2.caseNo].filter(Boolean).join(", ") + (op.why ? " — " + cathStr_(op.why, 150) : ""));
     said = [o2.brand, o2.size].filter(Boolean).join(" ") + " taken off " + (o2.patient || o2.caseNo) + ".";
   }
+  return said;
+}
+
+/* 14.03: checking a vendor's bill before it is accepted.
+   The vendor sends a bill for a patient (a PDF on WhatsApp, or the paper bill).
+   The senior technician checks it against what the lab billed to that patient:
+   name, procedure date, cath and PTCA numbers, and every item with its size and
+   number. A wrong bill is flagged (what is wrong, what it should say) and sent
+   back; the corrected bill is checked again (round 2, 3…). A right bill is
+   accepted. When the final paper bill comes, a photo of it is checked against
+   the accepted one, and its items are received (the stock as before).
+   One row per bill in "Bill checks", kept for ever; the photos and PDFs go to
+   the Drive folder "Bill checks" in the CAG Inbox.
+   state: checking → correction (flagged, waiting for the corrected bill)
+          → accepted (waiting for the final paper bill) → final; or removed */
+var CHECK_TAB = "Bill checks", BILL_CHECK_LAST_ = "";
+var CHECK_HEAD = ["Id", "Created", "By", "State", "Vendor", "Patient", "Cath No", "PTCA No", "Procedure date", "Bill no", "Bill date", "Requests",
+  "Round", "Flags", "Files", "Read", "Updated", "Updated by", "Note", "Final", "Final by"];
+var CHECK_KEYS_ = ["id", "created", "by", "state", "vendor", "patient", "cathNo", "ptcaNo", "procDate", "billNo", "billDate", "requests",
+  "round", "flags", "files", "read", "updated", "updatedBy", "note", "final", "finalBy"];
+var CHECK_FIELDS_ = { patient: "Patient's name", procDate: "Procedure date", cathNo: "Cath no.", ptcaNo: "PTCA no.", billNo: "Bill no.", billDate: "Bill date", item: "Item", size: "Size", qty: "Number", extra: "Not ours", missing: "Missing", other: "Other" };
+function checkTab_() { var sh = sheet(CHECK_TAB, CHECK_HEAD); ensureCols(sh, CHECK_HEAD.length); return sh; }
+function checkRows_() {
+  var sh = checkTab_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, CHECK_HEAD.length).getValues().map(function (v, i) {
+    var o = { row: i + 2 };
+    CHECK_KEYS_.forEach(function (k, j) { o[k] = cell(v[j]); });
+    o.round = Number(o.round) || 1;
+    return o;
+  }).filter(function (o) { return o.id; });
+}
+function checkWrite_(o) {
+  var sh = checkTab_(), vals = [CHECK_KEYS_.map(function (k) { return k === "round" ? (Number(o.round) || 1) : String(o[k] == null ? "" : o[k]); })];
+  var at = o.row || sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, CHECK_HEAD.length).setNumberFormat("@").setValues(vals);
+  o.row = at;
+}
+/* every open check, and the closed ones of the last 180 days */
+function billChecksGet_() {
+  var cut = Utilities.formatDate(new Date(Date.now() - 180 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return checkRows_().filter(function (o) { return o.state !== "removed" && (o.state !== "final" || String(o.updated).slice(0, 10) >= cut); })
+    .map(function (o) { var c = {}; CHECK_KEYS_.forEach(function (k) { c[k] = o[k]; }); return c; });
+}
+function checkFolder_() {
+  var pr = PropertiesService.getScriptProperties(), id = pr.getProperty("BILL_CHECK_FOLDER");
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  var inbox = batchFolders_().inbox, it = inbox.getFoldersByName("Bill checks");
+  var fo = it.hasNext() ? it.next() : inbox.createFolder("Bill checks");
+  pr.setProperty("BILL_CHECK_FOLDER", fo.getId());
+  return fo;
+}
+/* a bill's photo or PDF kept in Drive: its file id */
+function checkKeepFile_(file, o, what) {
+  if (!file || !file.b64) return "";
+  var mime = String(file.mime || "image/jpeg").toLowerCase();
+  if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(mime)) throw new Error("a bill must be a photo or a PDF");
+  var bytes = Utilities.base64Decode(String(file.b64));
+  if (bytes.length > 15 * 1024 * 1024) throw new Error("that file is over 15 MB");
+  var ext = mime === "application/pdf" ? ".pdf" : mime === "image/png" ? ".png" : ".jpg";
+  var name = [String(o.procDate || o.created).slice(0, 10), o.patient || o.ptcaNo || "bill", o.vendor, what, "round " + (o.round || 1)]
+    .filter(Boolean).join(" · ").replace(/[\/\\:*?"<>|]/g, "-") + ext;
+  return checkFolder_().createFile(Utilities.newBlob(bytes, mime, name)).getId();
+}
+function checkFlagsText_(flags) {
+  return flags.map(function (f) { return (CHECK_FIELDS_[f.f] || f.f) + (f.what ? " (" + f.what + ")" : "") + ": bill says " + (f.bill || "—") + ", should be " + (f.ours || "—"); }).join("; ");
+}
+function billCheckOp_(op, by, rows, find) {
+  var all = checkRows_(), o = op.id ? all.filter(function (x) { return x.id === String(op.id); })[0] : null;
+  if (op.id && !o) throw new Error("that bill check is no longer there");
+  var who = function (x) { return [x.patient, x.ptcaNo || x.cathNo].filter(Boolean).join(", ") || "?"; };
+  var flags = (Array.isArray(op.flags) ? op.flags : []).slice(0, 40).map(function (f) {
+    return { f: cathStr_(f && f.f, 20), what: cathStr_(f && f.what, 80), rid: cathStr_(f && f.rid, 40), bill: cathStr_(f && f.bill, 120), ours: cathStr_(f && f.ours, 120) };
+  }).filter(function (f) { return f.f; });
+  if (op.op === "checkRemove") {
+    if (o.state === "final") throw new Error("a bill whose final copy came cannot be taken off");
+    o.state = "removed"; o.note = cathStr_((o.note ? o.note + "; " : "") + "removed" + (op.why ? ": " + op.why : ""), 400);
+    o.updated = cathNow_(); o.updatedBy = by; checkWrite_(o);
+    billLog_(by, "removed a bill check", o.id, who(o) + (o.vendor ? " · " + o.vendor : "") + (op.why ? " — " + cathStr_(op.why, 200) : ""));
+    return "Bill check for " + who(o) + " taken off.";
+  }
+  if (op.op === "checkFinal") {
+    if (!o) throw new Error("which bill?");
+    if (o.state !== "accepted") throw new Error("accept the bill first; the final bill is checked against the accepted one");
+    var billNo = cathStr_(op.billNo || o.billNo, 40);
+    if (!billNo) throw new Error("type the bill number");
+    var fid = checkKeepFile_(op.file, o, "final");
+    if (fid) o.files = [o.files, fid].filter(Boolean).join(" ");
+    var ids = String(o.requests || "").split(/\s+/).filter(Boolean), got = [], skipped = [];
+    ids.forEach(function (id) {
+      var r = find(id);
+      if (!r) { skipped.push(id); return; }
+      if (r.status !== "sent" && r.status !== "to send" && r.status !== "consignment") { skipped.push(billLabelS_(r) + " (" + r.status + ")"); return; }
+      billReceive_(r, billNo, op.billDate || o.billDate, op.stock, by, "final bill checked (" + o.id + ")");
+      got.push(billLabelS_(r));
+    });
+    o.state = "final"; o.billNo = billNo; o.billDate = cathStr_(op.billDate || o.billDate, 10);
+    o.final = cathNow_(); o.finalBy = by; o.updated = o.final; o.updatedBy = by; checkWrite_(o);
+    billLog_(by, "final bill received", o.id, "bill " + billNo + " · " + who(o) + (o.vendor ? " · " + o.vendor : "") + " · " + (got.length ? got.join(", ") : "no open item") + (skipped.length ? " · already done: " + skipped.join(", ") : ""));
+    return "Final bill " + billNo + " in: " + (got.length ? got.length + " item" + (got.length === 1 ? "" : "s") + " received" : "nothing left open") + ".";
+  }
+  // checkSave: a new bill, or a check saved, flagged or accepted
+  var fresh = !o;
+  if (fresh) o = { id: cathId_("C"), created: cathNow_(), by: by, state: "checking", round: 1 };
+  else if (o.state === "final" || o.state === "removed") throw new Error("this bill is already " + o.state);
+  if (!fresh && op.newRound) { o.round = (Number(o.round) || 1) + 1; o.state = "checking"; }
+  ["vendor", "patient", "cathNo", "ptcaNo", "procDate", "billNo", "billDate"].forEach(function (k) { if (op[k] != null) o[k] = cathStr_(op[k], k === "patient" ? 120 : 60); });
+  if (Array.isArray(op.requests)) o.requests = op.requests.map(function (x) { return cathStr_(x, 40); }).filter(Boolean).slice(0, 40).join(" ");
+  if (!o.patient && !o.ptcaNo && !o.cathNo) throw new Error("which patient is the bill for?");
+  if (op.read) o.read = cathStr_(typeof op.read === "string" ? op.read : JSON.stringify(op.read), 3000);
+  if (op.note != null) o.note = cathStr_(op.note, 400);
+  var fid2 = checkKeepFile_(op.file, o, "draft");
+  if (fid2) o.files = [o.files, fid2].filter(Boolean).join(" ");
+  var res = String(op.result || "save"), said;
+  if (res === "flag") {
+    if (!flags.length) throw new Error("tick what is wrong first");
+    o.state = "correction"; o.flags = JSON.stringify(flags).slice(0, 4000);
+    billLog_(by, "flagged a bill", o.id, who(o) + (o.vendor ? " · " + o.vendor : "") + " · round " + o.round + " · " + checkFlagsText_(flags));
+    said = flags.length + " correction" + (flags.length === 1 ? "" : "s") + " flagged for " + who(o) + ".";
+  } else if (res === "accept") {
+    o.state = "accepted"; o.flags = "";
+    billLog_(by, "accepted a bill", o.id, who(o) + (o.vendor ? " · " + o.vendor : "") + (o.billNo ? " · bill " + o.billNo : "") + " · round " + o.round + " · final paper bill to come");
+    said = "Bill for " + who(o) + " accepted. Waiting for the final paper bill.";
+  } else {
+    if (flags.length) o.flags = JSON.stringify(flags).slice(0, 4000);
+    billLog_(by, fresh ? "new bill to check" : op.newRound ? "corrected bill came" : "saved a bill check", o.id, who(o) + (o.vendor ? " · " + o.vendor : "") + " · round " + o.round + (fid2 ? " · file kept" : ""));
+    said = fresh ? "Bill for " + who(o) + " saved to check." : op.newRound ? "Corrected bill (round " + o.round + ") for " + who(o) + "." : "Saved.";
+  }
+  o.updated = cathNow_(); o.updatedBy = by;
+  checkWrite_(o);
+  BILL_CHECK_LAST_ = o.id;
   return said;
 }
