@@ -529,3 +529,13 @@ function billCheckOp_(op, by, rows, find) {
   BILL_CHECK_LAST_ = o.id;
   return said;
 }
+/* a bill kept for a check, sent back to the app to show beside the new one (only a file of that check) */
+function billCheckFile_(req) {
+  var o = checkRows_().filter(function (x) { return x.id === String(req.id || ""); })[0];
+  if (!o) throw new Error("that bill check is no longer there");
+  var fid = String(req.fileId || "");
+  if (String(o.files || "").split(/\s+/).indexOf(fid) < 0) throw new Error("that file is not one of this bill's");
+  var f = DriveApp.getFileById(fid), b = f.getBlob();
+  if (b.getBytes().length > 12 * 1024 * 1024) throw new Error("the kept file is too large to show here — open it in Drive");
+  return { mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()), name: f.getName() };
+}

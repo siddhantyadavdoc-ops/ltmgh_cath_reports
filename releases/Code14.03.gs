@@ -447,7 +447,7 @@ function handle(e) {
     // 13.44 — what changes the inventory or the stents needs the technicians' key
     // 13.70: the scanner's reading of a utilization sheet, sent by any phone with either key
     if ((action === "invScanApply" || action === "invScanMap") && !canEdit && !techAllowed(req.tkey)) return out({ ok: false, error: "no key to update the stock" });
-    var needTech = { invSave: 1, invApplyPending: 1, stentSave: 1, stentRetry: 1, stentRetryAll: 1, stentDismiss: 1, stentScanNow: 1, stentToStock: 1, invScanNow: 1, invReread: 1, boxSave: 1, dayReturn: 1, boxNoMatchOk: 1, boxPhoto: 1, billSave: 1 };
+    var needTech = { invSave: 1, invApplyPending: 1, stentSave: 1, stentRetry: 1, stentRetryAll: 1, stentDismiss: 1, stentScanNow: 1, stentToStock: 1, invScanNow: 1, invReread: 1, boxSave: 1, dayReturn: 1, boxNoMatchOk: 1, boxPhoto: 1, billSave: 1, billCheckFile: 1 };
     if (needTech[action] && !techAllowed(req.tkey)) return out({ ok: false, error: techRefused_(), canTech: false });
     // 13.50 — costs: a phone's scans are logged with either key; the list and the prices need the edit key
     if (action === "costLog" && !canEdit && !techAllowed(req.tkey)) return out({ ok: false, error: "no key to log costs" });
@@ -496,6 +496,10 @@ function handle(e) {
         var rB = billSave_(req);
         if (!billAllowed_(req.bkey)) { var u = billGetUsed_(); rB = { said: rB.said, caseDevices: u.caseDevices, learned: u.learned, requests: [], vendors: [], log: [] }; }
         return out(Object.assign({ ok: true, canTech: true, canBill: billAllowed_(req.bkey), v: SCRIPT_VERSION }, rB));
+      }
+      case "billCheckFile": {
+        if (!billAllowed_(req.bkey)) return out({ ok: false, error: "Billing needs the billing key (Settings → Billing key)." });
+        return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, billCheckFile_(req)));
       }
       case "billKeySet": return out(Object.assign({ ok: true, canEdit: true, v: SCRIPT_VERSION }, billKeySet_(req)));
       case "invSave": return out(Object.assign({ ok: true, canTech: true, v: SCRIPT_VERSION }, invSave_(req)));
