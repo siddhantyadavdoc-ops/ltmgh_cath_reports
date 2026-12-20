@@ -1,0 +1,4 @@
+node_modules/
+out/
+# made from the registry by tools/make-fixtures.js; real readings stay off GitHub (the repository is public)
+fixtures/sheet.json

@@ -9,7 +9,7 @@
 <title>CAG · PTCA Proforma Scanner (Gemini) v13</title>
 <style>
 :root{
-  --ink:#1a1a1a; --slate:#3d3d3d; --steel:#5f6470; --dim:#9a9ea8;
+  --ink:#1a1a1a; --slate:#3d3d3d; --steel:#5f6470; --dim:#646a76;
   --hair:#dcdee3; --panel:#f7f8fa; --paper:#fff;
   --wine:#8a1c2b; --wineSoft:#fbeff1; --live:#1c7a55;
 }
@@ -20,15 +20,15 @@ body{background:var(--paper);color:var(--ink);
   -webkit-text-size-adjust:100%}
 #app{max-width:820px;margin:0 auto;padding:16px 14px 70px}
 header{border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:16px}
-header h1{margin:0;font-size:17px;letter-spacing:-.01em}
+header h1{margin:0;font-size:18px;letter-spacing:-.01em}
 header p{margin:2px 0 0;font-size:12px;color:var(--steel)}
 section{margin-bottom:20px}
-section h3{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--wine);
+section h3{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--wine);
   font-weight:700;border-bottom:1px solid var(--hair);padding-bottom:5px;margin:0 0 11px}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:11px}
 .row.alignend{align-items:flex-end}
 .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
-.fld>span{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
+.fld>span{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
 .fld input{border:none;border-bottom:1.5px solid var(--hair);background:transparent;
   padding:6px 2px;font-size:15px;color:var(--ink);outline:none;width:100%;font-family:inherit}
 .fld input:focus{border-bottom-color:var(--wine)}
@@ -66,7 +66,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .ck.on i:after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;
   border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .seg{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:10px}
-.seg .lbl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
+.seg .lbl{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
 .segbtns{display:flex;border:1px solid var(--hair);border-radius:6px;overflow:hidden}
 .segbtns button{padding:6px 13px;font:500 13px inherit;font-family:inherit;border:none;
   background:var(--panel);color:var(--steel);cursor:pointer}
@@ -83,7 +83,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .card.ready{border-color:var(--live)}
 .cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .cardhead.pad{margin-bottom:13px}
-.hint{margin:3px 0 0;font-size:11.5px;color:var(--dim)}
+.hint{margin:3px 0 0;font-size:12px;color:var(--dim)}
 .live{color:var(--live);font-weight:700;font-size:12px}
 .dim{color:var(--dim);font-weight:700;font-size:12px}
 /* capped so four filled sheets stay one short scroll — the whole page is still
@@ -91,12 +91,12 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .thumb{max-width:100%;max-height:300px;border-radius:6px;display:block;margin:10px auto 0}
 .warn{background:#fff9e8;border:1px solid #e8d9a8;color:#6b5a22;padding:9px 12px;
   border-radius:6px;font-size:13px;margin-bottom:14px}
-.warn.small{font-size:12.5px;margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.warn.small{font-size:13px;margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .warn.err{background:var(--wineSoft);border-color:var(--wine);color:var(--wine)}
 .warn.okmsg{background:#e9f5ef;border-color:var(--live);color:var(--live)}
 .preview{padding:9px 12px;background:var(--panel);border:1px solid var(--hair);
   border-radius:6px;font-size:13px;margin:10px 0}
-.preview span{display:block;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em}
+.preview span{display:block;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.07em}
 .preview b{display:block;margin-top:3px;font-weight:600}
 .preview.big{background:var(--wineSoft);border-color:var(--wine)}
 .preview.big span{color:var(--wine);font-weight:700}
@@ -111,7 +111,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .tile{position:relative;margin:0;padding:4px 4px 6px;border:1px solid var(--hair);border-radius:8px;
   background:var(--paper);text-align:center;min-width:0}
 .tile img{display:block;width:100%;height:100px;object-fit:contain;border-radius:5px;background:var(--panel)}
-.tile figcaption{margin-top:4px;font-size:10.5px;line-height:1.3;color:var(--dim);
+.tile figcaption{margin-top:4px;font-size:12px;line-height:1.3;color:var(--dim);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile figcaption b{display:block;font-size:12px;color:var(--slate)}
 .tile.used{border-color:var(--live)}
@@ -124,7 +124,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .tile .x span{display:inline-block;width:22px;height:22px;line-height:20px;border-radius:50%;
   background:rgba(255,255,255,.94);border:1px solid var(--hair)}
 .tile .x:disabled{opacity:.35}
-.sortnote{margin:10px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--slate)}
+.sortnote{margin:10px 0 0;padding:0;list-style:none;font-size:13px;color:var(--slate)}
 .sortnote li{margin-top:5px}
 .sortnote li.att{color:#6b5a22}
 .card.missing{border-style:dashed;border-color:var(--wine);background:var(--paper)}
@@ -133,6 +133,11 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .idnote.att{color:#6b5a22}
 /* ---- sheet 5, the coronary diagram: cross-check panel and per-vessel hints ---- */
 .warn.blue{background:#eef4fd;border-color:#9cc0ee;color:#1b4f9c}
+.rvc.spotc{border-color:#7b5cc4;background:#f6f2fe}
+.audiffs{display:grid;gap:6px;margin:8px 0}
+.audiff{border:1px solid #e0b64a;background:#fffaf0;border-radius:8px;padding:8px 10px}
+.audiff.done{border-color:#c9cdd6;background:#f7f8fa}
+.audiff .b{white-space:normal;text-align:left}
 .diagnote{color:#0070C0;font-size:12px;margin:6px 0 0}
 /* ---- editing a saved case ---- */
 .warn.edit{background:#eef4fd;border:1px solid #1f5fc2;color:#173f7a}
@@ -149,7 +154,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 .utilsheet{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px}
 .utilsheet .diagthumb{max-height:240px}
 .utilscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.utilread{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.utilread{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
 .utilread th,.utilread td{border:1px solid var(--hair);padding:4px 7px;text-align:left;vertical-align:top}
 .utilread th{background:var(--panel);font-weight:600;color:var(--steel);white-space:nowrap}
 #utilview{position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;display:flex;flex-direction:column;
@@ -167,7 +172,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
   overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #utilview .uvimg img{display:block;width:100%;max-width:none;height:auto;cursor:zoom-in}
 #utilview .uvimg img.z{cursor:zoom-out}
-#utilview .uvhead{margin:0 0 4px;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+#utilview .uvhead{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
 a.b{text-decoration:none;display:inline-block}
 /* ---- model pickers and request counters ---- */
 .mdl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--steel)}
@@ -183,7 +188,7 @@ a.b{text-decoration:none;display:inline-block}
 .tier.mid{color:#1f5fc2;border-color:#bccfee;background:#eef3fc}
 .tier.low{color:#1c7a55;border-color:#b9dcca;background:#eaf6ef}
 .mcbox{border:1px solid var(--hair);border-radius:10px;padding:12px;margin-top:16px;background:var(--panel)}
-.mcbox details{margin-top:10px;font-size:12.5px}
+.mcbox details{margin-top:10px;font-size:13px}
 .mcbox summary{cursor:pointer;color:var(--steel);font-weight:600}
 .mcbox ul{margin:8px 0 0;padding:0;list-style:none}
 .mcbox li{padding:6px 0;border-top:1px solid var(--hair);display:flex;gap:4px 8px;flex-wrap:wrap;align-items:baseline}
@@ -192,15 +197,15 @@ a.b{text-decoration:none;display:inline-block}
 .mcnote{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 /* ---- shared registry and OT list ---- */
 .readby{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}
-.readby .rbl{font-size:11.5px;color:var(--steel);margin-right:2px}
+.readby .rbl{font-size:12px;color:var(--steel);margin-right:2px}
 .pick .who .readby .rb,.readby .rb{display:inline-block;white-space:nowrap;color:#fff;font-size:12px;font-weight:600;letter-spacing:0;padding:2px 8px;border-radius:5px;line-height:1.45}
 .readby .rbg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.readby .rbs{font-size:12.5px;color:var(--steel);font-weight:400;white-space:normal}
+.readby .rbs{font-size:13px;color:var(--steel);font-weight:400;white-space:normal}
 .readby .rbg{max-width:100%}
 .brow .readby{flex-direction:column;align-items:flex-start;gap:4px}
 .pick .who .readby .rb i,.readby .rb i{font-style:normal;font-weight:400;color:#fff;opacity:.92}
-.subhead .tag,.cardhead .tag{color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
-.readby.small .rb{font-size:11.5px;padding:2px 7px}
+.subhead .tag,.cardhead .tag{color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
+.readby.small .rb{font-size:12px;padding:2px 7px}
 .readbyPanel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}
 /* Settings (13.47): one scrolling page; tabs jump to a section. PC: tabs on the
    left, each section's fields in two columns. Phone: tabs along the top. */
@@ -225,7 +230,7 @@ a.b{text-decoration:none;display:inline-block}
 
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
 .tab{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;border:1px solid var(--hair);background:var(--panel);font:13.5px inherit;cursor:pointer;color:var(--ink)}
-.tab .n{font-size:11.5px;color:var(--steel);background:#eef0f3;border-radius:999px;padding:1px 7px}
+.tab .n{font-size:12px;color:var(--steel);background:#eef0f3;border-radius:999px;padding:1px 7px}
 .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .tab.on .n{background:rgba(255,255,255,.2);color:#fff}
 .tabsearch{background:#f5f6f8;border:1px solid var(--hair);border-radius:10px;padding:8px 10px}
@@ -253,7 +258,7 @@ a.b{text-decoration:none;display:inline-block}
 .ot.ap-SELF{border-left-color:#6a3fb5;border-left-style:solid;border-left-width:9px}
 .ot.ap-PINK{border-left-color:#e0409a;border-left-style:solid;border-left-width:9px}
 .ot .who{cursor:pointer}
-.ot .dat{font-size:12.5px;color:var(--ink);margin-top:4px;line-height:1.5}
+.ot .dat{font-size:13px;color:var(--ink);margin-top:4px;line-height:1.5}
 .ot .dat .v{font-weight:600}
 .ot .red{color:#c00000;font-weight:700}
 .ot .org{color:#b35400;font-weight:700}
@@ -271,7 +276,7 @@ a.b{text-decoration:none;display:inline-block}
 .legend i.SELF{border-color:#6a3fb5;background:#6a3fb5}.legend i.PINK{border-color:#e0409a;background:#e0409a}
 .ot .who b{display:block;font-size:15px}
 .ot .who span{font-size:12px;color:var(--steel)}
-.ot .tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;color:#fff;background:#5f6470}
+.ot .tag{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;color:#fff;background:#5f6470}
 .ot.PTCA .tag,.ot.BPTCA .tag{background:#1f5fc2}
 .ot.CAG .tag,.ot.BCAG .tag{background:#1c7a55}
 .ot.done .tag{background:#9a9ea8}
@@ -281,19 +286,19 @@ a.b{text-decoration:none;display:inline-block}
 .ot .ctl input[type=checkbox]{width:17px;height:17px;accent-color:var(--wine)}
 .ot .ctl select{border:1px solid var(--hair);border-radius:6px;background:var(--paper);padding:4px 7px;font:13px inherit;font-family:inherit}
 .ot .ctl input[type=text]{flex:1 1 140px;border:none;border-bottom:1.5px solid var(--hair);background:transparent;padding:4px 2px;font:13px inherit;font-family:inherit;outline:none}
-.otgrp{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--steel);margin:16px 0 8px;border-bottom:1px solid var(--hair);padding-bottom:4px}
+.otgrp{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--steel);margin:16px 0 8px;border-bottom:1px solid var(--hair);padding-bottom:4px}
 fieldset.otlock{border:0;margin:0;padding:0;min-width:0}
 fieldset.otlock:disabled{opacity:.55}
 .legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--steel);margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1.5px solid}
 .legend i.PTCA{border-color:#1f5fc2;background:#eef3fc}.legend i.CAG{border-color:#1c7a55;background:#eaf6ef}
 /* approval amount + NC status — the left part of a PTCA row on the OT list */
-.ot .apline{font-size:12.5px;font-weight:700;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--hair)}
+.ot .apline{font-size:13px;font-weight:700;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--hair)}
 .ot .apline .nc{color:#1f5fc2}
 /* CAG / PTCA mode switch on the capture screen */
 .modebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--hair);border-radius:10px;background:var(--panel);padding:10px 12px;margin-bottom:14px}
 .modebar .segbtns button{padding:8px 18px;font-size:14px}
-.modebar .lbl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
+.modebar .lbl{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--steel);font-weight:600}
 .legend i.BPTCA{border-color:#1f5fc2;border-style:dashed;background:#f6f8fd}.legend i.BCAG{border-color:#1c7a55;border-style:dashed;background:#f5faf7}
 .legend i.done{border-color:#9a9ea8;background:#eeeff2}.legend i.deferred{border-color:#d9a400;background:#fff7d6}
 .ro{font-size:12px;color:var(--steel);background:var(--panel);border:1px solid var(--hair);border-radius:6px;padding:6px 10px;display:inline-block;margin-top:8px}
@@ -304,13 +309,13 @@ fieldset.otlock:disabled{opacity:.55}
 .invtype{border:1px solid var(--hair);border-left:7px solid #757575;border-radius:9px;margin:10px 0;background:var(--paper);overflow:hidden}
 .invth{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;user-select:none}
 .invth b{flex:1 1 auto;font-size:14px}
-.invth .n{font-size:11.5px;color:var(--steel);background:rgba(255,255,255,.75);border-radius:999px;padding:1px 8px}
+.invth .n{font-size:12px;color:var(--steel);background:rgba(255,255,255,.75);border-radius:999px;padding:1px 8px}
 .invth .fold{color:var(--steel);width:14px;text-align:center}
 .invbrand{font-weight:700;font-size:13px;padding:8px 12px 3px;border-top:1px solid #eceef1}
 .invrow{display:flex;align-items:center;gap:10px;padding:7px 12px 7px 22px;cursor:pointer}
 .invrow:hover,.invrow.open{background:#f4f5f7}
 .invrow .sz{flex:0 0 auto;min-width:76px;font-weight:600}
-.invrow .meta{flex:1 1 auto;font-size:11.5px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.invrow .meta{flex:1 1 auto;font-size:12px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .invrow.off{opacity:.55}
 .stk{flex:0 0 auto;min-width:46px;text-align:center;font-weight:700;border-radius:999px;padding:2px 9px;font-size:13px}
 .stk.neg{background:#c00000;color:#fff}.stk.zero{background:#eceef1;color:#5f6470}.stk.low{background:#ffe7a3;color:#6b5110}.stk.ok{background:#dff3e8;color:#1c7a55}
@@ -325,7 +330,7 @@ fieldset.otlock:disabled{opacity:.55}
 .billitem{border-top:1px dashed var(--hair);margin-top:8px;padding-top:4px}
 .ckline{display:flex;gap:7px;align-items:center;font-size:13px;margin:4px 0 2px}
 .ckline input{width:17px;height:17px;accent-color:var(--wine)}
-.invmv{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid #eceef1;font-size:12.5px}
+.invmv{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid #eceef1;font-size:13px}
 .invmv .q{font-weight:700;min-width:34px}
 .invmv .q.minus{color:#c00000}.invmv .q.plus{color:#1c7a55}.invmv .q.zero{color:var(--dim)}
 .invmv .d{color:var(--steel);min-width:86px}
@@ -340,7 +345,7 @@ fieldset.otlock:disabled{opacity:.55}
 .stcard .who span.why{font-weight:600}
 .stcard.billed{border-left-color:#1c7a55;background:#f5fbf8}
 .stcard .stedit{flex:1 1 100%}
-.stcard .who span.tag,.casecard .tag,.uplist .pick .who span.tag{display:inline-block;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;vertical-align:1px}
+.stcard .who span.tag,.casecard .tag,.uplist .pick .who span.tag{display:inline-block;color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;vertical-align:1px}
 .casecard{border-color:#1f5fc2;background:#f4f8fe}
 .casecard .kv{font-size:13px;margin:4px 0}
 .casecard .kv b{color:var(--steel);font-weight:600}
@@ -364,12 +369,12 @@ fieldset.otlock:disabled{opacity:.55}
 .tthumbs{display:flex;flex-wrap:wrap;align-items:center;margin:4px 0}
 .ups{margin-top:10px;border-top:1px solid var(--hair);padding-top:8px}
 .ups .strip{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:4px 0 6px}
-.ups .up1{flex:0 0 auto;width:96px;scroll-snap-align:start;font-size:11px;line-height:1.3}
+.ups .up1{flex:0 0 auto;width:96px;scroll-snap-align:start;font-size:12px;line-height:1.3}
 .ups .up1 .tthumb{width:96px;height:96px;margin:0 0 3px}
 .ups .up1 .st{display:inline-block;border-radius:6px;padding:0 5px;font-weight:600}
 .ups .st.w{background:#fde68a;color:#7a4b00}.ups .st.ok{background:#d1fae5;color:#065f46}.ups .st.bad{background:#fee2e2;color:#991b1b}
 .ups .dayh{font-size:12px;font-weight:700;margin:6px 0 0}
-.techaddr .last{display:block;font-size:11.5px;margin-top:3px;color:#065f46;font-weight:600}
+.techaddr .last{display:block;font-size:12px;margin-top:3px;color:#065f46;font-weight:600}
 .techaddr .last.none{color:var(--steel);font-weight:400}
 .ns1{display:flex;gap:8px;align-items:center;margin:4px 0}
 @media (max-width:700px){.tthumb{width:56px;height:56px}.tthumb.big{width:80px;height:80px}}
@@ -397,9 +402,9 @@ fieldset.otlock:disabled{opacity:.55}
 .billtabs{flex-wrap:wrap}
 .billcase,.billvend{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--paper)}
 .billcasehd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.billcasehd span{font-size:12.5px;color:var(--steel);text-align:right}
-.billlbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);margin:8px 0 4px}
-.billstent{display:inline-block;background:#f1f8f5;border-radius:6px;padding:3px 8px;margin:0 6px 4px 0;font-size:13.5px}
+.billcasehd span{font-size:13px;color:var(--steel);text-align:right}
+.billlbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);margin:8px 0 4px}
+.billstent{display:inline-block;background:#f1f8f5;border-radius:6px;padding:3px 8px;margin:0 6px 4px 0;font-size:14px}
 .billused{font-size:13px;color:var(--slate)}
 .billrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #eef0f3;padding:7px 0}
 .billrow span{display:flex;flex-direction:column}.billrow small{color:var(--steel);font-size:12px}
@@ -419,7 +424,7 @@ fieldset.otlock:disabled{opacity:.55}
 .techtabs{display:flex;gap:0;border-bottom:2px solid var(--hair);margin:14px 0 10px;overflow-x:auto}
 .ttab{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:inherit;font-size:15px;color:var(--steel);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .ttab.on{color:var(--ink);font-weight:700;border-bottom-color:#1d4f86}
-.ttab .n{font-size:11.5px;background:#eef0f3;color:var(--steel);border-radius:999px;padding:1px 7px;font-weight:600}
+.ttab .n{font-size:12px;background:#eef0f3;color:var(--steel);border-radius:999px;padding:1px 7px;font-weight:600}
 .ttab .n.bad{background:#c00000;color:#fff}
 .chkbill{margin:10px 0}.chkbill.kept{opacity:.95}.chkbill.kept .chkpage{border-style:dashed}
 .chkpage{position:relative;display:block;border:1px solid var(--hair);border-radius:8px;overflow:hidden;margin:6px 0;background:#fff;cursor:zoom-in}
@@ -434,7 +439,7 @@ fieldset.otlock:disabled{opacity:.55}
 .b .ic{margin-right:6px}.b.icon{padding:8px 10px}.b.icon .ic{margin:0}.linkbtn .ic{width:15px;height:15px;margin-right:4px}
 .chkzone{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1.5px dashed #9fb3c8;border-radius:12px;padding:12px 14px;margin:8px 0 10px;background:#f7fafc}
 .chkzonehd{display:flex;align-items:center;gap:10px;color:#1d4f86}.chkzonehd .ic{width:26px;height:26px}
-.chkzonehd b{display:block;color:var(--ink)}.chkzonehd small{display:block;color:var(--steel);font-size:12.5px}
+.chkzonehd b{display:block;color:var(--ink)}.chkzonehd small{display:block;color:var(--steel);font-size:13px}
 body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .chkbtns button{display:inline-flex;align-items:center;justify-content:center}.chkbtns .ic{width:19px;height:19px}
 .chkline.bad .chksays input{border-color:#e3a5a0;background:#fff}
@@ -459,21 +464,21 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .chkcompose{background:var(--paper,#fff);border-radius:14px;padding:14px 16px;width:min(680px,100%);box-shadow:0 12px 40px rgba(0,0,0,.3)}
 @media (max-width:600px){.chkmodal{padding:0}.chkcompose{border-radius:0;min-height:100vh}}
 .chkchd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.chkchd b{display:flex;align-items:center;gap:8px;font-size:16px}
-.seg.small button{padding:7px 12px;font-size:13.5px}
+.seg.small button{padding:7px 12px;font-size:14px}
 .chkvbox{border:1.5px solid var(--vb);background:var(--vt);border-radius:12px;padding:10px 12px;margin:12px 0}
 .chkv0{--vb:#3b7dd8;--vt:#eef4fd}.chkv1{--vb:#2f9e6a;--vt:#ecf8f1}.chkv2{--vb:#8a5cd1;--vt:#f4effc}.chkv3{--vb:#d9822b;--vt:#fdf4ea}.chkv4{--vb:#1f9aa8;--vt:#eaf7f8}
 .chkvhd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}.chkvhd b{font-size:15px;color:var(--vb)}
-.chkchips{display:flex;flex-wrap:wrap;gap:6px}.chkchip{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed var(--vb);background:#fff;color:#333;border-radius:20px;padding:6px 12px;font:inherit;font-size:13.5px;cursor:pointer}
+.chkchips{display:flex;flex-wrap:wrap;gap:6px}.chkchip{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed var(--vb);background:#fff;color:#333;border-radius:20px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
 .chkchip svg{width:15px;height:15px}.chkchip small{opacity:.65}.chkchip.on{border-style:solid;background:var(--vb);color:#fff}
 .chkchipact{display:flex;gap:6px;margin:6px 0 2px}
 .chkmsgbtn{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.chkmsgtxt{white-space:pre-wrap;background:#fff;border:1px solid var(--hair);border-radius:8px;padding:9px 10px;font-size:13.5px;line-height:1.45;cursor:text;max-height:320px;overflow:auto}
+.chkmsgtxt{white-space:pre-wrap;background:#fff;border:1px solid var(--hair);border-radius:8px;padding:9px 10px;font-size:14px;line-height:1.45;cursor:text;max-height:320px;overflow:auto}
 .chkmsg .b.wa{background:#25d366;color:#fff;border-color:#25d366}
-.chkmsg{margin:10px 0}.chkmsghd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.chkmsghd b{font-size:13.5px}
-.chkmsg textarea{width:100%;font:inherit;font-size:13.5px;line-height:1.45;padding:9px 10px;border:1px solid var(--hair);border-radius:8px;resize:vertical;box-sizing:border-box}
+.chkmsg{margin:10px 0}.chkmsghd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.chkmsghd b{font-size:14px}
+.chkmsg textarea{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:9px 10px;border:1px solid var(--hair);border-radius:8px;resize:vertical;box-sizing:border-box}
 .chkbackbar{margin:0 0 10px}
 .chksearch{margin:8px 0}
-.chkitems{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chkitems span{background:#fff4dc;border:1px solid #f0d9a8;border-radius:999px;padding:2px 9px;font-size:12.5px}
+.chkitems{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chkitems span{background:#fff4dc;border:1px solid #f0d9a8;border-radius:999px;padding:2px 9px;font-size:13px}
 .chkflags{margin:6px 0 4px 18px;padding:0;font-size:13px;color:#8a4b00}
 .billawait.blue{border-left:4px solid #1d4f86}.billbadge.blue{background:#e6eef8;color:#1d4f86}
 .chkhead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.chkhead b{font-size:16px}
@@ -484,20 +489,20 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .chktable{border:1px solid var(--hair);border-radius:10px;overflow:hidden;margin:6px 0 8px}
 .chkline{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #eef0f3;background:#fff}
 .chkline:last-child{border-bottom:0}.chkline.ok{background:#f1f8f2}.chkline.bad{background:#fdf0ee}
-.chkours small{display:block;color:var(--steel);font-size:11.5px}.chkours b{font-size:14px;word-break:break-word}
+.chkours small{display:block;color:var(--steel);font-size:12px}.chkours b{font-size:14px;word-break:break-word}
 .chksays input{width:100%;min-height:36px;padding:6px 8px;font-size:13px}.chksays small{color:var(--steel);font-size:12px}
-.chkbtns{display:flex;gap:6px}.chkbtns button{width:42px;height:38px;border-radius:9px;border:1px solid var(--hair);background:#fff;font-size:17px;cursor:pointer}
+.chkbtns{display:flex;gap:6px}.chkbtns button{width:42px;height:38px;border-radius:9px;border:1px solid var(--hair);background:#fff;font-size:18px;cursor:pointer}
 .chkbtns .ok.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.chkbtns .bad.on{background:#c62828;border-color:#c62828;color:#fff}
 .chkmk{font-size:18px;font-weight:700;padding:0 6px}
 .chkfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .b.chkflag{background:#c62828;border-color:#c62828;color:#fff}
-.chkhist{margin-top:14px;font-size:12.5px;color:var(--steel)}.chkhist>div{padding:3px 0;border-bottom:1px solid #f1f2f4}.chkhist small{display:block;margin:3px 0}
+.chkhist{margin-top:14px;font-size:13px;color:var(--steel)}.chkhist>div{padding:3px 0;border-bottom:1px solid #f1f2f4}.chkhist small{display:block;margin:3px 0}
 @media (max-width:560px){.chkline{grid-template-columns:minmax(0,1fr) auto}.chksays{grid-column:1/-1;order:3}}
 .seg{display:flex;flex-wrap:wrap;gap:0;border:1px solid #1d4f86;border-radius:10px;overflow:hidden;margin:0 0 12px;width:max-content;max-width:100%}
 .seg button{background:#fff;border:0;border-right:1px solid #c7dbf2;padding:8px 14px;font:inherit;font-size:14px;color:#1d4f86;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .seg button:last-child{border-right:0}
 .seg button.on{background:#1d4f86;color:#fff;font-weight:600}
-.seg .n{font-size:11.5px;background:#e3edfb;color:#1d4f86;border-radius:999px;padding:0 7px}.seg .on .n{background:rgba(255,255,255,.25);color:#fff}.seg .n.bad{background:#c00000;color:#fff}
+.seg .n{font-size:12px;background:#e3edfb;color:#1d4f86;border-radius:999px;padding:0 7px}.seg .on .n{background:rgba(255,255,255,.25);color:#fff}.seg .n.bad{background:#c00000;color:#fff}
 .techafter{margin-top:18px}
 .billsendbox{margin-top:12px;border-top:1px dashed #efd9b0;padding-top:6px}
 .b.small.bill{border-color:#e0b562;color:#8a4b00;background:#fff8ec}
@@ -513,6 +518,15 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .billmatsel small{color:var(--steel)}
 .warnt{color:#b42318;font-weight:600}
 .billcasetop{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 0;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--paper)}
+.billdel{border:2px solid var(--wine);background:#fdf1f0;border-radius:10px;padding:10px 12px;margin:10px 0}.billdel ul{margin:6px 0 8px 18px;padding:0}
+.b.danger-o{border-color:#e3b4ae;color:var(--wine)}
+.billrecent{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.billrc{border:1px solid var(--hair);border-radius:12px;padding:10px 12px;background:var(--paper)}
+.billrchd{all:unset;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;width:100%}.billrchd b{font-size:15px}.billrchd span{color:var(--steel);font-size:13px}
+.billrccols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;font-size:13px}
+.billrcu,.billrcb{border-radius:8px;padding:6px 8px}.billrcu{background:#eef5fd}.billrcb{background:#fdf6ea}
+.billrccols i{display:block;font-style:normal;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}.billrcu i{color:#1d4f86}.billrcb i{color:#8a4b00}
+.billrccols small{color:var(--steel)}
 .billcasetop b{font-size:16px;margin-right:10px}.billcasetop span{color:var(--steel);font-size:13px}
 .billpanel{border-radius:12px;padding:10px 12px 12px;margin:10px 0}
 .billpanel.used{background:#eef5fd;border:1px solid #c7dbf2}
@@ -522,40 +536,40 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .billpanelhd span{font-size:12px;color:var(--steel)}
 .billpanel .billrow{border-bottom-color:rgba(0,0,0,.06)}
 .billrowbtns{display:flex!important;flex-direction:row!important;gap:6px;flex-shrink:0}
-.billox{font-style:normal;font-size:11.5px;font-weight:600;background:#e3e7ec;color:#475467;border-radius:8px;padding:1px 7px;margin-left:4px}
+.billox{font-style:normal;font-size:12px;font-weight:600;background:#e3e7ec;color:#475467;border-radius:8px;padding:1px 7px;margin-left:4px}
 .billrow.ox b{color:#667085}
 .billnobc{background:#fff;border:1px dashed #e0a43a;border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0}
 .billpanel .billpick{background:#fff}
 .billpicklist{max-height:340px;overflow:auto;margin-top:8px}
-.billpick{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--hair);background:#fff;border-radius:10px;padding:9px 12px;margin:0 0 6px;font:inherit;font-size:13.5px;cursor:pointer;min-height:44px}
+.billpick{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--hair);background:#fff;border-radius:10px;padding:9px 12px;margin:0 0 6px;font:inherit;font-size:14px;cursor:pointer;min-height:44px}
 .billpick small,.billscanrow .billpick small{display:block;color:var(--steel);font-size:12px;margin-left:0}
 .billchip.pick small{color:#cfe6da}
 .billpick i{font-style:normal;font-weight:700;color:#14573c;font-size:18px}
 .billpick.on{border-color:#14573c;background:#eaf5ef}
 .billpick.exp small,.billscanrow .billpick.exp small{color:#b42318}
 .billpick.off{opacity:.55;cursor:default}
-.billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
+.billchip{border:1px solid #b9d7cb;background:#f1f8f5;color:#14573c;border-radius:18px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:38px}
 .billchip small{color:var(--steel)}
 .billchip.pick{background:#14573c;color:#fff;border-color:#14573c}
 .billchip.on{cursor:default}
 .billunlink{border-top:1px dashed var(--hair);margin-top:8px;padding-top:6px}
 .billchip:disabled{opacity:.5}
 .billmsg{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--panel);border-radius:8px;padding:10px;margin:8px 0;color:var(--slate)}
-.billcard a.b{display:inline-block;font-size:13.5px;font-weight:600;text-decoration:none}
+.billcard a.b{display:inline-block;font-size:14px;font-weight:600;text-decoration:none}
 .b.wa{background:#15803d;border-color:#15803d;color:#fff;text-decoration:none}
-.b.small{padding:4px 10px;font-size:12.5px;min-height:0}
+.b.small{padding:4px 10px;font-size:13px;min-height:0}
 .billawait{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;margin:8px 0}
-.billawait small{color:var(--steel);font-size:12.5px}
+.billawait small{color:var(--steel);font-size:13px}
 .billawait.amber{border-color:#f3c98b}.billawait.red{border-color:#e7b3b3}
 .billbadge{font-size:12px;font-weight:600;border-radius:10px;padding:2px 8px;background:#eef0f3;color:var(--slate)!important;white-space:nowrap}
 .billbadge.amber{background:#fff4e0;color:#8a4b00!important}.billbadge.red,.billbadge.got{background:#fdecea;color:#b42318!important}
-.billgot{color:#b42318;font-size:12.5px;font-weight:600;margin-top:4px}
+.billgot{color:#b42318;font-size:13px;font-weight:600;margin-top:4px}
 .billgot .linkbtn{font-weight:400;margin-left:6px}
 .billscanrow{border-top:1px dashed var(--hair);padding:8px 0}.billscanrow small{display:block;color:var(--steel);font-size:12px;margin-left:26px}
-.billradio{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0}
+.billradio{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
 .billlog div{display:flex;gap:10px;border-bottom:1px solid #eef0f3;padding:7px 0;font-size:13px}
 .billlog span{color:var(--steel);flex:0 0 92px}.billlog p{margin:0}
-.billbanner{display:block;width:100%;text-align:left;margin:10px 0;padding:10px 12px;border:1px solid #f3c98b;background:#fff7eb;border-radius:10px;color:#7a4100;font:inherit;font-size:13.5px;cursor:pointer}
+.billbanner{display:block;width:100%;text-align:left;margin:10px 0;padding:10px 12px;border:1px solid #f3c98b;background:#fff7eb;border-radius:10px;color:#7a4100;font:inherit;font-size:14px;cursor:pointer}
 .billbanner.red{border-color:#e7b3b3;background:#fdf3f3;color:#8f1d1d}
 .stockhow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .stockhow button{flex:1 1 150px;text-align:left;border:1px solid var(--hair);background:var(--paper);border-radius:10px;padding:8px 10px;font:inherit;cursor:pointer}
@@ -564,19 +578,19 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 /* ---- 13.45: inventory tabs, stents to check, and the PC layout ---- */
 .invtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
 .invtile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--hair);border-radius:9px;background:var(--paper);padding:8px 10px;cursor:pointer;font-family:inherit;color:var(--ink);text-align:left}
-.invtile b{font-size:20px;line-height:1.1}.invtile span{font-size:11.5px;color:var(--steel)}
+.invtile b{font-size:20px;line-height:1.1}.invtile span{font-size:12px;color:var(--steel)}
 .invtile.bad{border-color:#e7b3b3;background:#fdf3f3}.invtile.bad b{color:#c00000}
 .invtile.amber{border-color:#e0b64a;background:#fff8e6}.invtile.amber b{color:#7a5200}
 .invkinds{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:10px 0 4px;margin:0 -2px;scrollbar-width:thin}
 .invk{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1px solid var(--hair);background:var(--paper);font:13.5px inherit;font-family:inherit;color:var(--ink);cursor:pointer;white-space:nowrap;min-height:40px}
 .invk i{width:9px;height:9px;border-radius:3px;display:inline-block}
-.invk .n{font-size:11px;color:var(--steel);background:#eef0f3;border-radius:999px;padding:1px 7px}
+.invk .n{font-size:12px;color:var(--steel);background:#eef0f3;border-radius:999px;padding:1px 7px}
 .invk .n.bad{background:#c00000;color:#fff}
 .invk.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .invk.on .n{background:rgba(255,255,255,.2);color:#fff}.invk.on .n.bad{background:#ff8080}
-.tabs.small .tab{padding:5px 10px;font-size:12.5px}
+.tabs.small .tab{padding:5px 10px;font-size:13px}
 .invmain .search{margin-top:6px}
-.stk.nc{background:#f4efe1;color:#6b5a22;font-weight:600;font-size:11.5px}
+.stk.nc{background:#f4efe1;color:#6b5a22;font-weight:600;font-size:12px}
 .rvcard{border-color:#e0b64a;background:#fff8e6}
 .rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:10px}
 .rvitem{border:1px solid #e0c98a;border-radius:9px;background:var(--paper);padding:10px 12px}
@@ -597,7 +611,7 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .rvbar{display:inline-flex;border:1.5px solid var(--ink);border-radius:9px;overflow:hidden;background:var(--paper)}
 .rvbar button{border:0;background:transparent;padding:0 18px;min-height:40px;font:600 14px inherit;font-family:inherit;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .rvbar button.on{background:var(--ink);color:#fff}
-.rvn{background:#fff3cd;color:#7a5a00;border-radius:10px;padding:1px 7px;font-size:11.5px;font-weight:700;letter-spacing:0;text-transform:none}
+.rvn{background:#fff3cd;color:#7a5a00;border-radius:10px;padding:1px 7px;font-size:12px;font-weight:700;letter-spacing:0;text-transform:none}
 .rvbar button.on .rvn{background:#e8b63a;color:#2e2200}
 .rvtabs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 6px;scrollbar-width:thin}
 .rvtabs button{flex:none;border:1px solid var(--hair);background:var(--paper);border-radius:7px;padding:0 11px;min-height:34px;font:600 12.5px inherit;font-family:inherit;color:var(--ink);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
@@ -611,22 +625,22 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .rvcrop{display:block;position:relative;overflow:hidden;width:100%;aspect-ratio:4/1;max-height:240px;padding:0;margin:6px 0 8px;border:1px solid var(--hair);border-radius:8px;background:#e9e6df;cursor:zoom-in}
 .rvcrop img{position:absolute;max-width:none;height:auto;display:block}
 .rvcrop .rvbox{position:absolute;border:2.5px solid #d9480f;border-radius:4px;box-shadow:0 0 0 2000px rgba(0,0,0,.10)}
-.rvcrop .rvcl{position:absolute;right:6px;bottom:6px;background:rgba(26,26,26,.78);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:5px}
+.rvcrop .rvcl{position:absolute;right:6px;bottom:6px;background:rgba(26,26,26,.78);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px}
 .rvtools{display:flex;gap:6px;align-items:center;padding-top:6px;flex-wrap:wrap}
 .rvtools .b{min-height:34px;padding:0 12px}
-.rvtools>span{font-size:12.5px;color:var(--steel);min-width:40px;text-align:center}
+.rvtools>span{font-size:13px;color:var(--steel);min-width:40px;text-align:center}
 .rvhere{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px;font-size:12px;color:#7a5a00}
 .rvhere button{border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:4px 10px;font:12px inherit;font-family:inherit;color:#4d3900;cursor:pointer}
 .rvnone,.rvempty{padding:12px 14px;border:1px dashed var(--hair);border-radius:8px;font-size:13px;color:var(--steel);margin-top:8px;background:var(--panel)}
 .rvc{border:1px solid #e0c98a;border-left:4px solid #d9960f;border-radius:9px;background:var(--paper);padding:10px 12px;margin-top:8px;overflow:hidden}
 .rvch{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;margin-bottom:6px}
 .rvof{width:100%;font-size:12px;color:var(--steel);font-weight:600}
-.rvlab{font-weight:700;font-size:14.5px}.rvsh{font-size:12px;color:var(--steel)}
+.rvlab{font-weight:700;font-size:14px}.rvsh{font-size:12px;color:var(--steel)}
 .rvc .fld{margin:0}
 .rvc .seg{margin:2px 0 0}
 .rvcb{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.rvcb .b{flex:1 1 auto}
-.rvread{font-size:13.5px}
-.rvnav{display:flex;align-items:center;gap:8px;margin-top:8px}.rvnav span{flex:1;text-align:center;font-size:12.5px;color:var(--steel)}
+.rvread{font-size:14px}
+.rvnav{display:flex;align-items:center;gap:8px;margin-top:8px}.rvnav span{flex:1;text-align:center;font-size:13px;color:var(--steel)}
 .rvthumb{float:right;border:1px solid var(--hair);border-radius:6px;padding:0;background:#fff;margin:0 0 6px 10px;cursor:pointer}
 .rvthumb img{display:block;width:60px;height:auto;border-radius:5px}
 .rvall{margin-top:8px}.rvall .b{width:100%}
@@ -665,7 +679,7 @@ body.hasnav #appnav{display:flex}
 .navi svg{flex:none;color:var(--steel)}
 .navi.on{background:var(--ink);color:#fff;font-weight:600}.navi.on svg{color:#fff}
 .navi:not(.on):hover{background:#eceef2}
-.navi .nb{margin-left:auto;background:#fff3cd;color:#7a5a00;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:10px}
+.navi .nb{margin-left:auto;background:#fff3cd;color:#7a5a00;font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px}
 .navi .nx{margin-left:auto;display:flex}
 .navi.on .nb{background:#fff;color:var(--ink)}
 .navbrand{padding:0 10px 16px}.navbrand b{display:block;font-size:15px}.navbrand span{font-size:12px;color:var(--steel)}
@@ -720,13 +734,13 @@ body.hasnav #appnav{display:flex}
 .expbar{position:sticky;top:0;z-index:30;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin:6px 0;padding:10px 14px;border:0;border-radius:10px;
   background:#fde68a;color:#5c3b00;font:inherit;text-align:left;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 .expbar.gone{background:#fecaca;color:#7f1d1d}
-.expbar .nx{font-size:12.5px;opacity:.85}
+.expbar .nx{font-size:13px;opacity:.85}
 .remind{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:8px 0;padding:10px 14px;border-radius:10px;background:#e0ecff;border:1px solid #9cb9ef;font-size:14px}
 .remind.wk{background:#eef6ea;border-color:#a9d39b}
-.nightbar{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between;margin:6px 0 10px;padding:9px 14px;border-radius:10px;background:#1f2a44;color:#e8edf7;font-size:13.5px}
+.nightbar{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between;margin:6px 0 10px;padding:9px 14px;border-radius:10px;background:#1f2a44;color:#e8edf7;font-size:14px}
 .nightbar .hint{color:#c9d3e6}
 .dayph{margin-top:8px}
-.daydiff{margin:6px 0;padding:8px 10px;background:#fff6dc;border-radius:8px;font-size:13.5px}
+.daydiff{margin:6px 0;padding:8px 10px;background:#fff6dc;border-radius:8px;font-size:14px}
 .flash{animation:flashbox 1.6s ease}
 @keyframes flashbox{0%,60%{box-shadow:0 0 0 4px #e11d48}100%{box-shadow:none}}
 .invrow.exp-gone{box-shadow:inset 3px 0 0 #b42318}.invrow.exp-soon{box-shadow:inset 3px 0 0 #d97706}
@@ -734,7 +748,7 @@ body.hasnav #appnav{display:flex}
 .exphead b.r{color:#b42318}.exphead b.a{color:#8a4b00}
 .expgrp.gone .bxmain .why{color:#b42318;font-weight:600}
 .expgrp.soon .bxmain .why{color:#8a4b00;font-weight:600}
-.expdot{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:4px;background:#fde68a;color:#7a4b00}
+.expdot{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:4px;background:#fde68a;color:#7a4b00}
 .sttile.exp-gone{box-shadow:inset 0 0 0 2px #b42318}.expdot.gone{background:#fecaca;color:#991b1b}
 .sttile.exp-soon{box-shadow:inset 0 0 0 2px #d97706}
 .boxfix{flex:1 1 100%;margin:4px 0 0;padding:8px 10px;border-radius:8px;background:#eaf6ef;font-size:13px}
@@ -743,7 +757,7 @@ body.hasnav #appnav{display:flex}
 .bxrow.open{display:block}
 .bxrow .bxrow{border-bottom:0;padding:0 0 4px}
 .bxmain{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 260px}
-.bxmain span{font-size:12.5px;color:var(--slate)}
+.bxmain span{font-size:13px;color:var(--slate)}
 .bxmain span.m{color:var(--dim)}
 .bxmain .why{color:#8a4b00}
 .bxmain .bxused{color:#1f5fc2}
@@ -756,19 +770,19 @@ body.hasnav #appnav{display:flex}
 .boxshowpics canvas.hide{display:none}
 #bxZoom{border:3px solid #e11d48;align-self:flex-start}
 .invbrand.co{display:flex;align-items:baseline;gap:8px;border-top:2px solid var(--bc);margin-top:10px;padding-top:6px}
-.invbrand.co .coname{font-size:11.5px;font-weight:500;opacity:.8}
+.invbrand.co .coname{font-size:12px;font-weight:500;opacity:.8}
 .cogroup{border-left:4px solid var(--bc);padding-left:6px;margin:0 0 6px}
 .stco{border-left:4px solid var(--bc);padding:2px 0 4px 10px;margin:10px 0 14px}
 .stcohead{display:flex;align-items:baseline;gap:8px;padding:4px 0 6px}.stcohead b{font-size:15px}.stcohead .coname{font-size:12px;color:var(--steel);flex:1}
 .stdia{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 8px;border-top:1px solid var(--hair);cursor:pointer;user-select:none;border-radius:0;min-height:40px}
-.stdia .m{color:var(--steel);font-size:12.5px}.stdia .m .r{color:#c00000;font-weight:600}.stdia .m .a{color:#8a5a00;font-weight:600}.stdia .fold{color:var(--steel)}
+.stdia .m{color:var(--steel);font-size:13px}.stdia .m .r{color:#c00000;font-weight:600}.stdia .m .a{color:#8a5a00;font-weight:600}.stdia .fold{color:var(--steel)}
 .stdia.is-short{background:#fff4d6;box-shadow:inset 3px 0 0 #e0a800}.stdia.is-neg{background:#fdecec;box-shadow:inset 3px 0 0 #c62828}
 .sttiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:4px 0 10px 18px}
 .sttile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:1px solid var(--hair);border-radius:10px;padding:7px 9px;background:var(--panel);font:inherit;color:var(--ink);cursor:pointer;text-align:left;min-height:52px}
-.sttile .sz{font-size:13.5px;font-weight:600;white-space:nowrap}
+.sttile .sz{font-size:14px;font-weight:600;white-space:nowrap}
 .sttile.neg{border-color:#e39a9a;background:#fff6f6}.sttile.low,.sttile.zero{border-color:#e7c66a;background:#fffaf0}.sttile.off{opacity:.55}
 .sttile.on{outline:2px solid var(--bc);outline-offset:1px}
-.sttile .stk{min-width:34px;font-size:12.5px;padding:1px 8px}.sttile .stk.nc,.sttile .stk.off{background:#eef0f3;color:var(--steel);font-size:12.5px}
+.sttile .stk{min-width:34px;font-size:13px;padding:1px 8px}.sttile .stk.nc,.sttile .stk.off{background:#eef0f3;color:var(--steel);font-size:13px}
 .sttilepanel{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;margin:0 0 10px 18px;background:var(--panel)}
 .sttilepanel .invpanel{border:0;padding:6px 0 0;margin:0}.stsizest summary{cursor:pointer;font-size:13px;color:var(--steel);margin:8px 0 4px}
 @media (max-width:999px){.sttiles{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;padding-left:8px}.sttilepanel{margin-left:4px}.stdia{padding:10px 6px}}
@@ -778,13 +792,13 @@ body.hasnav #appnav{display:flex}
 .tab.t-yel{background:#fff6cc;border-color:#ecd36a;color:#5c4400}.tab.t-yel.on{background:#e0b400;border-color:#e0b400;color:#2b2100}
 .tab.t-red{background:#fdecec;border-color:#f1aaaa;color:#a61b1b}.tab.t-red.on{background:#c62828;border-color:#c62828;color:#fff}
 .tab.t-g1.on .n,.tab.t-g2.on .n,.tab.t-yel.on .n,.tab.t-red.on .n{background:rgba(255,255,255,.3);color:inherit}
-.brow .tag{color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
+.brow .tag{color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
 .pick.brow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:start;padding:12px 0}
 .brow .bt{padding-top:2px}
-.brow .bn b{display:inline;font-size:15px}.brow .bn span{margin-left:6px;font-size:12.5px;color:var(--steel)}
+.brow .bn b{display:inline;font-size:15px}.brow .bn span{margin-left:6px;font-size:13px;color:var(--steel)}
 .brow .bn .bndate{display:block;margin-left:0;font-size:12px}
 .brow .br,.brow .bs,.brow .bw,.brow .ba{grid-column:1/-1}
-.brow .bs span{display:block;font-size:12.5px;color:var(--steel)}
+.brow .bs span{display:block;font-size:13px;color:var(--steel)}
 .brow .bs .bf{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brow .times{display:block;font-size:12px;color:var(--ink)}
 .brow .times b{font-weight:600;color:var(--steel)}
@@ -794,7 +808,7 @@ body.hasnav #appnav{display:flex}
 @media (min-width:1000px){
   .btiles{display:flex;gap:12px;margin:0 0 12px}
   .btile{flex:1;text-align:left;border:2px solid transparent;border-radius:10px;padding:10px 14px;cursor:pointer;font-family:inherit;color:var(--ink);background:var(--panel)}
-  .btile b{display:block;font-size:24px;line-height:1.2}.btile span{font-size:12.5px}
+  .btile b{display:block;font-size:24px;line-height:1.2}.btile span{font-size:13px}
   .btile.amb{background:#fff4d6;color:#6b4e00}.btile.red{background:#fdecec;color:#a61b1b}.btile.ok{background:#e6f4ea;color:#1c6b47}
   .btile.g1{background:#dff2e6;color:#14532d}.btile.g2{background:#ecf8df;color:#3b5a12}.btile.yel{background:#fff6cc;color:#5c4400}
   .btile.on{border-color:var(--ink)}
@@ -802,7 +816,7 @@ body.hasnav #appnav{display:flex}
   .brow .ba{flex-wrap:wrap!important;row-gap:6px}
   .brow .br .readby{margin:0;justify-content:flex-start}.brow .br .readby .rbl{display:none}
   body.hasnav #app>header{display:none}
-  .bhead{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);font-weight:600;padding:8px 0 6px;border-top:1px solid var(--hair)}
+  .bhead{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);font-weight:600;padding:8px 0 6px;border-top:1px solid var(--hair)}
   .pick.brow{padding:10px 0}
   .brow .br,.brow .bs,.brow .bw,.brow .ba{grid-column:auto}
   .brow .bn b{display:block}.brow .bn span{margin-left:0;display:block}
@@ -820,66 +834,66 @@ body.hasnav #appnav{display:flex}
 .costs .costtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
 .costs .costtiles div{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;background:#fafafa}
 .costs .costtiles b{display:block;font-size:22px}
-.costs .costtiles span{font-size:12.5px;color:#666}
+.costs .costtiles span{font-size:13px;color:#666}
 .costs h3{margin:18px 0 6px}
 .costs .tblwrap{overflow-x:auto}
-.costtbl{border-collapse:collapse;width:100%;font-size:13.5px}
+.costtbl{border-collapse:collapse;width:100%;font-size:14px}
 .costtbl th,.costtbl td{border-bottom:1px solid #e5e5e5;padding:6px 8px;text-align:left;white-space:nowrap}
 .costtbl th{font-weight:600;color:#444;background:#f6f6f6}
 .costtbl input{width:110px}
 .costs .btns .b.on{background:#111;color:#fff}
 .thinkbox{border:1px solid #ddd;border-radius:8px;padding:6px 12px 2px;margin:10px 0 4px}
 /* 13.62 - scan accuracy tables: five columns that fit a phone */
-.acctbl{font-size:12.5px;width:100%;table-layout:fixed}
+.acctbl{font-size:13px;width:100%;table-layout:fixed}
 .acctbl td:first-child,.acctbl th:first-child{width:44%;white-space:normal;overflow-wrap:anywhere}
 .acctbl th:nth-child(2),.acctbl td:nth-child(2){width:13%}
-.acctbl th{font-size:11px}
+.acctbl th{font-size:12px}
 .acctbl td,.acctbl th{padding-left:4px;padding-right:4px}
 .acctbl td:first-child{padding-left:8px}
 .acctbl td:not(:first-child),.acctbl th:not(:first-child){text-align:right;white-space:nowrap}
-.acc2{display:block;font-size:11px;color:var(--dim);margin-top:1px}
+.acc2{display:block;font-size:12px;color:var(--dim);margin-top:1px}
 /* 13.60 - scan screen */
 .sc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:22px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--hair)}
-.sc-eyebrow{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--wine);font-weight:700}
-.sc-what{font-size:12.5px;color:var(--steel);margin-top:3px;max-width:420px}
+.sc-eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--wine);font-weight:700}
+.sc-what{font-size:13px;color:var(--steel);margin-top:3px;max-width:420px}
 .sc-seg button{padding:8px 22px;font-size:14px}
 .sc-file{display:flex;align-items:center;gap:12px;border:1px solid var(--hair);border-radius:10px;background:var(--panel);padding:11px 12px;margin-bottom:6px}
 .sc-file .t{flex:1;min-width:0}
-.sc-file .t b{display:block;font-size:13.5px}
+.sc-file .t b{display:block;font-size:14px}
 .sc-file .t span{display:block;font-size:12px;color:var(--steel);margin-top:2px}
 .sc-file .b{flex:0 0 auto}
 .sc-tabs{display:flex;margin-top:18px;border-bottom:1px solid var(--hair)}
 .sc-tab{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-start;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:10px 6px 9px;text-align:left;cursor:pointer;font-family:inherit}
 .sc-tab:disabled{cursor:default;opacity:.6}
-.sc-tab .n{display:block;font-weight:700;font-size:14.5px;color:var(--steel)}
+.sc-tab .n{display:block;font-weight:700;font-size:14px;color:var(--steel)}
 .sc-tab .s{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-size:12px;color:var(--dim);margin-top:3px}
 .sc-tab.on .n{color:var(--ink)}
 .sc-tab.night.on{border-bottom-color:var(--live)}
 .sc-tab.now.on{border-bottom-color:#b8740f}
 .sc-panel{border:1px solid var(--hair);border-top:0;border-radius:0 0 10px 10px;padding:14px 13px;margin-bottom:13px;background:var(--paper)}
 .sc-panel.sc-foot{border-top:1px solid var(--hair);border-radius:10px}
-.sc-price{display:inline-block;white-space:nowrap;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;line-height:1.4}
+.sc-price{display:inline-block;white-space:nowrap;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;line-height:1.4}
 .sc-price.half{background:#e3f2ea;color:var(--live)}
 .sc-price.full{background:#fbefd9;color:#8a5200}
-.sc-step{display:flex;align-items:center;gap:9px;margin:20px 0 9px;font-weight:700;font-size:13.5px}
+.sc-step{display:flex;align-items:center;gap:9px;margin:20px 0 9px;font-weight:700;font-size:14px}
 .sc-panel>.sc-step:first-child{margin-top:2px}
-.sc-step i{font-style:normal;flex:0 0 auto;width:21px;height:21px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.sc-step i{font-style:normal;flex:0 0 auto;width:21px;height:21px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
 .sc-step i.done{background:var(--live)}
 .sc-step .sc-count{margin-left:auto;font-weight:500;font-size:12px;color:var(--dim)}
 .sc-step .sc-price{margin-left:auto}
-.sc-lead{font-size:12.5px;color:var(--steel);margin:4px 0 10px;line-height:1.45}
-.sc-fine{font-size:11.5px;color:var(--dim);margin:7px 0 0}
+.sc-lead{font-size:13px;color:var(--steel);margin:4px 0 10px;line-height:1.45}
+.sc-fine{font-size:12px;color:var(--dim);margin:7px 0 0}
 .sc-pages{border:1px solid var(--hair);border-radius:9px;overflow:hidden}
 .sc-pg{display:flex;align-items:center;gap:10px;padding:9px 10px;border-top:1px solid var(--hair)}
 .sc-pg:first-child{border-top:0}
 .sc-pg .th{flex:0 0 auto;width:38px;height:50px;object-fit:cover;border-radius:4px;border:1px solid var(--hair);background:var(--panel)}
 .sc-pg .ph{flex:0 0 auto;width:38px;height:50px;border-radius:4px;border:1.5px dashed #c5c9d0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--dim)}
 .sc-pg .nm{flex:1 1 auto;min-width:0}
-.sc-pg .nm b{display:block;font-size:13.5px;line-height:1.3}
-.sc-pg .nm>span{display:block;font-size:11.5px;color:var(--dim);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-pg .nm b{display:block;font-size:14px;line-height:1.3}
+.sc-pg .nm>span{display:block;font-size:12px;color:var(--dim);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc-pg.next{flex-wrap:wrap;background:#f4f9f6;box-shadow:inset 3px 0 0 var(--live)}
 .sc-pg.next .ph{border-color:var(--live);color:var(--live)}
-.sc-nextlbl{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--live)}
+.sc-nextlbl{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--live)}
 .sc-addbtns{display:flex;gap:8px;flex:1 1 100%;padding-left:48px}
 .sc-addbtns .b{flex:1 1 0}
 .sc-pg.todo{background:var(--panel)}
@@ -892,7 +906,7 @@ body.hasnav #appnav{display:flex}
 .sc-ic.del{color:var(--wine)}
 .sc-merged{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #b9dcc9;background:#eef7f2;border-radius:8px;padding:10px 12px;font-size:13px;font-weight:600;color:var(--live)}
 .sc-merged a{color:var(--live);font-weight:600}
-.sc-note{font-size:12.5px;padding:8px 10px;border-radius:7px;margin:8px 0 0;line-height:1.4}
+.sc-note{font-size:13px;padding:8px 10px;border-radius:7px;margin:8px 0 0;line-height:1.4}
 .sc-note.ok{background:#eef7f2;color:#1b5e40}
 .sc-note.err{background:var(--wineSoft);color:var(--wine)}
 .sc-note.warn{background:#fdf6e3;color:#7a5a0c}
@@ -904,12 +918,14 @@ body.hasnav #appnav{display:flex}
 .sc-slot{background:var(--paper)}
 .stephead{display:flex;align-items:center;gap:8px;margin:16px 0 6px}
 .stepn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#333;color:#fff;font-size:12px;font-weight:700}
-.chkwhy{font-size:12.5px;line-height:1.45;margin:4px 0 6px;padding:6px 8px;border-radius:6px;background:#fff7e6;border:1px solid #f0d9a8}
+.chkwhy{font-size:13px;line-height:1.45;margin:4px 0 6px;padding:6px 8px;border-radius:6px;background:#fff7e6;border:1px solid #f0d9a8}
 .chkwhy.chk-fix{background:#eef6ff;border-color:#c5dcf5}
 .chkwhy .btns{margin-top:5px}
 .chklist{margin:6px 0 0 18px;padding:0;font-size:13px}
 .chklist li{margin:2px 0}
 .chklist li.done{opacity:.6}
+/* 14.04 (audit): inputs inside tables are at least fingertip size */
+.costtbl input,.acctbl input{min-height:32px}
 </style>
 </head>
 <body>
@@ -918,7 +934,7 @@ body.hasnav #appnav{display:flex}
 </div>
 <div id="app"><header><h1>CAG · PTCA Proforma Scanner</h1>
     <p>Department of Cardiology · LTMGH, Sion</p></header>
-    <div style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:12.5px;display:flex;justify-content:space-between;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+    <div style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
      <span style="font-weight:600;letter-spacing:0.03em">API USAGE (FREE TIER)</span>
      <span>Minute: <b style="color:#a8e6cf">0/15</b> · Daily: <b style="color:#a8e6cf">0/1500</b></span>
   </div>
@@ -3795,7 +3811,7 @@ function diagramPanel(D) {
   if (im) h += `<img class="diagthumb${S.diagBig ? " big" : ""}" src="${S.diagBig ? im.url : (im.thumb || im.url)}" alt="Coronary diagram" onclick="toggleDiagBig()" title="${S.diagBig ? "Shrink" : "Enlarge"}">`;
   // a saved case opened for editing has no photo on this phone — only the stored copy's link
   else if (/^https:\/\//.test(String(dg.imageUrl || ""))) h += `<a class="b" href="${esc2(dg.imageUrl)}" target="_blank" rel="noopener">Open the stored diagram</a>`;
-  h += `<div style="flex:1 1 220px;font-size:12.5px">`;
+  h += `<div style="flex:1 1 220px;font-size:13px">`;
   h += `<div>Dominance on the diagram: <b>${esc2(diagramDominanceText(dg))}</b>${dg.dominanceBox && dg.dominanceBox !== dg.dominance ? " (its tick row says " + esc2(dg.dominanceBox) + ")" : ""}</div>`;
   h += `<div>Proforma: ${esc2(dominanceLabel(D.cag))}</div>`;
   if (dg.ramus) h += `<div>A ramus intermedius is drawn.</div>`;
@@ -8083,6 +8099,7 @@ function batchDrafts() {
 function batchStash() {
   const bc = S.batchCase;
   if (!bc || (S.step !== "review" && S.step !== "ptcaReview")) return;
+  if (S.audit && S.audit.caseId === bc.caseId) return;      // 14.05: the auditor's check is never kept as the case's draft
   const ptca = bc.type === "PTCA";
   const drafts = batchDrafts();
   drafts[bc.caseId] = { type: ptca ? "PTCA" : "CAG", at: Date.now(), data: JSON.stringify(ptca ? S.P : S.D),
@@ -10728,7 +10745,7 @@ function ptcaDiagramPanel(P) {
   let h = "";
   h += `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">`;
   if (im) h += `<img class="diagthumb${S.pdBig ? " big" : ""}" src="${S.pdBig ? im.url : (im.thumb || im.url)}" alt="PTCA diagram sheet" onclick="S.pdBig=!S.pdBig;render()" title="${S.pdBig ? "Shrink" : "Enlarge"}">`;
-  h += `<div style="flex:1 1 240px;font-size:12.5px">`;
+  h += `<div style="flex:1 1 240px;font-size:13px">`;
   const hdr = [g.name, has(g.cathNo) ? "Cath No. " + g.cathNo : "", g.date, [g.age, g.sex].filter(has).join(" "), has(g.lvef) ? "LVEF " + g.lvef + "%" + (has(g.lvefNote) ? " " + g.lvefNote : "") : ""].filter(has);
   if (hdr.length) h += `<div>Header on the sheet: <b>${esc2(hdr.join(" · "))}</b></div>`;
   const pb = (g.performedBy || []).filter(has);
@@ -10973,6 +10990,8 @@ const safeName = (b) => (b || "CAG").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|
 
 function downloadDocx() {
   if (flagsOpenBlock()) { render(); return; }
+  if (auditOn()) { auditCompare(); return; }        // 14.05: an audit compares, it never saves
+  if (checkGate()) { render(); return; }
   try {
     // a saved case being edited: if its corrected number now belongs to
     // another saved case, ask before anything is downloaded or replaced
@@ -10989,6 +11008,8 @@ function downloadDocx() {
 }
 function downloadPtcaDocx() {
   if (flagsOpenBlock()) { render(); return; }
+  if (auditOn()) { auditCompare(); return; }
+  if (checkGate()) { render(); return; }
   try {
     const P = S.P;
     cagNoTidy(P, true);
@@ -11678,6 +11699,7 @@ function rvEditor(f) {
   return `<div class="rvread">Read as: <b>${esc2(rvValText(v))}</b></div>`;
 }
 function rvCard(f, i, L, phone) {
+  if (isSpot(f.n)) return spotCard(f, i, L, phone);
   const im = S.imgs[f.slot], hasImg = !!(im && im.url);
   const crop = rvCropHtml(f);
   const thumb = crop ? "" : phone && hasImg && im.thumb ? `<button type="button" class="rvthumb" onclick="rvShowSheet('${f.slot}')" aria-label="View the full sheet"><img src="${im.thumb}" alt=""></button>` : "";
@@ -13246,7 +13268,7 @@ function viewSettings() {
     </div></div></section>
     <section class="setsec" id="set-people"><h3>Doctors &amp; technicians</h3><div class="setsplit"><div>
     <label class="fld" style="flex:1 1 100%;margin-top:14px"><span>Operator roster</span>
-      <textarea rows="10" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
+      <textarea rows="10" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px"
         placeholder="Dr. Full Name | Role | alias1, alias2"
         oninput="rosterEdit('operators',this.value)"
         >${esc2(operatorsToText(activeOperators()))}</textarea></label>
@@ -13261,7 +13283,7 @@ function viewSettings() {
 
     </div><div>
     <label class="fld" style="flex:1 1 100%;margin-top:14px"><span>Technician roster</span>
-      <textarea rows="7" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
+      <textarea rows="7" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px"
         placeholder="Full Name | | alias1, alias2"
         oninput="rosterEdit('technicians',this.value)"
         >${esc2(operatorsToText(activeTechnicians()))}</textarea></label>
@@ -13274,7 +13296,7 @@ function viewSettings() {
 
     </div></div></section><section class="setsec" id="set-hardware"><h3>Hardware &amp; short forms</h3><div class="setsplit"><div>
     <label class="fld" style="flex:1 1 100%;margin-top:14px"><span>Hardware and short forms</span>
-      <textarea rows="14" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
+      <textarea rows="14" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px"
         placeholder="Full name | Type | short form, other spellings"
         oninput="rosterEdit('hardware',this.value)"
         >${esc2(operatorsToText(activeHardware()))}</textarea></label>
@@ -13375,7 +13397,7 @@ function viewAcc() {
     ${per.custom ? `<div class="row" style="margin:4px 0 8px"><label class="fld" style="flex:1 1 140px"><span>From</span><input type="date" value="${esc2(per.f)}" max="${accPeriodIso(0)}" onchange="accSetDate('from',this.value)"></label>
       <label class="fld" style="flex:1 1 140px"><span>To</span><input type="date" value="${esc2(per.t)}" max="${accPeriodIso(0)}" onchange="accSetDate('to',this.value)"></label></div>` : ""}
     <p class="hint" style="margin:0 0 6px">Showing ${esc2(per.word)}.</p>
-    ${accHtml(per)}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
+    ${accHtml(per)}${auditHtml()}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
 }
 function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs || {}; render(); costLoad(false); }
 /* ==== 13.62 — Scan accuracy ====
@@ -13389,7 +13411,7 @@ function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs ||
    Fields = filled in either version; Wrong = a scanned value corrected or
    removed; Missed = a value the scan left empty and a resident filled. */
 const ACC_STORE = "cagAccSnaps", ACC_KEEP = 25, ACC_DAYS = 30;
-const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
+const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront|spot)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
 /* 13.69: two values that differ only in writing — "30-35" / "30-35%", "non-dominant" / "non dominant" */
 function accFmt(v) { return String(v == null ? "" : v).toLowerCase().replace(/[%\s\-–.]/g, ""); }
 /* what applyCagToPtca fills from the CAG: left out of a PTCA whose as-scanned
@@ -13601,6 +13623,8 @@ function accOnSave(rec) {
     if (lines.length) body.changes = String(body.changes || "") + "\n[checked by the app: " + lines.length + "]\n" + lines.join("\n");
   }
   if (sn.route) body.route = sn.route;
+  // 14.05: the check's own record (Check log tab); the script picks the random audits from these saves
+  try { body.check = checkStats(fin); } catch (e) {}
   body.train = id.indexOf("r:") === 0 ? null : { final: fin, scanned: sn.base };
   const phone = id.indexOf("p:") === 0;
   if (phone && body.train) {
@@ -13698,10 +13722,10 @@ function accHtml(per) {
   const thinkOrder = ["minimal", "low", "medium", "high", "auto", "none", "?"];
   const gl = Object.keys(G).map(function (k) { return G[k]; }).sort(function (x, y) { return x.type.localeCompare(y.type) || String(x.m).localeCompare(String(y.m)) || thinkOrder.indexOf(x.t) - thinkOrder.indexOf(y.t); });
   const two = function (a, b) { return a + `<span class="acc2">${b}</span>`; };
-  h += `<h3>By model and thinking</h3><div class="tblwrap"><table class="costtbl acctbl"><tr><th>Read by</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
+  h += `<h3>By model and thinking</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Read by</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     gl.map(function (g) { return tline([two("<b>" + g.type + "</b> · " + esc2(readByShort(g.m)), esc2(ACC_THINK_WORD[g.t] || g.t) + " thinking · " + g.n + " fields"), Object.keys(g.cases).length, "<b>" + accPct(g.w + g.a, g.n) + "</b>", accPct(g.w, g.n), accPct(g.a, g.n)]); }).join("") + `</table></div>
     <p class="hint">Changes the resident made to text the app writes itself (not read from one sheet) are left out of this table and counted below as “Not from one sheet”.</p>`;
-  h += `<h3>By route</h3><div class="tblwrap"><table class="costtbl acctbl"><tr><th>Read</th><th>Sheets</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
+  h += `<h3>By route</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Read</th><th>Sheets</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     Object.keys(R).map(function (k) { const q = R[k]; return tline([two(esc2(ACC_ROUTE_WORD[k] || k), q.n + " fields"), q.sh, "<b>" + accPct(q.w + q.a, q.n) + "</b>", accPct(q.w, q.n), accPct(q.a, q.n)]); }).join("") + `</table></div>`;
   // 13.62: by section of the proforma, most changed first
   const SC = {};
@@ -13713,7 +13737,7 @@ function accHtml(per) {
   });
   const scl = Object.keys(SC).map(function (k) { return SC[k]; }).filter(function (o) { return o.n; })
     .sort(function (x, y) { return (y.w + y.a) / y.n - (x.w + x.a) / x.n || y.n - x.n; });
-  if (scl.length) h += `<h3>By section of the proforma</h3><div class="tblwrap"><table class="costtbl acctbl"><tr><th>Section</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
+  if (scl.length) h += `<h3>By section of the proforma</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Section</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     scl.map(function (o) { return tline([two("<b>" + o.type + "</b> \u00b7 " + esc2(o.s), o.n + " fields" + (o.n < 20 ? " \u2014 few yet" : "")), o.c, "<b>" + accPct(o.w + o.a, o.n) + "</b>", accPct(o.w, o.n), accPct(o.a, o.n)]); }).join("") + `</table></div>
     <p class="hint">Highest change rate first. A section with only a few fields so far can swing a lot \u2014 trust it once it has a few dozen.</p>`;
   // 13.62: the old and the new printing of the same page, side by side
@@ -13726,10 +13750,10 @@ function accHtml(per) {
     });
   });
   const lyl = Object.keys(LY).map(function (k) { return LY[k]; }).sort(function (x, y) { return x.sl.localeCompare(y.sl) || x.f.localeCompare(y.f); });
-  if (lyl.length) h += `<h3>By printing of the proforma</h3><div class="tblwrap"><table class="costtbl acctbl"><tr><th>Page</th><th>Sheets</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
+  if (lyl.length) h += `<h3>By printing of the proforma</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Page</th><th>Sheets</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     lyl.map(function (o) { return tline([two(esc2(ACC_SLOT_WORD[o.sl] || o.sl), o.f === "tables" ? "v2.7 \u2014 tables" : "v2.6 or older \u2014 lines"), o.c, "<b>" + accPct(o.w + o.a, o.n) + "</b>", accPct(o.w, o.n), accPct(o.a, o.n)]); }).join("") + `</table></div>`;
   const order = ["p1", "a1", "a2", "a3", "d1", "q1", "q2", "q3", "q4", "qu", "qd", "_"];
-  h += `<h3>By sheet</h3><div class="tblwrap"><table class="costtbl acctbl"><tr><th>Sheet</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
+  h += `<h3>By sheet</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Sheet</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     order.filter(function (k) { return SH[k]; }).map(function (k) { const q = SH[k]; return tline([two(esc2(ACC_SLOT_WORD[k] || k), Math.round(q.n / q.c) + " fields a case"), q.c, "<b>" + accPct(q.w + q.a, q.n) + "</b>", accPct(q.w, q.n), accPct(q.a, q.n)]); }).join("") + `</table></div>`;
   // the fields changed most often
   const F = {};
@@ -13744,7 +13768,7 @@ function accHtml(per) {
     });
   });
   const top = Object.keys(F).sort(function (x, y) { return F[y] - F[x]; }).slice(0, 15);
-  if (top.length) h += `<h3>Fields changed most often</h3><div class="tblwrap"><table class="costtbl"><tr><th>Field</th><th>Cases</th></tr>` +
+  if (top.length) h += `<h3>Fields changed most often</h3><div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Field</th><th>Cases</th></tr>` +
     top.map(function (k) { return tline(["<code>" + esc2(k) + "</code>", F[k] + " of " + rows.length]); }).join("") + `</table></div>
     <p class="hint">The full list of changes for each case — old value → new value — is on the shared sheet's <b>Scan accuracy</b> tab.</p>`;
   return h;
@@ -13758,7 +13782,7 @@ function learnHtml() {
   const pairs = (L.pairs || []).filter(function (p) { return p.w > 0 && learnStatus(p) !== ""; });
   const tline = function (cells) { return "<tr>" + cells.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; };
   h += `<p class="hint">From ${L.rows} rows of the Scan accuracy tab (${(L.cases || {}).CAG || 0} CAG and ${(L.cases || {}).PTCA || 0} PTCA saved by residents, the rest corrections logged by hand or made to saved cases), as of ${esc2(L.at || "")}. A word put right the same way at least twice (once, when the correction was checked by hand) is put right on the next scans too, without Gemini, and flagged so a resident can keep or undo it. After three keeps and no undo it is applied without a flag; each undo counts against it, and one undone more often than kept or corrected is no longer used.</p>`;
-  if (pairs.length) h += `<div class="tblwrap"><table class="costtbl"><tr><th>Read as</th><th>Put right to</th><th>Field</th><th>Times</th><th>Now</th></tr>` +
+  if (pairs.length) h += `<div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Read as</th><th>Put right to</th><th>Field</th><th>Times</th><th>Now</th></tr>` +
     pairs.slice(0, 40).map(function (p) {
       const st = learnStatus(p);
       return tline(["<code>" + esc2(p.a) + "</code>", "<code>" + esc2(p.b) + "</code>", esc2(LEARN_FAM_WORD[p.f] || p.f), p.n + (p.ok ? " · kept " + p.ok : "") + (p.bad ? " · undone " + p.bad : ""), esc2(st)]);
@@ -13784,7 +13808,7 @@ function chkListHtml() {
   if (!L.length) return h + `<p class="hint">Nothing found in the ${S.shared.cases.length} saved cases.</p>`;
   const show = S.chkAll ? L : L.slice(0, 25);
   h += `<p class="hint">${L.length} of the ${S.shared.cases.length} saved cases have a date or number that does not fit the cases saved around it (dates against the cath / CAG numbers, numbers against the dates), the example date in the diagnosis, or a CAG number's year that is not the case's. The suggestion is what one of the scanner's usual slips gives — check it on the sheet. <b>Open</b> shows the case with these flagged; correcting it there is logged for the learning.</p>
-    <div class="tblwrap"><table class="costtbl"><tr><th>Case</th><th>What does not fit</th></tr>` +
+    <div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Case</th><th>What does not fit</th></tr>` +
     show.map(function (x) {
       const c = x.c;
       return `<tr><td><b>${esc2(c.name || "(no name)")}</b><span class="acc2">${esc2(c.ptype + " " + (c.ptype === "PTCA" ? c.ptcaNo : c.cagNo) + (c.date ? " · " + c.date : ""))}</span>
@@ -13906,23 +13930,23 @@ function viewCosts() {
       const f = avg(list, isFull), hf = avg(list, isHalf), all = avg(list, function () { return true; });
       return `<tr><td>${word}</td><td>${list.length}</td><td>${costRs(all)}</td><td>${costRs(f)} <span class="hint">(${list.filter(isFull).length})</span></td><td>${costRs(hf)} <span class="hint">(${list.filter(isHalf).length})</span></td><td>${f != null && hf != null ? Math.round((1 - hf / f) * 100) + "% less" : "—"}</td></tr>`;
     };
-    h += `<h3>Per report</h3><div class="tblwrap"><table class="costtbl"><tr><th>Report</th><th>Cases</th><th>Average</th><th>Read at once (full price)</th><th>Night queue (half price)</th><th>Saving</th></tr>
+    h += `<h3>Per report</h3><div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Report</th><th>Cases</th><th>Average</th><th>Read at once (full price)</th><th>Night queue (half price)</th><th>Saving</th></tr>
       ${line("CAG", cagC)}${line("PTCA", ptC)}</table></div>
       <p class="hint">A case's cost depends mostly on the model's thinking, which changes from case to case; the half price itself is exactly half.</p>`;
   }
   // by kind of work
-  h += `<h3>By kind of work</h3><div class="tblwrap"><table class="costtbl"><tr><th>What</th><th>Items</th><th>Requests</th><th>Tokens in / out per item</th><th>Each</th><th>Total</th></tr>` +
+  h += `<h3>By kind of work</h3><div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>What</th><th>Items</th><th>Requests</th><th>Tokens in / out per item</th><th>Each</th><th>Total</th></tr>` +
     COST_ORDER.filter(function (w) { return U.by[w]; }).map(function (w) {
       const b = U.by[w], n = Object.keys(b.ids).length;
       return `<tr><td>${esc2(w)}${b.half ? ` <span class="hint">· ${Math.round(b.half * 100 / b.req)}% half price</span>` : ""}</td><td>${n}</td><td>${b.req}</td><td>${costK(b.inT / n)} / ${costK(b.outT / n)}</td><td>${priced ? costRs(b.rs / n) : "—"}</td><td>${priced ? costRs(b.rs) : costK(b.inT + b.outT) + " tok"}</td></tr>`;
     }).join("") + `</table></div>`;
   // per day
   const dkeys = Object.keys(U.days).sort().reverse();
-  h += `<h3>By day</h3><div class="tblwrap"><table class="costtbl"><tr><th>Day</th><th>Cases</th><th>Requests</th><th>Half price</th><th>Cost</th></tr>` +
+  h += `<h3>By day</h3><div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Day</th><th>Cases</th><th>Requests</th><th>Half price</th><th>Cost</th></tr>` +
     dkeys.map(function (d) { const x = U.days[d]; return `<tr><td>${esc2(techDate ? techDate(d) : d)}</td><td>${Object.keys(x.cases).length}</td><td>${x.req}</td><td>${x.half}</td><td>${priced ? costRs(x.rs) : "—"}</td></tr>`; }).join("") + `</table></div>`;
   // cases
   const cs = U.cases.sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 60);
-  h += `<h3>Cases</h3><div class="tblwrap"><table class="costtbl"><tr><th>Read</th><th>Patient</th><th>Report</th><th>Requests</th><th>Tokens in</th><th>Answer</th><th>Thinking</th><th>Price</th><th>Cost</th></tr>` +
+  h += `<h3>Cases</h3><div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Read</th><th>Patient</th><th>Report</th><th>Requests</th><th>Tokens in</th><th>Answer</th><th>Thinking</th><th>Price</th><th>Cost</th></tr>` +
     cs.map(function (c) { return `<tr><td>${esc2(c.at.slice(0, 16))}</td><td>${esc2(c.name || c.id)}</td><td>${c.what.replace(" case", "")}</td><td>${c.req}</td><td>${costK(c.inT)}</td><td>${costK(c.ans)}</td><td>${costK(c.think)}</td><td>${c.half === c.req ? "half" : c.half ? "mixed" : "full"}</td><td>${priced ? costRs(c.rs) : "—"}</td></tr>`; }).join("") + `</table></div>`;
   h += costPriceHtml(rows);
   return h + `</div>`;
@@ -13949,10 +13973,10 @@ function costPriceHtml(rows) {
   const keys = ["*"].concat(models.filter(function (m) { return m !== "*"; }));
   Object.keys(E.models).forEach(function (m) { if (keys.indexOf(m) < 0) keys.push(m); });
   return `<h3>Prices</h3><p class="hint">₹ per million tokens, from Google's price list or your bill (Cloud Billing → Reports, grouped by SKU). Thinking is billed as output. “Any other model” prices a request whose model has no line of its own (the pages logged before 13.50 do not record the model).</p>
-    <div class="tblwrap"><table class="costtbl"><tr><th>Model</th><th>₹ / M tokens in</th><th>₹ / M tokens out</th></tr>` +
+    <div class="tblwrap" tabindex="0"><table class="costtbl"><tr><th>Model</th><th>₹ / M tokens in</th><th>₹ / M tokens out</th></tr>` +
     keys.map(function (m) { const x = E.models[m] || {}; return `<tr><td>${m === "*" ? "Any other model" : esc2(m)}</td>
-      <td><input type="number" min="0" step="0.01" value="${x.in != null ? esc2(String(x.in)) : ""}" oninput="costEdit('${esc2(m)}','in',this.value)"></td>
-      <td><input type="number" min="0" step="0.01" value="${x.out != null ? esc2(String(x.out)) : ""}" oninput="costEdit('${esc2(m)}','out',this.value)"></td></tr>`; }).join("") +
+      <td><input type="number" min="0" step="0.01" aria-label="${esc2(m === "*" ? "Any other model" : m)}: rupees per million tokens in" value="${x.in != null ? esc2(String(x.in)) : ""}" oninput="costEdit('${esc2(m)}','in',this.value)"></td>
+      <td><input type="number" min="0" step="0.01" aria-label="${esc2(m === "*" ? "Any other model" : m)}: rupees per million tokens out" value="${x.out != null ? esc2(String(x.out)) : ""}" oninput="costEdit('${esc2(m)}','out',this.value)"></td></tr>`; }).join("") +
     `</table></div><label class="fld"><span>Night queue price (share of full)</span><input type="number" min="0.05" max="1" step="0.05" value="${esc2(String(E.half))}" oninput="S.costs.edit.half=Number(this.value)||0.5"></label>
     <div class="btns"><button class="b p" onclick="costPricesSave()">Save prices</button></div>${P.at ? `<p class="hint">Last set ${esc2(String(P.at).slice(0, 16))}${P.by ? " by " + esc2(P.by) : ""}.</p>` : ""}`;
 }
@@ -14121,7 +14145,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.03", SCRIPT_WANTED = 13;
+const APP_VERSION = "14.06", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -14796,7 +14820,7 @@ function viewReview() {
      <p class="hint">Supplied from</p>
      <div class="chips">${CK("from LAD", "cag.rentrop.fromLad")}${CK("from LCx", "cag.rentrop.fromLcx")}${CK("from RCA", "cag.rentrop.fromRca")}</div>` +
     ROW(F("Collateral note", "cag.rentrop.note", "1 1 100%")) +
-    (rentropWarning(D.cag) ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 240px">${esc2(rentropWarning(D.cag))}</span><button class="b" style="padding:6px 10px;font-size:12.5px" type="button" onclick="rentropSwap()">Swap to/from</button></div>` : "") +
+    (rentropWarning(D.cag) ? `<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 240px">${esc2(rentropWarning(D.cag))}</span><button class="b" style="padding:6px 10px;font-size:13px" type="button" onclick="rentropSwap()">Swap to/from</button></div>` : "") +
     (rentropText(D.cag) ? `<div class="preview"><span>Prints as</span><b>${esc2(rentropText(D.cag))}</b></div>` : "") +
     `<p class="hint">Arterial conduits</p>
      <div class="chips">${CK("LIMA normal", "cag.grafts.limaNormal")}${CK("RIMA normal", "cag.grafts.rimaNormal")}</div>` +
@@ -14886,7 +14910,7 @@ function utilExpandedNote(P) {
   const raw = ((P || {}).util || {}).expanded;
   const ex = uniqList(Array.isArray(raw) ? raw : []);
   if (!ex.length) return "";
-  return `<p class="hint" style="font-size:12.5px;color:var(--slate)">Put in full by the app (hardware list in Settings): ` +
+  return `<p class="hint" style="font-size:13px;color:var(--slate)">Put in full by the app (hardware list in Settings): ` +
     ex.map(function (x) { return `<b>${esc2(x)}</b>`; }).join(" \u00b7 ") + `. Check them against the sheet.</p>`;
 }
 /* the head of the Utilization section on the PTCA review screen */
@@ -14896,17 +14920,17 @@ function utilSheetPanel(P) {
   let h = `<div class="utilsheet">`;
   if (im) {
     h += `<img class="diagthumb" src="${im.thumb || im.url}" alt="Utilization sheet" onclick="openUtilView()" title="Open the utilization sheet">
-      <div style="flex:1 1 150px"><p class="hint" style="margin-top:0;font-size:12.5px">The technician's sheet for this case. Open it to check every wire, balloon and stent below against the handwriting.</p>
+      <div style="flex:1 1 150px"><p class="hint" style="margin-top:0;font-size:13px">The technician's sheet for this case. Open it to check every wire, balloon and stent below against the handwriting.</p>
       <div class="btns"><button class="b primary" onclick="openUtilView()">Open the sheet</button>${stored
         ? `<a class="b" href="${esc2(stored)}" target="_blank" rel="noopener">Stored copy</a>` : ""}</div></div>`;
   } else if (stored) {
-    h += `<div style="flex:1 1 200px"><p class="hint" style="margin-top:0;font-size:12.5px">A copy of this case's utilization sheet is kept with the registry.</p>
+    h += `<div style="flex:1 1 200px"><p class="hint" style="margin-top:0;font-size:13px">A copy of this case's utilization sheet is kept with the registry.</p>
       <div class="btns"><a class="b primary" href="${esc2(stored)}" target="_blank" rel="noopener">Open the stored utilization sheet</a></div></div>`;
   } else {
     const why = S.batchCase ? (S.batchCase.loading ? "The pages are still being fetched." : "It was not among the pages uploaded for this case.")
       : editingCase(P) ? "No copy of this case's utilization sheet is stored."
       : "No utilization sheet was photographed for this case.";
-    h += `<p class="hint" style="margin-top:0;font-size:12.5px">${esc2(why)} The hardware can still be typed below.</p>`;
+    h += `<p class="hint" style="margin-top:0;font-size:13px">${esc2(why)} The hardware can still be typed below.</p>`;
   }
   return h + `</div>`;
 }
@@ -15930,11 +15954,32 @@ function b64ToBlob(b64, mime) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return new Blob([out], { type: mime || "application/octet-stream" });
 }
+/* 14.04 (audit): the next scanned case waiting to be checked, oldest first, same kind (CAG/PTCA) first */
+function batchToCheckList(curId) {
+  return ((S.batch && S.batch.list) || []).filter(function (c) { return c.status === "scanned" && c.caseId !== curId; })
+    .sort(function (a, b) { return String(a.created || "").localeCompare(String(b.created || "")); });
+}
+function batchToCheckCount(curId) { return batchToCheckList(curId).length; }
+function batchNextToCheck(curId) {
+  const L = batchToCheckList(curId);
+  const cur = ((S.batch && S.batch.list) || []).filter(function (c) { return c.caseId === curId; })[0];
+  return (cur && L.filter(function (c) { return (c.type || "CAG") === (cur.type || "CAG"); })[0]) || L[0] || null;
+}
+function batchGoNext(curId) {
+  const nx = batchNextToCheck(curId);
+  batchStash();
+  S.batchCase = null;
+  if (!nx) { openBatch(); return; }
+  openBatchCase(nx.caseId);
+}
 async function openBatchCase(caseId) {
   if (S.batch.open) return;
   if (!editAllowedNow()) return;
+  if (S.audit && S.audit.caseId !== caseId) S.audit = null;
+  const auditing = !!(S.audit && S.audit.caseId === caseId);   // 14.05: an audit checks the case afresh from the scan
   S.batch.open = caseId; render();
   const t0 = Date.now();
+  S.checkT0 = t0; S.spotTry = {}; S.nameAsk = false;
   // 13.49: the case's files start downloading now, alongside the readings
   // (their ids come with the inbox list); usually they are already here,
   // fetched in the background while the list was open
@@ -15950,13 +15995,13 @@ async function openBatchCase(caseId) {
   const need = ptca ? BATCH_PTCA_SLOTS : BATCH_CAG_SLOTS;
   const got = need.filter(function (s) { return results[s]; });
   const extra = ptca ? ["qu", "qd"].filter(function (k) { return results[k]; }) : (results.d ? ["d"] : []);
-  let draft = batchDraftOf(j.caseId);
+  let draft = auditing ? null : batchDraftOf(j.caseId);
   // a draft saved to the sheet with "Save draft" (any phone) wins when newer
-  if (j.draft && (!draft || Number(j.draftMs || 0) > Number(draft.at || 0))) {
+  if (!auditing && j.draft && (!draft || Number(j.draftMs || 0) > Number(draft.at || 0))) {
     draft = { type: ptca ? "PTCA" : "CAG", at: Number(j.draftMs || 0), data: j.draft, edit: null, shared: true, by: j.draftBy || "", when: j.draftAt || "" };
   }
   let fromRegistry = null;
-  if (!draft && j.status === "saved" && S.cfg.sheetUrl) {
+  if (!auditing && !draft && j.status === "saved" && S.cfg.sheetUrl) {
     // checked and saved earlier (maybe on another phone): the registry copy
     // carries the corrections, the raw reading does not
     try {
@@ -16028,7 +16073,7 @@ async function openBatchCase(caseId) {
   S.batchCase.ms = { readings: Date.now() - t0, pages: 0, cached: 0, files: S.batchCase.files.length };
   S.pdf = { name: "", busy: false, msg: "" };
   S.batch.open = "";
-  if (S.batch.canEdit) sheetApi("batchMark", { caseId: caseId, mark: "opened", by: S.cfg.userName || "" }).catch(function () {});
+  if (S.batch.canEdit && !auditing) sheetApi("batchMark", { caseId: caseId, mark: "opened", by: S.cfg.userName || "" }).catch(function () {});
   if (restored) {
     try { chkCase(ptca ? S.P : S.D, ptca ? "PTCA" : "CAG", "saved"); } catch (e) {}     // 13.69
     accStartRestored(ptca ? S.P : S.D, ptca ? "PTCA" : "CAG", "b:" + j.caseId);
@@ -16042,6 +16087,7 @@ async function openBatchCase(caseId) {
     S.accBatchId = j.caseId;            // 13.62: the accuracy log knows this case by its inbox id
     try { if (ptca) buildPtcaReport(); else buildReport(); }          // merges the readings and opens the review screen
     finally { S.accBatchId = ""; }
+    if (!auditing) { spotAdd(ptca ? S.P : S.D); render(); }           // 14.05: two values typed blind
   }
   try { window.scrollTo(0, 0); } catch (e) {}
   const bc = S.batchCase;
@@ -16131,10 +16177,245 @@ async function batchPrefetch() {
 }
 function batchToggleBig(i) { S.batchCase.big = S.batchCase.big === i ? "" : i; render(); }
 /* the strip at the top of the review screen while an inbox case is open */
+/* ==== 14.05 — reliable checking and random audits ====
+   Three things make the residents' check worth trusting:
+   - Blind spot checks: two values per scanned case (picked at random, a
+     patient detail or a number first) join the flags. Their card hides what
+     the scan read: the resident types what the sheet says, and only then sees
+     whether it matches. A mismatch is settled as "mine is right" (a scan
+     error found blind) or "the scan was right".
+   - The check's own record: how long the case was open, how each flag was
+     settled and how the spot checks went go with the save to the sheet's
+     "Check log" tab, under a real name (a case is not saved under a blank,
+     "typing" or "test" name).
+   - Random audits: the sheet's script picks about one inbox case in ten at its
+     first save (the resident cannot know which). A doctor opens it from the
+     Scan accuracy page and checks it again from the scan, blind to the
+     resident's answers; the app then lists each value where the two differ
+     and the doctor says who was right. Each resident's record is shown on the
+     Scan accuracy page. */
+const SPOT_N = 2;
+const SPOT_PREFER = /^(name|age|sex|cagNo|ptcaNo|cathNo|ipdOpdNo|ipdNo|opdNo|date|cagDate|dx\.dxDate|blood\.|echo\.|ecg\.hr|exam\.|cag\.[a-z]+\.lesions\.\d+\.(percent|segment)|proc\.|plan)/;
+const SPOT_SKIP = /(^|\.)(note|notes|text|summary|finding|cagFinding|impression|advice|remarks?)$/i;
+const NAME_BAD = /^(typing|test|tester|resident|user|doctor|dr\.?|abc|xyz|na|none|me|x+|a+)$/i;
+function spotOn(root) { return !!(root && root.spot && typeof root.spot === "object"); }
+function isSpot(n) { const r = unsureRoot(); return spotOn(r) && !!r.spot[n] && !(r.flagLog && r.flagLog[n]); }
+/* two values of a freshly built case, chosen at random, to be typed blind */
+function spotAdd(root) {
+  try {
+    if (!root || spotOn(root)) return;
+    const leaves = accLeaves(root, "", {}), taken = {};
+    (root.unsure || []).forEach(function (p) { taken[p] = 1; });
+    const chk = root.chk && typeof root.chk === "object" ? root.chk : {};
+    const all = Object.keys(leaves).map(function (k) { return unsureNorm(k); }).filter(function (p) {
+      if (taken[p] || chk[p] || SPOT_SKIP.test(p)) return false;
+      let v; try { v = getPath((root === S.P ? "P." : "") + p); } catch (e) { return false; }
+      return (typeof v === "string" || typeof v === "number") && String(v).trim() !== "" && String(v).length <= 40;
+    });
+    if (!all.length) return;
+    const shuffle = function (a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+    const best = shuffle(all.filter(function (p) { return SPOT_PREFER.test(p); })), rest = shuffle(all.filter(function (p) { return !SPOT_PREFER.test(p); }));
+    const pick = best.concat(rest).slice(0, SPOT_N);
+    root.spot = {}; root.unsure = Array.isArray(root.unsure) ? root.unsure : [];
+    // shown among the flags, not always first or last
+    pick.forEach(function (p) { root.spot[p] = 1; root.unsure.splice(Math.floor(Math.random() * (root.unsure.length + 1)), 0, p); });
+  } catch (e) { /* a spot check is never worth breaking the review for */ }
+}
+function spotCard(f, i, L, phone) {
+  const t = (S.spotTry = S.spotTry || {})[f.n] || {};
+  const crop = rvCropHtml(f), im = S.imgs[f.slot], hasImg = !!(im && im.url);
+  let body;
+  if (t.bad) {
+    body = `<div class="warn amber" style="margin:6px 0">You typed <b>${esc2(t.typed || "(blank)")}</b>; the scan read <b>${esc2(rvValText(getPath(rvPath(f.n))))}</b>. Which does the sheet say?</div>
+      <div class="rvcb"><button type="button" class="b live" onclick="spotSettle('${f.n}','fix')">Mine is right</button>
+        <button type="button" class="b" onclick="spotSettle('${f.n}','scan')">The scan was right</button>
+        <button type="button" class="b" onclick="spotRetype('${f.n}')">Type again</button></div>`;
+  } else {
+    body = `<label class="fld"><span>Type what the sheet says (the scan's reading is hidden)</span><input id="spotIn" autocomplete="off" style="border:1px solid #7b5cc4;border-radius:6px;padding:8px;background:#fff" value="${esc2(t.typed || "")}" onkeydown="if(event.key==='Enter'){spotCheck('${f.n}')}"></label>
+      <div class="rvcb"><button type="button" class="b live" onclick="spotCheck('${f.n}')">Check</button>
+        ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div>`;
+  }
+  return `<div class="rvc spotc">
+    <div class="rvch">${phone ? `<b class="rvof">Check ${i + 1} of ${L}</b>` : ""}<span class="rvlab">Spot check: ${esc2(f.label)}</span><span class="rvsh">${esc2(rvSheetTitle(f.slot))}</span></div>
+    ${crop}${body}</div>`;
+}
+function spotSame(a, b) {
+  const x = accFmt(a), y = accFmt(b);
+  if (x === y) return true;
+  const nx = Number(String(a).replace(/[^\d.]/g, "")), ny = Number(String(b).replace(/[^\d.]/g, ""));
+  return /\d/.test(String(a)) && /^[\d\s.%\/-]+$/.test(String(a)) && /^[\d\s.%\/-]+$/.test(String(b)) && nx === ny;
+}
+function spotCheck(n) {
+  const el = document.getElementById("spotIn"), typed = el ? String(el.value || "").trim() : "";
+  const T = S.spotTry = S.spotTry || {};
+  if (!typed) { flash("err", "Type the value as the sheet shows it (or the word blank if the sheet has nothing there)."); render(); return; }
+  const scan = getPath(rvPath(n));
+  if (spotSame(typed, scan) || (/^blank$/i.test(typed) && !has(scan))) { delete T[n]; unsureClear(rvPath(n), "spot-ok"); flash("ok", "Spot check matched."); rvAfterClear(); return; }
+  T[n] = { typed: typed, bad: true }; render();
+}
+function spotRetype(n) { const T = S.spotTry || {}; T[n] = { typed: "", bad: false }; render(); setTimeout(function () { const el = document.getElementById("spotIn"); if (el) el.focus(); }, 0); }
+function spotSettle(n, who) {
+  const T = S.spotTry || {}, t = T[n] || {}, p = rvPath(n);
+  if (who === "fix") {
+    const old = getPath(p), v = /^blank$/i.test(t.typed) ? "" : typeof old === "number" && isFinite(Number(t.typed)) ? Number(t.typed) : t.typed;
+    unsureClear(p, "spot-fix");
+    try { setPath(p, v); } catch (e) {}
+  } else unsureClear(p, "spot-scan");
+  delete T[n]; rvAfterClear();
+}
+/* the check's own record, sent with the save */
+function checkStats(fin) {
+  const fl = fin && fin.flagLog && typeof fin.flagLog === "object" ? fin.flagLog : {};
+  const sp = fin && fin.spot && typeof fin.spot === "object" ? fin.spot : {};
+  const o = { secs: S.checkT0 ? Math.round((Date.now() - S.checkT0) / 1000) : 0, flags: 0, ok: 0, changed: 0, spot: Object.keys(sp).length, spotOk: 0, spotFix: 0, spotScan: 0, by: String(S.cfg.userName || "").trim() };
+  Object.keys(fl).forEach(function (p) {
+    const d = fl[p] && fl[p].d;
+    if (d === "spot-ok") o.spotOk++; else if (d === "spot-fix") o.spotFix++; else if (d === "spot-scan") o.spotScan++;
+    else { o.flags++; if (d === "ok") o.ok++; else o.changed++; }
+  });
+  return o;
+}
+function nameOk() { const n = String(S.cfg.userName || "").trim(); return n.replace(/[^A-Za-z]/g, "").length >= 3 && !NAME_BAD.test(n); }
+/* before a scanned case is saved: a real name, and no audit still to finish */
+function checkGate() {
+  if (!S.batchCase) return false;
+  if (!nameOk()) { S.nameAsk = true; flash("err", "Put your own name in the box at the top before saving: every checked case is recorded under the name of the person who checked it."); try { window.scrollTo(0, 0); } catch (e) {} return true; }
+  return false;
+}
+function nameAskHtml() {
+  if (!S.batchCase || (!S.nameAsk && nameOk())) return "";
+  return `<div class="warn amber" style="margin:6px 0"><label class="fld" style="margin:0"><span><b>Your name</b> (each checked case is recorded under it)</span>
+    <input value="${esc2(S.cfg.userName || "")}" placeholder="e.g. Dr Priyanka" oninput="S.cfg.userName=this.value;saveCfg()" onchange="render()"></label>
+    ${S.cfg.userName && !nameOk() ? `<p class="hint" style="margin:4px 0 0">Use your real name, not “${esc2(S.cfg.userName)}”.</p>` : ""}</div>`;
+}
+
+/* ---- random audits ---- */
+function auditOn() { return !!(S.audit && S.batchCase && S.audit.caseId === S.batchCase.caseId && (S.step === "review" || S.step === "ptcaReview")); }
+async function auditLoad(force) {
+  const U = S.aud = S.aud || {};
+  if (U.busy || (!force && U.at && Date.now() - U.at < 60000)) return;
+  U.busy = true; U.err = "";
+  try { const r = await sheetApi("auditList", { days: 95 }, 40000); U.data = r; U.at = Date.now(); }
+  catch (e) { U.err = /unknown action/i.test(String(e && e.message)) ? "old" : String(e && e.message || e); U.at = Date.now(); }
+  U.busy = false; if (S.step === "accuracy") render();
+}
+async function auditStart(id) {
+  if (!nameOk()) { S.nameAsk = true; flash("err", "Put your own name in Settings first: the audit is recorded under it."); render(); return; }
+  const U = S.aud = S.aud || {}; U.opening = id; render();
+  try {
+    const r = await sheetApi("auditGet", { id: id }, 40000);
+    if (!r.found) throw new Error("this audit is no longer on the sheet");
+    if (String(r.resident || "").trim().toLowerCase() === String(S.cfg.userName || "").trim().toLowerCase()) throw new Error("this case was checked by you, so someone else should audit it");
+    let res = null; try { res = JSON.parse(r.json || "null"); } catch (e) {}
+    if (!res) throw new Error("the resident's saved case could not be read");
+    S.audit = { id: r.id, caseId: r.caseId, type: r.type, no: r.no, resident: r.resident, res: res, diffs: null };
+    U.opening = ""; S.batchCase = null;
+    await openBatchCase(r.caseId);
+    if (!S.batchCase || S.batchCase.caseId !== r.caseId) S.audit = null;
+  } catch (e) { U.opening = ""; S.audit = null; flash("err", "Could not open the audit: " + (e.message || e)); render(); }
+}
+function auditCancel() { S.audit = null; S.batchCase = null; navGo("accuracy"); }
+const AUDIT_IGNORE = /^(savedBy|by|at|app|version|edited|editedBy|spot)(\.|$)/;
+/* the doctor's check against the resident's, once every flag is settled */
+function auditCompare() {
+  const A = S.audit; if (!A) return;
+  const mine = accLeaves(A.type === "PTCA" ? S.P : S.D, "", {}), res = accLeaves(A.res, "", {});
+  const keys = {}; Object.keys(mine).concat(Object.keys(res)).forEach(function (k) { if (!AUDIT_IGNORE.test(k)) keys[k] = 1; });
+  const ks = Object.keys(keys).sort();
+  A.fields = ks.length;
+  A.diffs = ks.filter(function (k) { const x = res[k] || "", y = mine[k] || ""; return x !== y && accFmt(x) !== accFmt(y); })
+    .map(function (k) { return { path: k, label: unsureLabel(unsureNorm(k)) || k, resident: res[k] || "", audit: mine[k] || "", who: "" }; });
+  render(); try { window.scrollTo(0, 0); } catch (e) {}
+}
+function auditPick(i, who) { const d = S.audit && S.audit.diffs && S.audit.diffs[i]; if (d) { d.who = who; render(); } }
+async function auditFinish() {
+  const A = S.audit; if (!A || !A.diffs) return;
+  if (A.diffs.some(function (d) { return !d.who; })) { flash("err", "Say who was right for each value first."); render(); return; }
+  const missed = A.diffs.filter(function (d) { return d.who === "audit"; }).length, right = A.diffs.length - missed;
+  A.saving = true; render();
+  try {
+    const r = await sheetApi("auditSave", { id: A.id, by: String(S.cfg.userName || "").trim(), fields: A.fields, missed: missed, residentRight: right, diffs: A.diffs }, 40000);
+    S.audit = null; S.batchCase = null; if (S.aud) S.aud.at = 0;
+    flash("ok", r.said || "Audit recorded."); navGo("accuracy");
+  } catch (e) { A.saving = false; flash("err", "Could not record the audit: " + (e.message || e)); render(); }
+}
+function auditBanner() {
+  const A = S.audit;
+  let h = `<div class="warn amber"><b>Audit</b> of ${esc2(A.type)} ${esc2(A.no || A.caseId)}, checked by ${esc2(A.resident || "a resident")}.`;
+  if (!A.diffs) {
+    h += ` Check this case yourself from the sheets, as if it were new. The resident's answers stay hidden until you press <b>Compare with the resident</b>. Nothing here is saved to the registry.
+      <div class="btns" style="margin-top:8px"><button class="b p" onclick="${A.type === "PTCA" ? "downloadPtcaDocx()" : "downloadDocx()"}">Compare with the resident</button><button class="b" onclick="auditCancel()">Leave the audit</button></div></div>`;
+    return h;
+  }
+  if (!A.diffs.length) {
+    h += ` Your check and the resident's agree on all ${A.fields} values.
+      <div class="btns" style="margin-top:8px"><button class="b p" onclick="auditFinish()" ${A.saving ? "disabled" : ""}>${A.saving ? "Saving…" : "Record the audit"}</button><button class="b" onclick="S.audit.diffs=null;render()">Back to the case</button></div></div>`;
+    return h;
+  }
+  const left = A.diffs.filter(function (d) { return !d.who; }).length;
+  h += ` ${A.diffs.length} of ${A.fields} values differ. For each, say which one the sheet supports.</div>
+    <div class="audiffs">${A.diffs.map(function (d, i) {
+      return `<div class="audiff${d.who ? " done" : ""}"><div class="rvlab">${esc2(d.label)}</div>
+        <div class="btns" style="margin:4px 0 0">
+          <button type="button" class="b${d.who === "resident" ? " on" : ""}" onclick="auditPick(${i},'resident')">Resident: <b>${esc2(d.resident || "(blank)")}</b></button>
+          <button type="button" class="b${d.who === "audit" ? " on" : ""}" onclick="auditPick(${i},'audit')">Mine: <b>${esc2(d.audit || "(blank)")}</b></button></div></div>`;
+    }).join("")}</div>
+    <div class="btns"><button class="b p" onclick="auditFinish()" ${left || A.saving ? "disabled" : ""}>${A.saving ? "Saving…" : left ? left + " still to decide" : "Record the audit"}</button><button class="b" onclick="S.audit.diffs=null;render()">Back to the case</button></div>`;
+  return h;
+}
+/* on the Scan accuracy page: the audits waiting, the last ones done, and each person's record */
+function auditHtml() {
+  const U = S.aud = S.aud || {};
+  if (!U.at && !U.busy) setTimeout(function () { auditLoad(false); }, 0);
+  if (U.err === "old") return `<h3>Checking and audits</h3><p class="hint">The shared sheet's script is older than 14.05; random audits need it.</p>`;
+  const D = U.data;
+  if (!D) return `<h3>Checking and audits</h3><p class="hint">${U.busy ? "Loading…" : esc2(U.err || "")}</p>`;
+  const me = String(S.cfg.userName || "").trim().toLowerCase();
+  const pct = function (a, b) { return b ? Math.round(100 * a / b) + "%" : "—"; };
+  const mins = function (s) { return s ? (s < 90 ? s + " s" : Math.round(s / 60) + " min") : "—"; };
+  const rate = Number(D.rate) || 0;
+  let h = `<h3>Checking and audits</h3>
+    <p class="hint">About ${rate ? "one saved inbox case in " + Math.round(1 / rate) : "no case (audits are off)"} is picked at random, at its first save, for a doctor to check again blind.</p>`;
+  const w = D.waiting || [];
+  h += w.length ? `<div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th>Picked</th><th>Case</th><th>Checked by</th><th></th></tr></thead><tbody>${w.map(function (a) {
+      const mineCase = me && String(a.resident || "").trim().toLowerCase() === me;
+      return `<tr><td>${esc2(String(a.picked).slice(0, 16))}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident || "")}</td>
+        <td>${mineCase ? `<span class="hint">yours: someone else audits it</span>` : `<button class="b p" onclick="auditStart('${esc2(a.id)}')" ${U.opening ? "disabled" : ""}>${U.opening === a.id ? "Opening…" : "Audit this case"}</button>`}</td></tr>`;
+    }).join("")}</tbody></table></div>` : `<p class="hint">No audit waiting.</p>`;
+  const P = (D.people || []).filter(function (p) { return p.saves || p.audited; });
+  if (P.length) {
+    h += `<h4 style="margin:12px 0 4px">Each person's checking (last 95 days)</h4>
+      <div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th>Name</th><th>Cases saved</th><th>Median check time</th><th>Flags passed as right</th><th>Spot checks matched</th><th>Audited</th><th>Missed per 100 values</th></tr></thead><tbody>${P.map(function (p) {
+        const miss = p.fields ? (100 * p.missed / p.fields).toFixed(1) : "—";
+        const fast = p.medSecs && p.medSecs < 60;
+        return `<tr><td>${esc2(p.name)}</td><td>${p.saves}</td><td${fast ? ' style="color:#a1261b;font-weight:600"' : ""}>${mins(p.medSecs)}</td><td>${pct(p.flagsOk, p.flags)}</td><td>${pct(p.spotOk, p.spot)}</td><td>${p.audited || 0}</td><td>${miss}</td></tr>`;
+      }).join("")}</tbody></table></div>
+      <p class="hint">A check under a minute is shown red. Spot checks matched below about 90%, or values missed in audits, mean the check is not being done against the sheet.</p>`;
+  }
+  const dn = D.done || [];
+  if (dn.length) h += `<details><summary>Last audits (${dn.length})</summary><div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th>Audited</th><th>Case</th><th>Resident</th><th>Auditor</th><th>Values</th><th>Resident missed</th><th>Resident right</th></tr></thead><tbody>${dn.map(function (a) {
+      return `<tr title="${esc2(a.diffs || "")}"><td>${esc2(String(a.audited).slice(0, 16))}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident)}</td><td>${esc2(a.auditor)}</td><td>${a.fields}</td><td>${a.missed}</td><td>${a.residentRight}</td></tr>`;
+    }).join("")}</tbody></table></div></details>`;
+  if (S.cfg.editKey) h += `<div class="row alignend" style="margin-top:8px"><label class="fld" style="flex:0 1 220px"><span>Audit one case in</span><input id="audRate" type="number" min="0" max="100" value="${rate ? Math.round(1 / rate) : 0}" aria-label="Audit one case in how many"></label>
+    <div class="btns" style="margin:0"><button class="b" onclick="auditRateSave()">Set</button></div><span class="hint">0 turns random audits off.</span></div>`;
+  return h;
+}
+async function auditRateSave() {
+  const el = document.getElementById("audRate"), n = Number(el && el.value);
+  if (!isFinite(n) || n < 0) { flash("err", "Give a whole number: 10 means one case in ten, 0 turns audits off."); render(); return; }
+  try { const r = await sheetApi("auditRateSet", { rate: n ? 1 / Math.max(1, Math.round(n)) : 0 }, 30000); flash("ok", r.said || "Set."); if (S.aud) S.aud.at = 0; auditLoad(true); }
+  catch (e) { flash("err", "Could not set the audit rate: " + (e.message || e)); render(); }
+}
+
 function batchPanel() {
   const bc = S.batchCase;
   if (!bc || (S.step !== "review" && S.step !== "ptcaReview")) return "";
-  let h = `<div class="warn blue"><b>From the inbox</b> — ${esc2(bc.type === "PTCA" ? "PTCA" : "CAG")} · ${esc2(bc.caseId)}${/upload time/.test(bc.grouping) ? ` · <b style="color:#8a6a12">grouped by upload time: make sure every page is this patient's</b>` : ""}.
+  if (auditOn()) {
+    let a = auditBanner();
+    if (bc.pages.length && !S.audit.diffs) a += `<div class="tray">` + bc.pages.map(function (p, i) { return p.err ? "" : `<figure class="tile used"><img src="${bc.big === i ? p.url : p.thumb}" alt="${esc2(p.label)}" onclick="batchToggleBig(${i})"><figcaption>${esc2(p.label)}</figcaption></figure>`; }).join("") + `</div>`;
+    return a;
+  }
+  let h = nameAskHtml() + `<div class="warn blue"><b>From the inbox</b> — ${esc2(bc.type === "PTCA" ? "PTCA" : "CAG")} · ${esc2(bc.caseId)}${/upload time/.test(bc.grouping) ? ` · <b style="color:#8a6a12">grouped by upload time: make sure every page is this patient's</b>` : ""}.
     Check the report against the pages below; downloading the Word report saves it to the registry${S.cfg.sheetUrl ? " and the shared sheet" : ""} and marks this case done.`;
   if (bc.errors.length) h += `<ul class="sortnote">` + bc.errors.map(function (e) { return `<li class="att">${esc2(batchErrText(e))}</li>`; }).join("") + `</ul>`;
   // "Save draft": the ticks as they stand go to the shared sheet, so any phone
@@ -16158,7 +16439,9 @@ function batchPanel() {
     const sec = function (n) { return (n / 1000).toFixed(1) + " s"; };
     h += `<p class="hint" style="margin-top:2px">Opened in ${sec(bc.ms.readings)}${bc.ms.pages ? " · pages shown at " + sec(bc.ms.pages) + (bc.ms.files ? " (" + bc.ms.cached + " of " + bc.ms.files + " file" + (bc.ms.files === 1 ? "" : "s") + " already fetched)" : "") : ""}</p>`;
   }
-  h += `<div class="btns"><button class="b" onclick="batchStash();S.batchCase=null;openBatch()">Back to inbox scans</button></div></div>`;
+  // 14.04 (audit): straight on to the next scanned case, so the "to check" pile goes down without a trip to the list
+  const nx = batchNextToCheck(bc.caseId);
+  h += `<div class="btns"><button class="b" onclick="batchStash();S.batchCase=null;openBatch()">Back to inbox scans</button>${nx ? `<button class="b p" onclick="batchGoNext('${esc2(bc.caseId)}')">Next case to check \u2192</button>` : ""}</div>${nx ? `<p class="hint">Next: ${esc2(nx.name || nx.caseId)}${nx.type ? " \u00b7 " + esc2(nx.type) : ""} \u2014 ${batchToCheckCount(bc.caseId)} left to check. Your changes here stay as a draft on this phone until you save.</p>` : ""}</div>`;
   return h;
 }
 
@@ -17692,7 +17975,7 @@ async function billLoad(force) {
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [] }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [] }; B.at = Date.now();
     B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill;
     swrSave("billGet", B.data);
   } catch (e) {
@@ -17709,7 +17992,7 @@ async function billSave(op) {
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 45000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], canBill: B.canBill }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     if (op.op === "received" || op.op === "reopen") S.tech.invStale = true;
@@ -17776,8 +18059,19 @@ function billCases() {
   });
   billReqs().forEach(function (r) { if (r.status !== "removed" && (r.patient || r.ptcaNo)) add(r.ptcaNo, r.patient, r.caseDate, "", false); });
   billAdded().forEach(function (x) { add(x.ptcaNo, x.patient, x.date, "", false); });
+  // 14.06: a case with only materials used added (on any device) is a case too
+  (((billSt().data || {}).caseDevices) || []).forEach(function (d) { if (d.status !== "removed") add(d.caseNo, d.patient, String(d.caseDate || d.t || "").slice(0, 10), "", false); });
   const cut = techIsoAdd(techTodayIso(), -21);
+  // 14.06: a case deleted from billing stays hidden, unless something was added to it after
+  const gone = billRemovedMap(), later = {};
+  if (Object.keys(gone).length) {
+    const mark = function (no, p, t) { const k = billCaseKey(no, p); if (gone[k] && String(t || "") > gone[k]) later[k] = 1; };
+    billReqs().forEach(function (r) { if (r.status !== "removed") mark(r.ptcaNo, r.patient, r.created); });
+    (((billSt().data || {}).caseDevices) || []).forEach(function (d) { if (d.status !== "removed") mark(d.caseNo, d.patient, d.t); });
+    billAdded().forEach(function (x) { mark(x.ptcaNo, x.patient, x.at || ""); });
+  }
   return Object.keys(cases).map(function (k) { return cases[k]; })
+    .filter(function (c) { return !gone[c.key] || later[c.key]; })
     .filter(function (c) { return !c.date || c.date >= cut || c.key === billSt().caseKey; })
     .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.ptcaNo).localeCompare(String(a.ptcaNo)); })
     .slice(0, 40);
@@ -17799,25 +18093,91 @@ function billHtml() {
   const open = billReqs().filter(billOpen);
   const late = billOverdue().length;
   const toCheck = billChecks().filter(function (c) { return c.state === "checking" || c.state === "correction"; }).length;
-  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
+  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["recent", "Recent cases", 0, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
   // 14.02: without the billing key, only the materials used of each case (junior technicians)
-  if (!B.canBill) B.view = "case";
+  if (!B.canBill && B.view !== "recent") B.view = "case";
   let h = `<div class="card billcard">`;
   h += B.canBill ? `<div class="seg">${views.map(function (v) {
       return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}${v[2] ? `<span class="n${v[3] ? " bad" : ""}">${v[2]}</span>` : ""}</button>`;
     }).join("")}</div>`
-    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>`;
+    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>
+      <div class="seg">${[["case", "Add to a case"], ["recent", "Recent cases"]].map(function (v) { return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}</button>`; }).join("")}</div>`;
   if (B.err) h += `<div class="warn err">${esc2(B.err)}</div>`;
   if (B.view === "case" && B.chkBack) h += `<div class="chkbackbar"><button class="b primary" onclick="chkBackToBill()">${chkIc("back")}Back to the bill of ${esc2(B.chkBack.patient || "this patient")}</button></div>`;
   if (B.view === "send") h += billSendHtml();
   else if (B.view === "await") h += billAwaitHtml();
   else if (B.view === "check") h += billCheckHtml();
+  else if (B.view === "recent") h += billRecentHtml();
   else if (B.view === "log") h += billLogHtml();
   else if (B.view === "vendors") h += billVendorsHtml();
   else h += billCaseHtml();
   return h + `</div>`;
 }
 function billView(v) { const B = billSt(); B.view = v; B.rec = null; if (v !== "check") B.chk = null; render(); }
+
+/* ---- 14.06: deleting a case from billing, and the recent cases with their materials ---- */
+function billRemovedMap() {
+  const m = {};
+  (((billSt().data || {}).removedCases) || []).forEach(function (x) { if (!x.restored && x.key) m[x.key] = String(x.removed || ""); });
+  return m;
+}
+function billDevLabel(d) { return [d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : "") + (d.ox ? " (Ox)" : ""); }
+/* every bill request of a case, whatever its state (the case page shows the open ones) */
+function billCaseReqsAll(c) { return billReqs().filter(function (r) { return r.status !== "removed" && billCaseKey(r.ptcaNo, r.patient) === c.key; }); }
+function billDelAsk(k) { const B = billSt(); B.del = { key: k, why: "" }; render(); setTimeout(function () { const el = document.getElementById("billDelWhy"); if (el) el.focus(); }, 0); }
+function billDelHtml(c) {
+  const B = billSt(); if (!B.del || B.del.key !== c.key) return "";
+  const devs = billCaseDevs(c), reqs = billCaseReqsAll(c);
+  const off = reqs.filter(function (r) { return r.status === "to send" || r.status === "sent" || r.status === "consignment"; });
+  const kept = reqs.length - off.length;
+  return `<div class="billdel" role="group" aria-label="Delete this case"><b>Delete ${esc2(c.patient || c.ptcaNo || "this case")} from billing?</b>
+    <ul><li>${devs.length} material${devs.length === 1 ? "" : "s"} used will be taken off.</li>
+      <li>${off.length} billed item${off.length === 1 ? "" : "s"} not yet received will be taken off${off.some(function (r) { return r.status === "sent"; }) ? " (some were already sent to the vendor: tell them)" : ""}.</li>
+      ${kept ? `<li>${kept} bill${kept === 1 ? "" : "s"} already received stay${kept === 1 ? "s" : ""}, with the stock they added.</li>` : ""}
+      ${c.used.length || c.stents.length ? `<li>The utilization sheet and stent stickers stay in the stock records.</li>` : ""}</ul>
+    <label class="fld"><span>Why (kept in the log)</span><input id="billDelWhy" value="${esc2(B.del.why)}" placeholder="e.g. added twice, wrong patient" oninput="billSt().del.why=this.value"></label>
+    <div class="btns"><button class="b danger" onclick="billDelDo()" ${B.busy ? "disabled" : ""}>Delete the case</button><button class="b" onclick="billSt().del=null;render()">Cancel</button></div>
+    <p class="hint" style="margin:4px 0 0">It can be restored from Recent cases.</p></div>`;
+}
+async function billDelDo() {
+  const B = billSt(), c = billCases().filter(function (x) { return B.del && x.key === B.del.key; })[0];
+  if (!c) { B.del = null; render(); return; }
+  const why = String(B.del.why || "").trim();
+  if (why.length < 3) { billToast("Say why the case is deleted.", true); return; }
+  const ok = await billSave({ op: "caseRemove", key: c.key, patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, why: why,
+    devs: billCaseDevs(c).map(function (d) { return d.id; }), reqs: billCaseReqsAll(c).map(function (r) { return r.id; }) });
+  if (ok) {
+    B.del = null; if (B.caseKey === c.key) B.caseKey = "";
+    try { localStorage.setItem("billAdded13", JSON.stringify(billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== c.key; }))); } catch (e) {}
+    render();
+  }
+}
+function billRestore(id) { billSave({ op: "caseRestore", id: id }); }
+function billOpenCase(k) { const B = billSt(); B.view = "case"; B.del = null; billPickCase(k); }
+function billRecentHtml() {
+  const B = billSt(), cases = billCases(), canBill = !!B.canBill;
+  let h = `<p class="hint">Cases of the last 3 weeks, newest first, with what was used and what was billed. Tap a case to open it.</p>`;
+  if (!cases.length) h += `<p class="hint">No case yet.</p>`;
+  h += `<div class="billrecent">${cases.map(function (c) {
+    const devs = billCaseDevs(c), reqs = billCaseReqsAll(c), st = billCaseStents(c, devs);
+    const used = devs.map(function (d) { return esc2(billDevLabel(d)); }).concat(c.used.map(function (u) { return esc2(u) + ` <small>sheet</small>`; }));
+    st.forEach(function (x) { if (!devs.some(function (d) { return d.kind === "stent" && billStentKey([d.brand, d.size].filter(Boolean).join(" ")) === billStentKey(x.label); })) used.push(esc2(x.label) + ` <small>sticker</small>`); });
+    const billed = st.map(function (x) { return esc2(x.label); }).concat(reqs.map(function (r) {
+      return esc2(billLabel(r)) + ` <small>${esc2(r.status === "to send" ? "not sent" : r.status === "received" ? "received" : r.status)}</small>`;
+    }));
+    return `<div class="billrc"><button type="button" class="billrchd" onclick="billOpenCase('${esc2(c.key)}')"><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></button>
+      <div class="billrccols"><div class="billrcu"><i>Used</i>${used.length ? used.map(function (x) { return `<div>${x}</div>`; }).join("") : `<div class="hint">nothing added</div>`}</div>
+      ${canBill ? `<div class="billrcb"><i>Billed</i>${billed.length ? billed.map(function (x) { return `<div>${x}</div>`; }).join("") : `<div class="hint">nothing billed</div>`}</div>` : ""}</div>
+      ${canBill ? (B.del && B.del.key === c.key ? billDelHtml(c) : `<div class="btns" style="margin:6px 0 0"><button class="b small" onclick="billOpenCase('${esc2(c.key)}')">Open</button><button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete…</button></div>`) : ""}</div>`;
+  }).join("")}</div>`;
+  const rm = (((B.data || {}).removedCases) || []).slice().reverse().slice(0, 20);
+  if (canBill && rm.length) h += `<details style="margin-top:10px"><summary>Deleted cases (${rm.length})</summary>${rm.map(function (x) {
+      return `<div class="billrow"><span><b>${esc2(x.patient || x.caseNo || "?")}</b><small>${esc2([x.caseNo, "deleted " + String(x.removed).slice(0, 16) + (x.by ? " by " + x.by : ""), x.why].filter(Boolean).join(" · "))}${x.restored ? " · restored" : ""}</small></span>
+        ${x.restored ? "" : `<button class="b small" onclick="billRestore('${esc2(x.id)}')" ${B.busy ? "disabled" : ""}>Restore</button>`}</div>`;
+    }).join("")}</details>`;
+  return h;
+}
+function billStamp() { const d = new Date(), p = function (n) { return String(n).padStart(2, "0"); }; return techTodayIso() + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); }
 
 /* ---- Bill to a patient ---- */
 function billCaseHtml() {
@@ -17848,7 +18208,8 @@ function billCaseHtml() {
   if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
   const reqs = billCaseReqs(c), devs = billCaseDevs(c);
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
-  h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div></div>`;
+  h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>${B.canBill && !(B.del && B.del.key === c.key) ? `<button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete case…</button>` : ""}</div>`;
+  if (B.canBill) h += billDelHtml(c);
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
   if (!B.canBill) return h + `</section></div>`;
@@ -17931,7 +18292,7 @@ function billNewPatient() {
   if (!proc) { billToast("Type the procedure's name.", true); return; }
   const ptcaNo = proc === "PTCA" ? cath + (no.replace(/\D/g, "") ? "AP" + no.replace(/\D/g, "") : "") : cath + "/" + proc + (no ? "-" + no : "");
   const list = billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== billCaseKey(ptcaNo, name); });
-  list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso() });
+  list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso(), at: billStamp() });
   try { localStorage.setItem("billAdded13", JSON.stringify(list.slice(0, 30))); } catch (e) {}
   B.caseKey = billCaseKey(ptcaNo, name); B.adding = false; B.newPt = null;
   render();
@@ -18660,7 +19021,7 @@ function chkSearchHtml(path) {
 /* typing in a search box re-draws the list only, so the box keeps its cursor */
 function chkRefresh() {
   const el = document.getElementById("chkList");
-  if (el) el.innerHTML = billSt().chk ? chkPickListHtml() : chkListHtml();
+  if (el) el.innerHTML = billSt().chk ? chkPickListHtml() : chkBillListHtml();
   else render();
 }
 
@@ -18687,13 +19048,13 @@ function billCheckHtml() {
   h += chkTrayHtml();
   h += chkSearchHtml("chkQ");
   chkWarm();
-  return h + `<div id="chkList">${chkListHtml()}</div>` + (B.chkCompose ? `<div class="chkmodal">${chkComposeHtml()}</div>` : "");
+  return h + `<div id="chkList">${chkBillListHtml()}</div>` + (B.chkCompose ? `<div class="chkmodal">${chkComposeHtml()}</div>` : "");
 }
 /* the check already made for a patient's bill from this vendor */
 function chkFor(p) {
   return billChecks().filter(function (c) { return c.state !== "removed" && billCaseKey(c.ptcaNo || c.cathNo, c.patient) === billCaseKey(p.ptcaNo, p.patient) && (!p.vendor || !c.vendor || c.vendor === p.vendor); })[0] || null;
 }
-function chkListHtml() {
+function chkBillListHtml() {
   const B = billSt(), show = B.chkShow || "open", f = B.chkQ || {};
   if (show === "open") {
     const list = chkPatients().filter(function (p) { return !chkFor(p) && chkSearchHit(p, f); })
@@ -18958,7 +19319,7 @@ async function chkCall(op, Kx) {
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 150000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], canBill: B.canBill }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     K.busy = false; B.chkBusy = false;
@@ -19046,7 +19407,6 @@ async function chkPrepPages(K) {
     }
   } catch (e) { K.pages = []; K.pageErr = "The bill could not be shown: " + (e.message || e); }
 }
-function b64ToBytes(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 const TESS_SRC = ["https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", "https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js"];
 let TESS_LOADING = null;
 function loadTesseract() {
@@ -20547,8 +20907,11 @@ function render() {
   };
   const ids = []; [S.cfg.model].concat(Object.keys(S.cfg.sheetModels).map(function (k) { return S.cfg.sheetModels[k]; })).concat([S.cfg.sortModel])
     .forEach(function (m) { if (m && ids.indexOf(m) < 0) ids.push(m); });
-  const ticker = S.step === "ot" || S.step === "registry" || S.step === "batch" || S.step === "tech" ? "" : `<div class="noprint" style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:12.5px;display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
-     <span style="font-weight:600;letter-spacing:0.03em">REQUESTS (FREE TIER)</span>
+  // 14.04: the counters are this phone's own requests, so they show only while a case is read on this phone
+  // (not on the inbox's cases, which the sheet reads through the half-price queue, nor on the other pages)
+  const phoneScan = S.step === "capture" || ((S.step === "review" || S.step === "ptcaReview") && !S.batchCase);
+  const ticker = !phoneScan ? "" : `<div class="noprint" style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+     <span style="font-weight:600;letter-spacing:0.03em">THIS PHONE'S GEMINI REQUESTS</span>
      <span style="display:flex;gap:4px 14px;flex-wrap:wrap">${ids.map(tick).join("")}</span>
   </div>`;
   // 13.45: the page's own layout on a PC (wide pages) and on a phone
@@ -20606,7 +20969,7 @@ setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
 UTIL_PX,UTIL_IMG_COL,UTIL_ROWS,UV,UV_STEPS,utilStoredUrl,utilReadHtml,utilSheetPanel,openUtilView,utilZoom,closeUtilView,currentUtilImage,noteUtilUrl,utilLink,
 PTCA_REVIEWERS,PROMPT_Q4,PROMPT_U,UTIL_VESSELS,blankUtilGrid,blankUtilCol,PTCA_SEG_GROUPS,PTCA_TO_TOKENS,segSiteInfo,segRangePhrase,segGroupOf,ptcaToVessels,splitDevices,deviceDia,stentParts,utilLookup,utilBalloonsOf,utilAllBalloons,utilStentsOf,pickPodBalloon,deriveTargets,prdMapText,podMapText,stentMapText,techniqueSentences,togUtilCol,rebuildPlan,stripWirePrefix,lcFirst,stentLabel,lesionSiteOf,
-openBatch,loadBatch,batchRunNow,batchOpenAndScan,batchScanSummary,BATCH_ROUNDS_MAX,batchRetry,batchRetryAll,batchDismiss,openBatchCase,batchToggleBig,batchPushPrompts,batchListsHtml,batchPanel,viewBatch,batchPromptSet,noTemperature,geminiRequest,mcCheckNow,mcChoose,mcCleanCat,mcDismissNote,mcRefresh,mcMaybeRefresh,mcApply,mcBoot,mcDue,mcLastFive,mcDeviceCheck,mcBlock,mcSettingsHtml,mcActiveCat,mcUsable,mcDefault,mcSheetCheckText,MODELS,MODEL_STATE,getModelFallbackChain,runModelChain,modelLabel,shortError,modelFailure});
+openBatch,loadBatch,batchRunNow,batchGoNext,batchNextToCheck,batchToCheckCount,batchOpenAndScan,batchScanSummary,BATCH_ROUNDS_MAX,batchRetry,batchRetryAll,batchDismiss,openBatchCase,batchToggleBig,batchPushPrompts,batchListsHtml,batchPanel,viewBatch,batchPromptSet,noTemperature,geminiRequest,mcCheckNow,mcChoose,mcCleanCat,mcDismissNote,mcRefresh,mcMaybeRefresh,mcApply,mcBoot,mcDue,mcLastFive,mcDeviceCheck,mcBlock,mcSettingsHtml,mcActiveCat,mcUsable,mcDefault,mcSheetCheckText,MODELS,MODEL_STATE,getModelFallbackChain,runModelChain,modelLabel,shortError,modelFailure});
 </script>
 
 

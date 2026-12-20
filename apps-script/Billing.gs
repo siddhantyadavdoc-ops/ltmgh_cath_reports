@@ -90,7 +90,64 @@ function billGet_() {
   }
   var cd = caseDevGet_();
   return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log,
-    caseDevices: cd.caseDevices, learned: cd.learned, checks: billChecksGet_() };
+    caseDevices: cd.caseDevices, learned: cd.learned, checks: billChecksGet_(), removedCases: billRemovedGet_() };
+}
+
+/* 14.06: a whole case deleted from billing (a patient added by mistake, a duplicate).
+   Its materials used and its bill requests not yet received are marked removed;
+   a bill already received (stock added) is kept. The case is hidden from the
+   billing lists and can be restored: one row per deleted case on "Removed cases". */
+var BILL_RM_TAB = "Removed cases";
+var BILL_RM_HEAD = ["Id", "Key", "Patient", "Case no", "Case date", "Removed", "By", "Why", "Items", "Restored", "Restored by"];
+function billRmTab_() { var sh = sheet(BILL_RM_TAB, BILL_RM_HEAD); ensureCols(sh, BILL_RM_HEAD.length); return sh; }
+function billRmRows_() {
+  var sh = billRmTab_(); if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, BILL_RM_HEAD.length).getValues().map(function (v, i) {
+    return { row: i + 2, id: cell(v[0]), key: cell(v[1]), patient: cell(v[2]), caseNo: cell(v[3]), caseDate: cell(v[4]), removed: cell(v[5]), by: cell(v[6]), why: cell(v[7]), items: cell(v[8]), restored: cell(v[9]), restoredBy: cell(v[10]) };
+  }).filter(function (o) { return o.id; });
+}
+function billRemovedGet_() {
+  var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return billRmRows_().filter(function (o) { return String(o.removed).slice(0, 10) >= cut; })
+    .map(function (o) { return { id: o.id, key: o.key, patient: o.patient, caseNo: o.caseNo, caseDate: o.caseDate, removed: o.removed, by: o.by, why: o.why, restored: o.restored }; });
+}
+function billCaseOp_(op, by, rows, find) {
+  var sh = billRmTab_();
+  if (op.op === "caseRemove") {
+    var key = cathStr_(op.key, 80), why = cathStr_(op.why, 200);
+    if (!key) throw new Error("which case?");
+    if (!why) throw new Error("say why the case is deleted (it stays in the log)");
+    var devRows = caseDevRows_(), devIds = (Array.isArray(op.devs) ? op.devs : []).map(String), reqIds = (Array.isArray(op.reqs) ? op.reqs : []).map(String);
+    var gone = { devs: [], reqs: [] }, kept = 0;
+    devIds.forEach(function (id) {
+      var d = devRows.filter(function (r) { return r.id === id; })[0]; if (!d || d.status === "removed") return;
+      gone.devs.push({ id: d.id, st: d.status });
+      d.status = "removed"; d.note = cathStr_((d.note ? d.note + "; " : "") + "case deleted: " + why, 200); d.updated = cathNow_(); d.updatedBy = by;
+      caseDevWrite_(d);
+    });
+    reqIds.forEach(function (id) {
+      var o = find(id); if (!o || o.status === "removed") return;
+      if (o.status !== "to send" && o.status !== "sent" && o.status !== "consignment") { kept++; return; }
+      gone.reqs.push({ id: o.id, st: o.status });
+      o.note = cathStr_((o.note ? o.note + "; " : "") + "case deleted (was " + o.status + "): " + why, 300); o.status = "removed"; o.updated = cathNow_(); o.updatedBy = by;
+      billWrite_(o);
+    });
+    var rid = cathId_("X");
+    sh.appendRow([rid, key, cathStr_(op.patient, 120), cathStr_(op.caseNo, 40), cathStr_(op.caseDate, 10), cathNow_(), by, why, JSON.stringify(gone).slice(0, 45000), "", ""]);
+    billLog_(by, "case deleted", rid, [op.patient, op.caseNo].filter(Boolean).join(", ") + " — " + gone.devs.length + " used, " + gone.reqs.length + " billed taken off" + (kept ? ", " + kept + " received kept" : "") + " — " + why);
+    return (op.patient || op.caseNo || "The case") + " deleted from billing" + (kept ? " (" + kept + " bill" + (kept === 1 ? "" : "s") + " already received kept)" : "") + ". It can be restored from Recent cases.";
+  }
+  // caseRestore
+  var x = billRmRows_().filter(function (r) { return r.id === String(op.id || ""); })[0];
+  if (!x) throw new Error("that deleted case is no longer on the sheet");
+  if (x.restored) throw new Error("already restored");
+  var it = {}; try { it = JSON.parse(x.items || "{}"); } catch (e) { it = {}; }
+  var devRows2 = caseDevRows_(), n = 0;
+  (it.devs || []).forEach(function (g) { var d = devRows2.filter(function (r) { return r.id === g.id; })[0]; if (d && d.status === "removed") { d.status = g.st || "active"; d.updated = cathNow_(); d.updatedBy = by; caseDevWrite_(d); n++; } });
+  (it.reqs || []).forEach(function (g) { var o = find(g.id); if (o && o.status === "removed") { o.status = g.st || "to send"; o.updated = cathNow_(); o.updatedBy = by; billWrite_(o); n++; } });
+  sh.getRange(x.row, 10, 1, 2).setValues([[cathNow_(), by]]);
+  billLog_(by, "case restored", x.id, [x.patient, x.caseNo].filter(Boolean).join(", ") + " — " + n + " item(s) back");
+  return (x.patient || x.caseNo || "The case") + " restored.";
 }
 
 /* a request's bill came (one request): its status, the stock, the log; says what happened to the stock */
@@ -289,6 +346,10 @@ function billSave_(req) {
       }
       break;
     }
+    case "caseRemove": case "caseRestore": {
+      said = billCaseOp_(op, by, rows, find);
+      break;
+    }
     case "checkSave": case "checkFinal": case "checkRemove": {
       said = billCheckOp_(op, by, rows, find);
       break;
@@ -330,7 +391,7 @@ function caseDevLearned_(rows) {
   return m;
 }
 /* 14.02: what the technicians' key alone may read — the materials used of each case */
-function billGetUsed_() { var cd = caseDevGet_(); return { requests: [], vendors: [], log: [], caseDevices: cd.caseDevices, learned: cd.learned, checks: [] }; }
+function billGetUsed_() { var cd = caseDevGet_(); return { requests: [], vendors: [], log: [], caseDevices: cd.caseDevices, learned: cd.learned, checks: [], removedCases: billRemovedGet_() }; }
 function caseDevGet_() {
   var rows = caseDevRows_();
   var cut = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");

@@ -1,0 +1,18 @@
+{
+  "name": "cath-app-audit",
+  "private": true,
+  "description": "Independent auditor for the CAG/PTCA scanner app",
+  "scripts": {
+    "audit": "node run.js",
+    "rounds": "node rounds.js",
+    "page": "node tools/build-artifact.js"
+  },
+  "dependencies": {
+    "acorn": "^8.15.0",
+    "acorn-walk": "^8.3.4",
+    "axe-core": "^4.10.3"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
