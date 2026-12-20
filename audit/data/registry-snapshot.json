@@ -1,0 +1,93 @@
+{
+ "madeAt": "2026-12-20T13:36",
+ "costs": {
+  "period": [
+   "2026-11-19",
+   "2026-12-18"
+  ],
+  "cases": 198,
+  "usdPerScanMedian": 0.06398575000000001,
+  "inrPerScanMedian": 5.630746,
+  "tokensPerScanMedian": 34312,
+  "requestsPerScanMedian": 6,
+  "share": {
+   "input": 0.23512396437897837,
+   "answer": 0.07558644812953397,
+   "thinking": 0.6892895874914876
+  },
+  "shareByPath": {
+   "readNightQueue": 0.8985620527399026,
+   "readAtOnce": 0.07695119571354947,
+   "pageSorting": 0.024486751546548755
+  },
+  "perPageRead": {
+   "n": 976,
+   "inTokens": 3473,
+   "thinkTokens": 1355.5,
+   "answerTokens": 167
+  },
+  "modelCheckUsdPerMonth": 0.03538149999999998,
+  "prices": {
+   "source": "ai.google.dev/gemini-api/docs/pricing (checked 20 Dec 2026): 3.5 Flash $1.50 in / $9.00 out; 3.1 Flash-Lite $0.25 / $1.50; Batch = half",
+   "flash": {
+    "in": 1.5,
+    "out": 9
+   },
+   "lite": {
+    "in": 0.25,
+    "out": 1.5
+   },
+   "inrPerUsd": 88
+  }
+ },
+ "accuracy": {
+  "savedCases": 132,
+  "lastSaved": "2026-12-17 12:31",
+  "fieldErrorRate": 0.04175912850514424,
+  "fieldErrorRateNote": "From cases saved 2–4 Dec 2026 (56 cases, 4957 fields), the only days with honest corrections; flag-only sections left out.",
+  "errorsPerCase": 3.6964285714285716,
+  "savedWithNoChangeShare": 0.9605263157894737,
+  "hotSpots": [
+   {
+    "section": "Plan",
+    "rate": 0.3148148148148148,
+    "fields": 54
+   },
+   {
+    "section": "Utilization grid (devices)",
+    "rate": 0.16901408450704225,
+    "fields": 71
+   },
+   {
+    "section": "Valves & Doppler",
+    "rate": 0.12195121951219512,
+    "fields": 41
+   },
+   {
+    "section": "Patient details",
+    "rate": 0.11528822055137844,
+    "fields": 399
+   },
+   {
+    "section": "Utilization sheet (header & adjuncts)",
+    "rate": 0.07017543859649122,
+    "fields": 57
+   },
+   {
+    "section": "ECG",
+    "rate": 0.0622568093385214,
+    "fields": 257
+   }
+  ],
+  "casesWithCorrections": 56
+ },
+ "inbox": {
+  "casesSince1Dec": 116,
+  "turnaroundMinMedian": 25.016666666666666,
+  "turnaroundMinP75": 44.666666666666664,
+  "waitingToBeChecked": 44,
+  "waitingShare": 0.3793103448275862,
+  "googleFailureShare": 0.02586206896551724,
+  "warningShare": 0.3620689655172414
+ }
+}

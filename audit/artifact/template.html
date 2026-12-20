@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner app audit</title>
+<meta name="claude:search" content="An audit of a hospital scanning web app, scored out of ten on speed, efficiency, ease of use, clarity, accuracy, interface simplicity, aesthetics and cost per scan. Tick improvement options to mix and match them; the scores, trade-offs and a copyable build list update as you choose. Like a scorecard with a configurator.">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#131416);--ink:light-dark(#1a1a1a,#ececee);--steel:light-dark(#5f6470,#a3a8b3);
+  --hair:light-dark(#dcdee3,#2c2f35);--panel:light-dark(#f4f5f7,#1b1d21);--wine:light-dark(#8a1c2b,#ff7a8a);
+  --wineSoft:light-dark(#fbeff1,#3a1c22);--live:light-dark(#1c7a55,#5fd0a0);--amber:light-dark(#8a5a00,#ffc560);--base:light-dark(#b9bdc6,#4a4e57)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.15;margin:0 0 6px}
+h3{font-size:17px;margin:0}
+p{margin:0 0 10px;max-width:72ch}
+.sub{color:var(--steel)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.big{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin:14px 0 6px}
+.big div b{display:block;font-size:clamp(40px,6vw,64px);line-height:1;letter-spacing:-.03em}
+.big div span{font-size:13px;color:var(--steel)}
+.big .now b{color:var(--wine)}
+.arrow{font-size:28px;color:var(--steel);padding-bottom:18px}
+.rounds{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 0}
+.rounds span{font-size:13px;background:var(--panel);border-radius:999px;padding:5px 11px}
+/* the factor chart */
+.chart{display:grid;gap:9px}
+.fr{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center}
+.fr .nm{font-size:15px;font-weight:600}
+.track{position:relative;height:26px;background:var(--panel);border-radius:6px}
+.track .bar{position:absolute;inset:0 auto 0 0;background:var(--wine);border-radius:6px;transition:width .25s}
+.track .tk{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:2px}
+.tk.b{background:var(--base)}.tk.m{background:var(--ink)}
+.fr .v{font-size:20px;font-weight:700;text-align:right}
+.fr .v small{display:block;font-size:12px;font-weight:500;color:var(--steel)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--steel);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+@media(prefers-reduced-motion:reduce){.track .bar{transition:none}}
+/* presets */
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+button{font:inherit;color:inherit}
+.pb{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--hair);background:var(--bg);cursor:pointer;font-size:15px}
+.pb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pb:focus-visible,.opt input:focus-visible,summary:focus-visible{outline:3px solid var(--wine);outline-offset:2px}
+.panel{background:var(--panel)}
+/* options */
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px;margin-top:14px}
+.opt{background:var(--bg);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.opt.sel{border-color:var(--wine);box-shadow:inset 0 0 0 1px var(--wine)}
+.opt label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.opt input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--wine)}
+.opt h3{font-size:16px;line-height:1.3}
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12.5px;border-radius:6px;padding:2px 8px;background:var(--panel);color:var(--steel)}
+.tag.built{background:light-dark(#e3f3ec,#173a2b);color:var(--live);font-weight:600}
+.tag.setting{background:light-dark(#fff3d6,#3a2d10);color:var(--amber);font-weight:600}
+.tag.risk{background:var(--wineSoft);color:var(--wine)}
+.deltas{display:flex;gap:6px;flex-wrap:wrap}
+.d{font-size:13px;font-weight:600;border-radius:6px;padding:2px 7px}
+.d.up{background:light-dark(#e3f3ec,#173a2b);color:var(--live)}
+.d.dn{background:var(--wineSoft);color:var(--wine)}
+details{font-size:14.5px}
+details summary{cursor:pointer;color:var(--steel);min-height:32px;display:flex;align-items:center}
+details p{margin:6px 0 0}
+.grp{margin-top:26px}
+.grp>p{color:var(--steel);font-size:15px}
+/* mix bar */
+.mix{position:sticky;bottom:0;z-index:5;background:var(--ink);color:var(--bg);padding:10px max(4vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.mix b{font-size:22px}
+.mix .s{font-size:14px;opacity:.85;flex:1 1 220px}
+.mix button{min-height:44px;border-radius:10px;border:0;padding:8px 16px;background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.out{white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:12px;font-size:14px;margin-top:10px}
+/* issues & rules */
+.iss{display:grid;gap:8px;margin-top:12px}
+.is{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--hair)}
+.sev{font-size:12.5px;font-weight:700;border-radius:6px;padding:2px 8px;align-self:start;text-align:center}
+.sev.critical{background:var(--wine);color:#fff}.sev.major{background:var(--wineSoft);color:var(--wine)}.sev.minor{background:var(--panel);color:var(--steel)}
+.is small{display:block;color:var(--steel);font-size:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--hair);vertical-align:top}
+th{font-weight:600;color:var(--steel)}
+td.n{text-align:right;white-space:nowrap}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.note{font-size:14px;color:var(--steel)}
+@media(max-width:600px){.fr{grid-template-columns:7.2em minmax(0,1fr) 2.8em}.fr .nm{font-size:14px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap top">
+  <div>
+    <h1>The scanner app scores 4.0 out of 10 today</h1>
+    <p class="sub">An independent audit of app 14.03: the code, the app opened on a phone and a PC with every page visited and every button pressed, and a month of real use from the registry (198 scanned cases, 1,429 Gemini requests). The safe fixes are already built as 14.04; tick options below to mix the rest.</p>
+    <div class="big">
+      <div><b id="kBase">4.0</b><span>14.03 today (measured)</span></div>
+      <div class="arrow">→</div>
+      <div><b id="kBuilt">5.2</b><span>14.04 built (measured)</span></div>
+      <div class="arrow">→</div>
+      <div class="now"><b id="kMix">7.5</b><span id="kMixL">your mix (projected)</span></div>
+    </div>
+    <div class="rounds" id="rounds"></div>
+  </div>
+  <div>
+    <div class="chart" id="chart" role="img" aria-label="Score out of 10 for each factor"></div>
+    <div class="legend"><span><i style="background:var(--base)"></i>14.03</span><span><i style="background:var(--ink)"></i>14.04 built</span><span><i style="background:var(--wine)"></i>your mix</span></div>
+  </div>
+</div></section>
+
+<section class="band panel"><div class="wrap">
+  <h2>Pick a starting mix, then change anything</h2>
+  <p class="sub">Every combination is scored with the auditor's own rules. Ticking an option shows what it adds to the mix you have now, so you can take one part of one preset and add it to another.</p>
+  <div class="presets" id="presets"></div>
+  <div id="groups"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2 id="issH">What the auditor found</h2>
+  <div class="tabs"><button class="pb on" id="tB" type="button">In 14.03 (30)</button><button class="pb" id="tN" type="button">Still open in 14.04</button></div>
+  <div class="iss" id="iss"></div>
+</div></section>
+
+<section class="band panel"><div class="wrap">
+  <h2>How each score is worked out</h2>
+  <p class="sub">Each factor is the weighted mean of measured numbers, each mapped from 0 (the "bad" value) to 10 (the "good" value). Values below are for your mix; "measured" ones come from the auditor, the rest from the options' estimates.</p>
+  <div class="scroll"><table id="rules"></table></div>
+  <p class="note" id="assume"></p>
+</div></section>
+
+<div class="mix" id="mix"><b id="mixN">7.5</b><span class="s" id="mixS"></span><button type="button" id="copy">Copy my picks</button></div>
+<div class="band" id="copyBand" hidden><div class="wrap"><p class="sub">Paste this back in the thread to have it built:</p><div class="out" id="copyOut"></div></div></div>
+
+<script>/*SCORE*/</script>
+<script>
+{
+const D = /*DATA*/;
+const S = window.AuditScore;
+const F = D.factors;
+const O = D.options;
+const byId = Object.fromEntries(O.map(o => [o.id, o]));
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const one = x => x == null ? "–" : (Math.round(x * 10) / 10).toFixed(1);
+let sel = new Set(D.presets.best), preset = "best";
+try { const h = window.claude?.hot?.data; if (h && Array.isArray(h.sel)) { sel = new Set(h.sel.filter(i => byId[i])); preset = h.preset || ""; } } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem("auditPicks") || "null"); if (s && Array.isArray(s.sel) && !window.claude?.hot?.data) { sel = new Set(s.sel.filter(i => byId[i])); preset = s.preset || ""; } } catch (e) {}
+const scoreOf = ids => S.score(S.apply(D.baselineMetrics, O.filter(o => ids.has(o.id))));
+const base = S.score(D.baselineMetrics);
+const built = S.score(D.builtMetrics);
+
+const PRESETS = [
+  ["best", "Highest score (default)", D.presets.best],
+  ["built", "As built in 14.04", D.presets.built],
+  ["safe", "Safe: no test or trade-off", D.presets.safe],
+  ["cost", "Cheapest", D.bestByFactor.cost.ids],
+  ["accuracy", "Most accurate", D.bestByFactor.accuracy.ids],
+  ["ease", "Easiest to use", D.bestByFactor.ease.ids],
+  ["none", "Nothing (14.03)", []]
+];
+const GROUPS = [
+  [2, "Round 2: built in 14.04 and measured", "These are in the draft pull request. Untick one to see what it is worth."],
+  [3, "Round 3: scored, not built yet", "Estimates from the registry's real numbers. Options marked \u201ctest first\u201d change how Gemini reads; check them on the 30-case test set before turning them on."]
+];
+
+function draw() {
+  const s = scoreOf(sel);
+  $("kMix").textContent = one(s.overall);
+  $("kBase").textContent = one(base.overall);
+  $("kBuilt").textContent = one(built.overall);
+  $("kMixL").textContent = preset === "best" ? "highest-scoring mix (projected)" : "your mix (projected)";
+  $("rounds").innerHTML = [
+    "Round 1 \u00b7 14.03 measured " + one(base.overall),
+    "Round 2 \u00b7 safe fixes built, measured " + one(built.overall),
+    "Round 3 \u00b7 " + D.combinationsScored.toLocaleString("en-IN") + " mixes scored, best " + one(D.best.overall)
+  ].map(t => "<span>" + esc(t) + "</span>").join("");
+  $("chart").innerHTML = F.map(f => {
+    const v = s[f.id].score, b = base[f.id].score, m = built[f.id].score;
+    return `<div class="fr"><span class="nm">${esc(f.name)}</span><div class="track"><div class="bar" style="width:${v * 10}%"></div><i class="tk b" style="left:calc(${b * 10}% - 1px)"></i><i class="tk m" style="left:calc(${m * 10}% - 1px)"></i></div><span class="v">${one(v)}<small>${b === v ? "" : (v > b ? "+" : "") + one(v - b)}</small></span></div>`;
+  }).join("");
+  $("presets").innerHTML = PRESETS.map(p => `<button type="button" class="pb${preset === p[0] ? " on" : ""}" data-p="${p[0]}">${esc(p[1])}</button>`).join("");
+  $("groups").innerHTML = GROUPS.map(g => {
+    const L = O.filter(o => o.round === g[0]);
+    return `<div class="grp"><h2>${esc(g[1])}</h2><p>${esc(g[2])}</p><div class="cols">${L.map(card).join("")}</div></div>`;
+  }).join("");
+  $("mixN").textContent = one(s.overall) + " / 10";
+  $("mixS").textContent = sel.size + " of " + O.length + " options \u00b7 " + F.map(f => f.name.split(" ")[0] + " " + one(s[f.id].score)).join(" \u00b7 ");
+  rules(s);
+  try { localStorage.setItem("auditPicks", JSON.stringify({ sel: [...sel], preset })); } catch (e) {}
+}
+function card(o) {
+  const on = sel.has(o.id);
+  const without = new Set(sel); without.delete(o.id);
+  const withIt = new Set(sel); withIt.add(o.id);
+  if (o.group) O.filter(x => x.group === o.group && x.id !== o.id).forEach(x => withIt.delete(x.id));
+  const a = scoreOf(on ? without : withIt), b = scoreOf(on ? sel : withIt), c = on ? a : scoreOf(sel);
+  const chips = F.map(f => { const d = (on ? b[f.id].score - a[f.id].score : b[f.id].score - c[f.id].score); return Math.abs(d) >= 0.05 ? `<span class="d ${d > 0 ? "up" : "dn"}">${esc(f.name)} ${d > 0 ? "+" : ""}${one(d)}</span>` : ""; }).join("");
+  const dOverall = on ? b.overall - a.overall : b.overall - c.overall;
+  const st = o.status === "built" ? `<span class="tag built">Built in 14.04 \u00b7 ${o.estimate ? "estimate" : "measured"}</span>` : o.status === "setting" ? `<span class="tag setting">A setting \u00b7 estimate</span>` : `<span class="tag">Not built \u00b7 estimate</span>`;
+  const risk = o.risk && o.risk !== "none" ? `<span class="tag risk">${esc(o.risk === "low" ? "low risk" : o.risk)}</span>` : "";
+  return `<div class="opt${on ? " sel" : ""}"><label><input type="${o.group ? "checkbox" : "checkbox"}" data-o="${esc(o.id)}" ${on ? "checked" : ""}><span><h3>${esc(o.title)}</h3></span></label>
+    <div class="meta">${st}<span class="tag">Effort ${esc(o.effort)}</span>${risk}${o.group ? `<span class="tag">pick one ${esc(o.group)} option</span>` : ""}</div>
+    <div class="deltas"><span class="d ${dOverall >= 0 ? "up" : "dn"}">Overall ${dOverall >= 0 ? "+" : ""}${one(dOverall)}</span>${chips}</div>
+    <details><summary>What it is and why that score</summary><p>${esc(o.what)}</p><p class="sub">${esc(o.basis)}</p></details></div>`;
+}
+function rules(s) {
+  const built = new Set(Object.keys(D.builtMetrics));
+  let h = "<thead><tr><th>Factor</th><th>Measure</th><th>Value</th><th>Good \u2192 bad</th><th>Weight</th><th>Score</th></tr></thead><tbody>";
+  F.forEach(f => f.parts.forEach((p, i) => {
+    const pp = s[f.id].parts[i];
+    const fmt = v => v == null ? "–" : p.pct ? (v * 100).toFixed(1) + "%" : v < 1 && v > 0 ? (v * 100).toFixed(0) + "%" : Math.round(v * 100) / 100;
+    h += `<tr><td>${i ? "" : "<b>" + esc(f.name) + " " + one(s[f.id].score) + "</b>"}</td><td>${esc(p.label)}</td><td class="n">${esc(fmt(pp.value))}</td><td class="n">${esc(fmt(p.good))} \u2192 ${esc(fmt(p.bad))}</td><td class="n">${Math.round(p.w * 100)}%</td><td class="n">${one(pp.score)}</td></tr>`;
+  }));
+  $("rules").innerHTML = h + "</tbody>";
+  const C = D.registry.costs;
+  $("assume").textContent = "Real use: " + C.period[0] + " to " + C.period[1] + ". Cost uses Google's list prices (" + C.prices.source + ") at \u20b9" + C.prices.inrPerUsd + " per US$; 3.8 Flash is not on Google's price page yet, so it is priced like 3.5 Flash. The app's own Costs page uses the prices saved there, which may differ. Accuracy is from the 56 cases saved 2\u20134 Dec, the only days with honest corrections. The accuracy cost of lower thinking (5% for low, 25% for minimal) is a guess until the test set is run.";
+}
+function issues(which) {
+  const L = which === "b" ? D.issuesBaseline : D.issuesBuilt;
+  $("tB").classList.toggle("on", which === "b"); $("tN").classList.toggle("on", which !== "b");
+  $("tN").textContent = "Still open in 14.04 (" + D.issuesBuilt.length + ")";
+  $("tB").textContent = "In 14.03 (" + D.issuesBaseline.length + ")";
+  $("iss").innerHTML = L.map(i => `<div class="is"><span class="sev ${esc(i.severity)}">${esc(i.severity)}</span><div><b>${esc(i.title)}</b><small>${esc(i.detail)} \u00b7 ${esc(i.factor)} \u00b7 ${esc(i.where)}</small></div></div>`).join("");
+}
+document.addEventListener("click", e => {
+  const p = e.target.closest("[data-p]");
+  if (p) { const x = PRESETS.find(q => q[0] === p.dataset.p); sel = new Set(x[2]); preset = x[0]; draw(); return; }
+  if (e.target.id === "tB") issues("b");
+  if (e.target.id === "tN") issues("n");
+  if (e.target.id === "copy") {
+    const s = scoreOf(sel);
+    const L = O.filter(o => sel.has(o.id));
+    const txt = "Build this mix (projected " + one(s.overall) + "/10):\n" +
+      L.map(o => "- " + o.title + (o.status === "built" ? " (already built in 14.04)" : o.status === "setting" ? " (a setting; test first)" : "")).join("\n") +
+      (O.filter(o => o.status === "built" && !sel.has(o.id)).length ? "\nTake out of 14.04: " + O.filter(o => o.status === "built" && !sel.has(o.id)).map(o => o.title).join("; ") : "");
+    $("copyOut").textContent = txt; $("copyBand").hidden = false;
+    try { navigator.clipboard.writeText(txt).then(() => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy my picks", 1500); }, () => {}); } catch (x) {}
+    $("copyBand").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.o;
+  if (!id) return;
+  const o = byId[id];
+  if (e.target.checked) { sel.add(id); if (o.group) O.filter(x => x.group === o.group && x.id !== id).forEach(x => sel.delete(x.id)); }
+  else sel.delete(id);
+  preset = PRESETS.find(p => p[2].length === sel.size && p[2].every(i => sel.has(i)))?.[0] || "";
+  draw();
+  const el = document.querySelector(`[data-o="${id}"]`); if (el) el.focus();
+});
+window.claude?.hot?.snapshot?.(() => ({ sel: [...sel], preset }));
+addEventListener("claude:export", e => e.detail.setRows("#groups", O.map(o => ({ Option: o.title, Picked: sel.has(o.id) ? "yes" : "no", Status: o.status, Effort: o.effort, Risk: o.risk, What: o.what, Basis: o.basis }))));
+draw(); issues("b");
+}
+</script>
+</body>
+</html>
