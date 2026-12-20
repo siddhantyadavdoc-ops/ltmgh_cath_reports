@@ -518,6 +518,15 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .billmatsel small{color:var(--steel)}
 .warnt{color:#b42318;font-weight:600}
 .billcasetop{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 0;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--paper)}
+.billdel{border:2px solid var(--wine);background:#fdf1f0;border-radius:10px;padding:10px 12px;margin:10px 0}.billdel ul{margin:6px 0 8px 18px;padding:0}
+.b.danger-o{border-color:#e3b4ae;color:var(--wine)}
+.billrecent{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.billrc{border:1px solid var(--hair);border-radius:12px;padding:10px 12px;background:var(--paper)}
+.billrchd{all:unset;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;width:100%}.billrchd b{font-size:15px}.billrchd span{color:var(--steel);font-size:13px}
+.billrccols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;font-size:13px}
+.billrcu,.billrcb{border-radius:8px;padding:6px 8px}.billrcu{background:#eef5fd}.billrcb{background:#fdf6ea}
+.billrccols i{display:block;font-style:normal;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}.billrcu i{color:#1d4f86}.billrcb i{color:#8a4b00}
+.billrccols small{color:var(--steel)}
 .billcasetop b{font-size:16px;margin-right:10px}.billcasetop span{color:var(--steel);font-size:13px}
 .billpanel{border-radius:12px;padding:10px 12px 12px;margin:10px 0}
 .billpanel.used{background:#eef5fd;border:1px solid #c7dbf2}
@@ -14136,7 +14145,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.05", SCRIPT_WANTED = 14;
+const APP_VERSION = "14.06", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -17966,7 +17975,7 @@ async function billLoad(force) {
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [] }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [] }; B.at = Date.now();
     B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill;
     swrSave("billGet", B.data);
   } catch (e) {
@@ -17983,7 +17992,7 @@ async function billSave(op) {
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 45000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], canBill: B.canBill }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     if (op.op === "received" || op.op === "reopen") S.tech.invStale = true;
@@ -18050,8 +18059,19 @@ function billCases() {
   });
   billReqs().forEach(function (r) { if (r.status !== "removed" && (r.patient || r.ptcaNo)) add(r.ptcaNo, r.patient, r.caseDate, "", false); });
   billAdded().forEach(function (x) { add(x.ptcaNo, x.patient, x.date, "", false); });
+  // 14.06: a case with only materials used added (on any device) is a case too
+  (((billSt().data || {}).caseDevices) || []).forEach(function (d) { if (d.status !== "removed") add(d.caseNo, d.patient, String(d.caseDate || d.t || "").slice(0, 10), "", false); });
   const cut = techIsoAdd(techTodayIso(), -21);
+  // 14.06: a case deleted from billing stays hidden, unless something was added to it after
+  const gone = billRemovedMap(), later = {};
+  if (Object.keys(gone).length) {
+    const mark = function (no, p, t) { const k = billCaseKey(no, p); if (gone[k] && String(t || "") > gone[k]) later[k] = 1; };
+    billReqs().forEach(function (r) { if (r.status !== "removed") mark(r.ptcaNo, r.patient, r.created); });
+    (((billSt().data || {}).caseDevices) || []).forEach(function (d) { if (d.status !== "removed") mark(d.caseNo, d.patient, d.t); });
+    billAdded().forEach(function (x) { mark(x.ptcaNo, x.patient, x.at || ""); });
+  }
   return Object.keys(cases).map(function (k) { return cases[k]; })
+    .filter(function (c) { return !gone[c.key] || later[c.key]; })
     .filter(function (c) { return !c.date || c.date >= cut || c.key === billSt().caseKey; })
     .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.ptcaNo).localeCompare(String(a.ptcaNo)); })
     .slice(0, 40);
@@ -18073,25 +18093,91 @@ function billHtml() {
   const open = billReqs().filter(billOpen);
   const late = billOverdue().length;
   const toCheck = billChecks().filter(function (c) { return c.state === "checking" || c.state === "correction"; }).length;
-  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
+  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["recent", "Recent cases", 0, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
   // 14.02: without the billing key, only the materials used of each case (junior technicians)
-  if (!B.canBill) B.view = "case";
+  if (!B.canBill && B.view !== "recent") B.view = "case";
   let h = `<div class="card billcard">`;
   h += B.canBill ? `<div class="seg">${views.map(function (v) {
       return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}${v[2] ? `<span class="n${v[3] ? " bad" : ""}">${v[2]}</span>` : ""}</button>`;
     }).join("")}</div>`
-    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>`;
+    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>
+      <div class="seg">${[["case", "Add to a case"], ["recent", "Recent cases"]].map(function (v) { return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}</button>`; }).join("")}</div>`;
   if (B.err) h += `<div class="warn err">${esc2(B.err)}</div>`;
   if (B.view === "case" && B.chkBack) h += `<div class="chkbackbar"><button class="b primary" onclick="chkBackToBill()">${chkIc("back")}Back to the bill of ${esc2(B.chkBack.patient || "this patient")}</button></div>`;
   if (B.view === "send") h += billSendHtml();
   else if (B.view === "await") h += billAwaitHtml();
   else if (B.view === "check") h += billCheckHtml();
+  else if (B.view === "recent") h += billRecentHtml();
   else if (B.view === "log") h += billLogHtml();
   else if (B.view === "vendors") h += billVendorsHtml();
   else h += billCaseHtml();
   return h + `</div>`;
 }
 function billView(v) { const B = billSt(); B.view = v; B.rec = null; if (v !== "check") B.chk = null; render(); }
+
+/* ---- 14.06: deleting a case from billing, and the recent cases with their materials ---- */
+function billRemovedMap() {
+  const m = {};
+  (((billSt().data || {}).removedCases) || []).forEach(function (x) { if (!x.restored && x.key) m[x.key] = String(x.removed || ""); });
+  return m;
+}
+function billDevLabel(d) { return [d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : "") + (d.ox ? " (Ox)" : ""); }
+/* every bill request of a case, whatever its state (the case page shows the open ones) */
+function billCaseReqsAll(c) { return billReqs().filter(function (r) { return r.status !== "removed" && billCaseKey(r.ptcaNo, r.patient) === c.key; }); }
+function billDelAsk(k) { const B = billSt(); B.del = { key: k, why: "" }; render(); setTimeout(function () { const el = document.getElementById("billDelWhy"); if (el) el.focus(); }, 0); }
+function billDelHtml(c) {
+  const B = billSt(); if (!B.del || B.del.key !== c.key) return "";
+  const devs = billCaseDevs(c), reqs = billCaseReqsAll(c);
+  const off = reqs.filter(function (r) { return r.status === "to send" || r.status === "sent" || r.status === "consignment"; });
+  const kept = reqs.length - off.length;
+  return `<div class="billdel" role="group" aria-label="Delete this case"><b>Delete ${esc2(c.patient || c.ptcaNo || "this case")} from billing?</b>
+    <ul><li>${devs.length} material${devs.length === 1 ? "" : "s"} used will be taken off.</li>
+      <li>${off.length} billed item${off.length === 1 ? "" : "s"} not yet received will be taken off${off.some(function (r) { return r.status === "sent"; }) ? " (some were already sent to the vendor: tell them)" : ""}.</li>
+      ${kept ? `<li>${kept} bill${kept === 1 ? "" : "s"} already received stay${kept === 1 ? "s" : ""}, with the stock they added.</li>` : ""}
+      ${c.used.length || c.stents.length ? `<li>The utilization sheet and stent stickers stay in the stock records.</li>` : ""}</ul>
+    <label class="fld"><span>Why (kept in the log)</span><input id="billDelWhy" value="${esc2(B.del.why)}" placeholder="e.g. added twice, wrong patient" oninput="billSt().del.why=this.value"></label>
+    <div class="btns"><button class="b danger" onclick="billDelDo()" ${B.busy ? "disabled" : ""}>Delete the case</button><button class="b" onclick="billSt().del=null;render()">Cancel</button></div>
+    <p class="hint" style="margin:4px 0 0">It can be restored from Recent cases.</p></div>`;
+}
+async function billDelDo() {
+  const B = billSt(), c = billCases().filter(function (x) { return B.del && x.key === B.del.key; })[0];
+  if (!c) { B.del = null; render(); return; }
+  const why = String(B.del.why || "").trim();
+  if (why.length < 3) { billToast("Say why the case is deleted.", true); return; }
+  const ok = await billSave({ op: "caseRemove", key: c.key, patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, why: why,
+    devs: billCaseDevs(c).map(function (d) { return d.id; }), reqs: billCaseReqsAll(c).map(function (r) { return r.id; }) });
+  if (ok) {
+    B.del = null; if (B.caseKey === c.key) B.caseKey = "";
+    try { localStorage.setItem("billAdded13", JSON.stringify(billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== c.key; }))); } catch (e) {}
+    render();
+  }
+}
+function billRestore(id) { billSave({ op: "caseRestore", id: id }); }
+function billOpenCase(k) { const B = billSt(); B.view = "case"; B.del = null; billPickCase(k); }
+function billRecentHtml() {
+  const B = billSt(), cases = billCases(), canBill = !!B.canBill;
+  let h = `<p class="hint">Cases of the last 3 weeks, newest first, with what was used and what was billed. Tap a case to open it.</p>`;
+  if (!cases.length) h += `<p class="hint">No case yet.</p>`;
+  h += `<div class="billrecent">${cases.map(function (c) {
+    const devs = billCaseDevs(c), reqs = billCaseReqsAll(c), st = billCaseStents(c, devs);
+    const used = devs.map(function (d) { return esc2(billDevLabel(d)); }).concat(c.used.map(function (u) { return esc2(u) + ` <small>sheet</small>`; }));
+    st.forEach(function (x) { if (!devs.some(function (d) { return d.kind === "stent" && billStentKey([d.brand, d.size].filter(Boolean).join(" ")) === billStentKey(x.label); })) used.push(esc2(x.label) + ` <small>sticker</small>`); });
+    const billed = st.map(function (x) { return esc2(x.label); }).concat(reqs.map(function (r) {
+      return esc2(billLabel(r)) + ` <small>${esc2(r.status === "to send" ? "not sent" : r.status === "received" ? "received" : r.status)}</small>`;
+    }));
+    return `<div class="billrc"><button type="button" class="billrchd" onclick="billOpenCase('${esc2(c.key)}')"><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></button>
+      <div class="billrccols"><div class="billrcu"><i>Used</i>${used.length ? used.map(function (x) { return `<div>${x}</div>`; }).join("") : `<div class="hint">nothing added</div>`}</div>
+      ${canBill ? `<div class="billrcb"><i>Billed</i>${billed.length ? billed.map(function (x) { return `<div>${x}</div>`; }).join("") : `<div class="hint">nothing billed</div>`}</div>` : ""}</div>
+      ${canBill ? (B.del && B.del.key === c.key ? billDelHtml(c) : `<div class="btns" style="margin:6px 0 0"><button class="b small" onclick="billOpenCase('${esc2(c.key)}')">Open</button><button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete…</button></div>`) : ""}</div>`;
+  }).join("")}</div>`;
+  const rm = (((B.data || {}).removedCases) || []).slice().reverse().slice(0, 20);
+  if (canBill && rm.length) h += `<details style="margin-top:10px"><summary>Deleted cases (${rm.length})</summary>${rm.map(function (x) {
+      return `<div class="billrow"><span><b>${esc2(x.patient || x.caseNo || "?")}</b><small>${esc2([x.caseNo, "deleted " + String(x.removed).slice(0, 16) + (x.by ? " by " + x.by : ""), x.why].filter(Boolean).join(" · "))}${x.restored ? " · restored" : ""}</small></span>
+        ${x.restored ? "" : `<button class="b small" onclick="billRestore('${esc2(x.id)}')" ${B.busy ? "disabled" : ""}>Restore</button>`}</div>`;
+    }).join("")}</details>`;
+  return h;
+}
+function billStamp() { const d = new Date(), p = function (n) { return String(n).padStart(2, "0"); }; return techTodayIso() + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); }
 
 /* ---- Bill to a patient ---- */
 function billCaseHtml() {
@@ -18122,7 +18208,8 @@ function billCaseHtml() {
   if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
   const reqs = billCaseReqs(c), devs = billCaseDevs(c);
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
-  h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div></div>`;
+  h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>${B.canBill && !(B.del && B.del.key === c.key) ? `<button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete case…</button>` : ""}</div>`;
+  if (B.canBill) h += billDelHtml(c);
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
   if (!B.canBill) return h + `</section></div>`;
@@ -18205,7 +18292,7 @@ function billNewPatient() {
   if (!proc) { billToast("Type the procedure's name.", true); return; }
   const ptcaNo = proc === "PTCA" ? cath + (no.replace(/\D/g, "") ? "AP" + no.replace(/\D/g, "") : "") : cath + "/" + proc + (no ? "-" + no : "");
   const list = billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== billCaseKey(ptcaNo, name); });
-  list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso() });
+  list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso(), at: billStamp() });
   try { localStorage.setItem("billAdded13", JSON.stringify(list.slice(0, 30))); } catch (e) {}
   B.caseKey = billCaseKey(ptcaNo, name); B.adding = false; B.newPt = null;
   render();
@@ -19232,7 +19319,7 @@ async function chkCall(op, Kx) {
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 150000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], canBill: B.canBill }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     K.busy = false; B.chkBusy = false;

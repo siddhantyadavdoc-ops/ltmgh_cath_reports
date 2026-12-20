@@ -9,8 +9,8 @@
    the case again from the scan, blind to the resident's answers; the app
    compares the two, the doctor settles each disagreement, and the result is
    written back on the same row. */
-var CHECK_TAB = "Check log";
-var CHECK_HEAD = ["Saved", "Accuracy id", "Case id", "Type", "Case no", "Checked by", "Check secs", "Flags", "Flags looked right", "Flags changed",
+var CHKLOG_TAB = "Check log";
+var CHKLOG_HEAD = ["Saved", "Accuracy id", "Case id", "Type", "Case no", "Checked by", "Check secs", "Flags", "Flags looked right", "Flags changed",
   "Spot checks", "Spot matched", "Spot corrected", "Spot scan kept", "Audit save", "App"];
 var AUDIT_TAB = "Check audits";
 var AUDIT_HEAD = ["Picked", "Accuracy id", "Case id", "Type", "Case no", "Resident", "Status", "Auditor", "Audited", "Fields compared",
@@ -33,7 +33,7 @@ function checkLog_(id, req, firstSave) {
   var c = req.check && typeof req.check === "object" ? req.check : null;
   var caseId = /^b:/.test(id) ? id.slice(2) : "";
   if (c) {
-    var sh = sheet(CHECK_TAB, CHECK_HEAD);
+    var sh = sheet(CHKLOG_TAB, CHKLOG_HEAD);
     var num = function (x) { var n = Number(x); return isFinite(n) ? n : 0; };
     sh.appendRow([cathNow_(), id, caseId, req.type === "PTCA" ? "PTCA" : "CAG", cathStr_(req.no, 60), cathStr_(c.by || req.by, 60),
       Math.min(36000, Math.round(num(c.secs))), num(c.flags), num(c.ok), num(c.changed), num(c.spot), num(c.spotOk), num(c.spotFix), num(c.spotScan),
@@ -73,10 +73,10 @@ function auditList_(req) {
   var from = Utilities.formatDate(new Date(Date.now() - days * 86400000), Session.getScriptTimeZone(), "yyyy-MM-dd");
   var people = {};
   var P = function (n) { n = String(n || "").trim() || "(no name)"; return people[n] = people[n] || { name: n, saves: 0, secs: [], flags: 0, flagsOk: 0, spot: 0, spotOk: 0, audited: 0, fields: 0, missed: 0, auditorSlips: 0, audits: 0 }; };
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CHECK_TAB);
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CHKLOG_TAB);
   if (sh && sh.getLastRow() > 1) {
     var tz = Session.getScriptTimeZone();
-    sh.getRange(2, 1, sh.getLastRow() - 1, CHECK_HEAD.length).getValues().forEach(function (r) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, CHKLOG_HEAD.length).getValues().forEach(function (r) {
       var t = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd") : String(r[0]).slice(0, 10);
       if (t < from || r[14] === "audit") return;
       var p = P(r[5]);
