@@ -14145,7 +14145,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.06", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.08", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16683,7 +16683,7 @@ function techRecentUpsHtml() {
 function techInvTake(j) {
   const T = S.tech;
   T.inv = { items: j.items || [], start: j.start || "", moves: j.moves || [], moveCount: j.moveCount || 0, pending: j.pending || [],
-    review: j.review || [], lastUps: j.lastUps || {}, folders: j.folders || [], noSheet: j.noSheet || [], boxes: j.boxes || [], catalog: j.catalog || {}, boxNoMatch: j.boxNoMatch || [], boxFix: j.boxFix || null, stockPhotos: j.stockPhotos || [],
+    review: j.review || [], sheetOff: j.sheetOff || [], lastUps: j.lastUps || {}, folders: j.folders || [], noSheet: j.noSheet || [], boxes: j.boxes || [], catalog: j.catalog || {}, boxNoMatch: j.boxNoMatch || [], boxFix: j.boxFix || null, stockPhotos: j.stockPhotos || [],
     dayLast: j.dayLast || "", weeklyLast: j.weeklyLast || "", dayPhotos: j.dayPhotos || [], weeklyResult: j.weeklyResult || null, ptcaToday: !!j.ptcaToday, recentUps: j.recentUps || null };
   T.invAt = Date.now();
   // 13.45: new stent stickers (or the first opening) — the sheet brings the inventory in line
@@ -17173,11 +17173,12 @@ function techInGrace(iso) {
 function techReviewHtml() {
   const T = S.tech, inv = T.inv;
   if (!inv) return "";
-  const rvAll = inv.review || [], nsAll = inv.noSheet || [], dd = inv.diagDiff || [], bf = inv.boxFlags || [];
+  const rvAll = inv.review || [], nsAll = inv.noSheet || [], dd = inv.diagDiff || [], bf = inv.boxFlags || [], so = inv.sheetOff || [];
   const rv = rvAll.filter(function (c) { return !techInGrace(c.caseDate); }), ns = nsAll.filter(function (x) { return !techInGrace(x.date); });
   const waitN = rvAll.length - rv.length + nsAll.length - ns.length;
-  if (!rv.length && !ns.length && !dd.length && !bf.length) return waitN ? `<p class="hint" style="margin:6px 0">⏳ ${waitN} PTCA${waitN === 1 ? "" : "s"} of the last ${TECH_GRACE_DAYS} days still waiting for their sheet or stickers — no alert until they are ${TECH_GRACE_DAYS} days old.</p>` : "";
-  let h = `<div class="card rvcard" id="techReview">`;
+  const soHtml = techSheetOffHtml(so);
+  if (!rv.length && !ns.length && !dd.length && !bf.length) return (waitN ? `<p class="hint" style="margin:6px 0">⏳ ${waitN} PTCA${waitN === 1 ? "" : "s"} of the last ${TECH_GRACE_DAYS} days still waiting for their sheet or stickers — no alert until they are ${TECH_GRACE_DAYS} days old.</p>` : "") + soHtml;
+  let h = soHtml + `<div class="card rvcard" id="techReview">`;
   if (rv.length) {
     h += `<div class="cardhead"><div><b>Stents to check</b><p class="hint">On the utilization sheet but no sticker. Accept: fill in the sticker's details and the stent is taken off. Reject: it was not used.</p></div></div><div class="rvgrid">`;
     rvAll.forEach(function (c, ci) {   // the full list's index — the buttons find the case by it
@@ -17243,6 +17244,36 @@ async function techReviewAccept(key) {
     T.said = j([add.size, add.brand], " ") + " added as a sticker and taken off the inventory."; T.saidBad = false;
   } catch (e) { T.said = "Not saved: " + (e.message || e); T.saidBad = true; }
   T.saving = false; render();
+}
+/* 14.08: stents on a sheet with no sticker after the grace days — already taken off as written; Reject if not used */
+function techSheetOffHtml(so) {
+  const n = so.reduce(function (a, c) { return a + c.missing.length; }, 0);
+  if (!n) return "";
+  const T = S.tech, open = !!T.soOpen;
+  let h = `<div class="card" id="techSheetOff" style="margin:6px 0"><div class="cardhead" style="cursor:pointer" onclick="S.tech.soOpen=!S.tech.soOpen;render()"><div>
+    <b>✓ ${n} stent${n === 1 ? "" : "s"} taken off as written on the utilization sheet</b> <span class="fold">${open ? "▾" : "▸"}</span>
+    <p class="hint">No used-stent sticker came in for ${n === 1 ? "it" : "these"} within ${TECH_GRACE_DAYS} days, so the sheet is taken as right. Nothing to do — press Not used only if a stent below was not put in. A sticker photo that comes later replaces the sheet's entry.</p></div></div>`;
+  if (open) {
+    h += `<div class="rvgrid">`;
+    so.slice().reverse().forEach(function (c) {
+      const ci = so.indexOf(c);
+      c.missing.forEach(function (m, mi) {
+        h += `<div class="rvitem"><div class="rvhead"><b>${esc2(j([m.size, m.brand], " ") || m.raw)}</b><span>${esc2([c.ptcaNo ? "PTCA " + c.ptcaNo : "", c.patient, c.caseDate ? techDate(c.caseDate) : ""].filter(Boolean).join(" · "))}</span>
+          <span>${m.where ? esc2(m.where) : ""}${m.raw ? " · written “" + esc2(m.raw) + "”" : ""}${m.off ? "" : " · being taken off"}</span></div>
+          <div class="btns"><button class="b" onclick="techSheetOffReject(${ci},${mi})" ${T.saving ? "disabled" : ""}>Not used</button></div></div>`;
+      });
+    });
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
+function techSheetOffReject(ci, mi) {
+  const c = ((S.tech.inv || {}).sheetOff || [])[ci], m = c && c.missing[mi];
+  if (!m) return;
+  const why = prompt("Mark " + (j([m.size, m.brand], " ") || m.raw) + " for " + (c.patient || "this case") + " as not used? It goes back into stock.\nWhy? (optional)", "");
+  if (why === null) return;
+  techInvSave({ op: "reject", caseKey: c.caseKey, brand: m.brand, size: m.size, raw: m.raw, where: m.where,
+    ptcaNo: c.ptcaNo, patient: c.patient, caseDate: c.caseDate, note: why });
 }
 function techReviewReject(ci, mi) {
   const x = techReviewItem(ci + "_" + mi);
