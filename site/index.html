@@ -465,6 +465,7 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 @media (max-width:600px){.chkmodal{padding:0}.chkcompose{border-radius:0;min-height:100vh}}
 .chkchd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.chkchd b{display:flex;align-items:center;gap:8px;font-size:16px}
 .seg.small button{padding:7px 12px;font-size:14px}
+.billunlock{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1.5px solid #d9a441;background:#fdf6e7;border-radius:12px;padding:10px 12px;margin:0 0 10px}.billunlock>div{display:flex;flex-direction:column;gap:3px;min-width:220px;flex:1}.billunlock b{display:flex;align-items:center;gap:6px}.billunlock form{display:flex;gap:6px}.billunlock input{font:inherit;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;width:170px}
 .chkvbox{border:1.5px solid var(--vb);background:var(--vt);border-radius:12px;padding:10px 12px;margin:12px 0}
 .chkv0{--vb:#3b7dd8;--vt:#eef4fd}.chkv1{--vb:#2f9e6a;--vt:#ecf8f1}.chkv2{--vb:#8a5cd1;--vt:#f4effc}.chkv3{--vb:#d9822b;--vt:#fdf4ea}.chkv4{--vb:#1f9aa8;--vt:#eaf7f8}
 .chkvhd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}.chkvhd b{font-size:15px;color:var(--vb)}
@@ -14145,7 +14146,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.08", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.09", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -18000,14 +18001,31 @@ function billToast(msg, bad) {
   clearTimeout(billToast.t); billToast.t = setTimeout(function () { el.className = ""; }, bad ? 6000 : 2200);
 }
 function billSt() { return S.tech.billing || (S.tech.billing = { data: null, at: 0, view: "case", caseKey: "", q: "", show: "open", rec: null, vform: null, copied: "", busy: false, other: null, vendorPick: {} }); }
+/* 14.07: without the billing key the page says so plainly and takes the key right here (no trip to Settings) */
+function billUnlockHtml() {
+  const B = billSt(), typed = !!String(S.cfg.billKey || "").trim();
+  const why = B.billSet === false ? "No billing keys are set yet. An editor sets them in Settings → Billing keys; then type yours here."
+    : typed ? "That billing key is not right. Check it and try again." : "Only materials used can be added here. To add items to a patient's bill, send to vendors and check bills, type your billing key.";
+  return `<div class="billunlock"><div><b>${chkIc("plus")}Add to bill · Send to vendors · Check bills</b><span class="hint" style="margin:0">${esc2(why)}</span></div>
+    <form onsubmit="event.preventDefault();billUnlock(this.k.value)"><input name="k" type="password" autocomplete="off" placeholder="Billing key" value="${esc2(S.cfg.billKey || "")}"><button class="b primary" type="submit">Open billing</button></form></div>`;
+}
+async function billUnlock(k) {
+  k = String(k || "").trim();
+  if (!k) { billToast("Type the billing key.", true); return; }
+  S.cfg.billKey = k; saveCfg();
+  const B = billSt(); B.at = 0; B.data = null;
+  render(); await billLoad(true);
+  billToast(B.canBill ? "Billing open on this device." : (B.billSet !== false ? "That billing key is not right." : "No billing keys are set yet (Settings → Billing keys)."), !B.canBill);
+  render();
+}
 async function billLoad(force) {
   const B = billSt();
-  if (!B.data) { const c = swrLoad("billGet"); if (c) { B.data = c.j; B.canBill = !!(c.j && c.j.canBill) && !!String(S.cfg.billKey || "").trim(); } }
+  if (!B.data) { const c = swrLoad("billGet"); if (c) { B.data = c.j; B.canBill = !!(c.j && c.j.canBill) && !!String(S.cfg.billKey || "").trim(); B.billSet = c.j ? c.j.billSet !== false : true; } }
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
     B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [] }; B.at = Date.now();
-    B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill;
+    B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill; B.data.billSet = B.billSet;
     swrSave("billGet", B.data);
   } catch (e) {
     if (/unknown action/i.test(String(e && e.message))) B.err = "The shared sheet's script is older than this app: billing needs Code 13.98 (deployed with this release).";
@@ -18131,8 +18149,7 @@ function billHtml() {
   h += B.canBill ? `<div class="seg">${views.map(function (v) {
       return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}${v[2] ? `<span class="n${v[3] ? " bad" : ""}">${v[2]}</span>` : ""}</button>`;
     }).join("")}</div>`
-    : `<p class="hint" style="margin:0 0 6px">Add what was used in each case. Billing and vendors open with the billing key (Settings).</p>
-      <div class="seg">${[["case", "Add to a case"], ["recent", "Recent cases"]].map(function (v) { return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}</button>`; }).join("")}</div>`;
+    : billUnlockHtml() + `<div class="seg">${[["case", "Add to a case"], ["recent", "Recent cases"]].map(function (v) { return `<button class="${B.view === v[0] ? "on" : ""}" onclick="billView('${v[0]}')">${v[1]}</button>`; }).join("")}</div>`;
   if (B.err) h += `<div class="warn err">${esc2(B.err)}</div>`;
   if (B.view === "case" && B.chkBack) h += `<div class="chkbackbar"><button class="b primary" onclick="chkBackToBill()">${chkIc("back")}Back to the bill of ${esc2(B.chkBack.patient || "this patient")}</button></div>`;
   if (B.view === "send") h += billSendHtml();
