@@ -512,6 +512,19 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 #billToast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);background:#14573c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9999;max-width:90vw}
 #billToast.show{opacity:1;transform:translate(-50%,0)}#billToast.bad{background:#b42318}
 @media (min-width:1000px){#billToast{bottom:28px}}
+.billmathd{display:flex;align-items:center;gap:8px;margin-bottom:4px}.billmathd b{flex:1;font-size:15px}
+.billoxseg button.on.ox{background:#8a5a00;border-color:#8a5a00;color:#fff}.billoxnote{margin:2px 0 6px;color:#8a5a00}
+.billmat.used{background:#fff;border:1.5px solid #9cc0e6;border-radius:12px;padding:10px 12px;margin-top:10px}
+.billchip.quick{background:#fff;border-style:dashed}
+.billstep{border:2px solid var(--kc);background:var(--kt);border-radius:12px;padding:8px 10px;margin-top:8px}
+.billcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:14px;color:#444}
+.billcrumb .billchip.pick{background:var(--kc);border-color:var(--kc);color:#fff;display:inline-flex;align-items:center;gap:6px}.billcrumb .billchip svg{width:14px;height:14px}
+.billchip.big{background:#fff;border-color:color-mix(in srgb,var(--kc) 45%,#fff);color:#222;font-weight:600;padding:9px 14px}
+.billchip.size{background:#fff;border-color:color-mix(in srgb,var(--kc) 45%,#fff);color:#222;font-weight:600}
+.billstep .billmatsel{margin-top:4px}
+.billsaving{font-size:12px;color:var(--steel);font-style:italic;padding:0 6px}
+.billmsgwrap{position:relative}.billmsgwrap .billmsg{padding-right:96px}.billmsgcopy{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:5px;background:#fff}
+.billmsgcopy.done{background:#e8f5ee;border-color:#7cc29a}.billmsgcopy svg{width:15px;height:15px}
 .billmat{margin-top:8px}
 .billkinds{margin-top:8px}.billkinds .billchip{border-color:color-mix(in srgb,var(--kc) 35%,#fff);color:var(--kc);background:#fff}
 .billkinds .billchip.pick{background:var(--kc);color:#fff;border-color:var(--kc)}
@@ -4364,14 +4377,13 @@ const DEFAULT_HARDWARE = [
   { name: "Lineage", role: "Balloon", aliases: ["LN", "Legend"] },
   { name: "Seguro NC", role: "Balloon", aliases: ["Seguro", "SG", "Seguso", "SQ", "S4", "Sequo", "Segulo"] },   // 13.97: every Seguro is the NC
   { name: "Tanzor", role: "Balloon", aliases: ["TZ", "Tamor", "Tantor", "Tanzer", "TX"] },
-  { name: "Aperi SC", role: "Balloon", aliases: ["SC Aperi", "Aperi"] },
-  { name: "Aperi NC", role: "Balloon", aliases: ["NC Aperi"] },
+  { name: "Aperi NC", role: "Balloon", aliases: ["NC Aperi", "Aperi SC", "SC Aperi", "Aperi"] },   // 14.10: Aperi SC is Aperi NC (Dr Yadav, 21 Dec)
   { name: "Mini Trek", role: "Balloon", aliases: ["Minitrek", "MT"] },
   { name: "Sapphire", role: "Balloon", aliases: ["SP"] },
   { name: "Yukon Choice", role: "Stent", aliases: ["YC"] },
   { name: "Yukon Choice Swift", role: "Stent", aliases: ["YCS"] },
   { name: "Xience Alpine", role: "Stent", aliases: ["XA"] },
-  { name: "Ultimaster Tansei", role: "Stent", aliases: ["UT", "Ultimaster Tanes"] },
+  { name: "Ultimaster Tansei", role: "Stent", aliases: ["UT", "UM", "Ultimaster", "Ultimaster Tanes"] },
   { name: "Biomime Aura", role: "Stent", aliases: ["BA"] },
   { name: "Elutax", role: "DCB", aliases: ["EX"] },
   { name: "Wedge", role: "Cutting balloon", aliases: ["WG"] },
@@ -4384,7 +4396,7 @@ const DEFAULT_HARDWARE = [
    them right on the phone, without Gemini.
    13.71 (3 Dec, Dr Yadav): "Legend" written on a sheet is Lineage, not Seguro — it is taken off
    Seguro wherever it still sits (an older shared list, a learned spelling) and given to Lineage. */
-const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "seguronc": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperisc": ["SC Aperi"], "lineage": ["Legend"],
+const HW_KNOWN_MISREADS = { "seguro": ["SQ", "S4", "Sequo", "Segulo"], "seguronc": ["SQ", "S4", "Sequo", "Segulo"], "tanzor": ["TX"], "aperinc": ["SC Aperi"], "lineage": ["Legend"],
   "elutax": ["Glutax", "Elutex", "Glutex"] };   // 13.97: the Elutax DEB as written on the utilization sheet
 const HW_NOT_ALIASES = { "seguro": ["Legend"], "seguronc": ["Legend"] };
 /* 13.97 (Dr Yadav, 17 Dec): "Make it Seguro NC" — a list in force (the shared one in Settings included)
@@ -14146,7 +14158,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.09", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.10", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16592,7 +16604,7 @@ function viewTech() {
   }).join("") + `</div>`;
   if (T.tab === "inv" || T.tab === "stents") h += techInvHtml();
   else if (T.tab === "bill") h += techBillHtml();
-  else if (T.tab === "billing") { h += billHtml(); const rv = techReviewHtml(); if (rv) h += `<div class="techafter"><div class="billlbl">Stents to check</div>${rv}</div>`; }
+  else if (T.tab === "billing") { h += `<div id="billWrap">${billHtml()}</div>`; const rv = techReviewHtml(); if (rv) h += `<div class="techafter"><div class="billlbl">Stents to check</div>${rv}</div>`; }
   else if (T.tab === "search") h += techSearchHtml();
   else h += techPhotosHtml();
   h += techBoxShowHtml();
@@ -17994,6 +18006,16 @@ function techInvAddSave() {
    the Bill requests, Vendors and Billing log tabs. */
 const BILL_LATE = 7, BILL_VERY_LATE = 14;
 /* 14.02: billing says what it did in a small note at the bottom that fades — no jump to the top of the page */
+/* 14.10: the billing card redrawn on its own (not the whole technicians' page), keeping the field being typed in */
+function billRender() {
+  const w = document.getElementById("billWrap");
+  if (!w || S.step !== "tech" || S.tech.tab !== "billing") { render(); return; }
+  const a = document.activeElement, keep = a && a.id && w.contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  const y = window.scrollY;
+  w.innerHTML = billHtml();
+  if (keep) { const el = document.getElementById(keep.id); if (el) { try { el.focus({ preventScroll: true }); if (keep.s != null && el.setSelectionRange) el.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
+  if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
+}
 function billToast(msg, bad) {
   let el = document.getElementById("billToast");
   if (!el) { el = document.createElement("div"); el.id = "billToast"; document.body.appendChild(el); }
@@ -18014,9 +18036,9 @@ async function billUnlock(k) {
   if (!k) { billToast("Type the billing key.", true); return; }
   S.cfg.billKey = k; saveCfg();
   const B = billSt(); B.at = 0; B.data = null;
-  render(); await billLoad(true);
+  billRender(); await billLoad(true);
   billToast(B.canBill ? "Billing open on this device." : (B.billSet !== false ? "That billing key is not right." : "No billing keys are set yet (Settings → Billing keys)."), !B.canBill);
-  render();
+  billRender();
 }
 async function billLoad(force) {
   const B = billSt();
@@ -18027,28 +18049,103 @@ async function billLoad(force) {
     B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [] }; B.at = Date.now();
     B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill; B.data.billSet = B.billSet;
     swrSave("billGet", B.data);
+    B.srv = B.data; billReapply();
   } catch (e) {
     if (/unknown action/i.test(String(e && e.message))) B.err = "The shared sheet's script is older than this app: billing needs Code 13.98 (deployed with this release).";
     else B.err = e.message || String(e);
   }
 }
+/* 14.10: the everyday changes (a material used, Ox, taken off, billed, a vendor chosen, sent) show at once and are
+   saved in the background, one after another, in the order they were made; a refusal from the sheet is shown and
+   undone. Everything else still waits for the sheet. */
+const BILL_FAST = { devAdd: 1, devRemove: 1, devOx: 1, add: 1, remove: 1, vendorOf: 1, sent: 1 };
+let BILL_TMP = 0;
+function billTake(j) {
+  const B = billSt();
+  B.canBill = !!j.canBill;
+  B.srv = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill, billSet: B.billSet };
+  B.at = Date.now();
+  swrSave("billGet", B.srv);
+}
+/* what the sheet last sent, with the changes not saved yet laid over it */
+function billReapply() {
+  const B = billSt(), q = B.queue || [];
+  if (!B.srv) return;
+  if (!q.length) { B.data = B.srv; return; }
+  const d = Object.assign({}, B.srv, { requests: (B.srv.requests || []).slice(), caseDevices: (B.srv.caseDevices || []).slice() });
+  const now = billStamp(), by = S.cfg.userName || "";
+  const edit = function (list, id, ch) { for (let i = 0; i < list.length; i++) if (list[i].id === id) { list[i] = Object.assign({}, list[i], ch); return; } };
+  q.forEach(function (x) {
+    const op = x.op;
+    if (op.op === "devAdd") (op.items || []).forEach(function (it, i) {
+      d.caseDevices.push({ id: x.tmp + "_" + i, _p: 1, t: now, by: by, status: "active", patient: op.patient || "", caseNo: op.caseNo || "", caseDate: op.caseDate || "", kind: it.kind || "other",
+        brand: it.brand || "", size: it.size || "", qty: Number(it.qty) || 1, lot: it.lot || "", expiry: it.expiry || "", serial: it.serial || "", barcode: it.barcode || "", box: it.box || "",
+        how: it.barcode ? "barcode" : it.box ? "picked" : "hand", ox: it.kind !== "stent" && it.ox ? "ox" : "", noBcWhy: it.noBcWhy || "" });
+    });
+    else if (op.op === "devRemove") edit(d.caseDevices, op.id, { status: "removed" });
+    else if (op.op === "devOx") edit(d.caseDevices, op.id, { ox: op.on ? "ox" : "", _p: 1 });
+    else if (op.op === "add") d.requests.push({ id: x.tmp, _p: 1, created: now, by: by, status: "to send", item: op.item || "", kind: op.kind || "", brand: op.brand || "", size: op.size || "",
+      qty: Number(op.qty) || 1, vendor: op.vendor || "", patient: op.patient || "", ptcaNo: op.ptcaNo || "", caseDate: op.caseDate || "" });
+    else if (op.op === "remove") edit(d.requests, op.id, { status: "removed" });
+    else if (op.op === "vendorOf") edit(d.requests, op.id, { vendor: op.vendor || "", _p: 1 });
+    else if (op.op === "sent") (op.ids || []).forEach(function (id) { edit(d.requests, id, { status: "sent", sent: now, _p: 1 }); });
+  });
+  B.data = d;
+}
+function billSaidNow(op) {
+  const n = function (o) { return [o.brand, o.size].filter(Boolean).join(" "); };
+  return op.op === "devAdd" ? (op.items.length === 1 ? n(op.items[0]) + (op.items[0].ox ? " (Ox)" : "") : op.items.length + " items") + " added."
+    : op.op === "add" ? n(op) + " billed to " + (op.patient || op.ptcaNo || "the patient") + "."
+    : op.op === "devOx" ? (op.on ? "Marked Ox." : "Ox taken off.") : op.op === "sent" ? "Marked as sent." : op.op === "vendorOf" ? "Vendor: " + (op.vendor || "none") + "." : "Taken off.";
+}
+async function billPump() {
+  const B = billSt();
+  if (B.pumping) return;
+  B.pumping = true;
+  while (B.queue && B.queue.length) {
+    const x = B.queue[0];
+    try {
+      const j = await sheetApi("billSave", { op: x.op, by: S.cfg.userName || "" }, 45000);
+      B.queue.shift(); billTake(j);
+      if (x.op.op === "sent" || x.op.op === "received") S.tech.invStale = true;
+    } catch (e) {
+      B.queue.shift();
+      billToast("Not saved — " + billSaidNow(x.op).replace(/\.$/, "") + ": " + (e.message || e), true);
+    }
+    billReapply(); billRender();
+  }
+  B.pumping = false;
+  billRender();
+}
+/* waits until every background save is done (a slow change must not overtake them) */
+function billIdle() {
+  return new Promise(function (res) { (function w() { const B = billSt(); if (!B.pumping && !(B.queue && B.queue.length)) res(); else setTimeout(w, 150); })(); });
+}
 async function billSave(op) {
   const B = billSt();
-  if (B.busy) return false;
   if (!String(S.cfg.userName || "").trim()) { billToast("Put your name in Settings (Your name) first, so the billing log says who did it.", true); return false; }
-  B.busy = true;
+  if (BILL_FAST[op.op] && B.data) {
+    // a change to something still being saved waits for it, so it has the sheet's own id
+    if (/^tmp/.test(String(op.id || "")) || (op.ids || []).some(function (id) { return /^tmp/.test(id); })) { billToast("Still saving that one — try again in a moment.", true); return false; }
+    if (!B.srv) B.srv = B.data;
+    (B.queue = B.queue || []).push({ op: op, tmp: "tmp" + (++BILL_TMP) });
+    billReapply(); billToast(billSaidNow(op), false); billRender();
+    billPump();
+    return true;
+  }
+  if (B.busy) return false;
+  B.busy = true; billRender();
+  await billIdle();
   let ok = false;
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 45000);
-    B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
-    swrSave("billGet", B.data);
+    billTake(j); billReapply();
     billToast(j.said || "Saved.", false);
     if (op.op === "received" || op.op === "reopen") S.tech.invStale = true;
     ok = true;
   } catch (e) { billToast("Not saved: " + (e.message || e), true); }
   B.busy = false;
-  render();
+  billRender();
   return ok;
 }
 function billReqs() { const B = billSt(); return B.data ? B.data.requests || [] : []; }
@@ -18161,7 +18258,7 @@ function billHtml() {
   else h += billCaseHtml();
   return h + `</div>`;
 }
-function billView(v) { const B = billSt(); B.view = v; B.rec = null; if (v !== "check") B.chk = null; render(); }
+function billView(v) { const B = billSt(); B.view = v; B.rec = null; if (v !== "check") B.chk = null; billRender(); }
 
 /* ---- 14.06: deleting a case from billing, and the recent cases with their materials ---- */
 function billRemovedMap() {
@@ -18172,7 +18269,7 @@ function billRemovedMap() {
 function billDevLabel(d) { return [d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : "") + (d.ox ? " (Ox)" : ""); }
 /* every bill request of a case, whatever its state (the case page shows the open ones) */
 function billCaseReqsAll(c) { return billReqs().filter(function (r) { return r.status !== "removed" && billCaseKey(r.ptcaNo, r.patient) === c.key; }); }
-function billDelAsk(k) { const B = billSt(); B.del = { key: k, why: "" }; render(); setTimeout(function () { const el = document.getElementById("billDelWhy"); if (el) el.focus(); }, 0); }
+function billDelAsk(k) { const B = billSt(); B.del = { key: k, why: "" }; billRender(); setTimeout(function () { const el = document.getElementById("billDelWhy"); if (el) el.focus(); }, 0); }
 function billDelHtml(c) {
   const B = billSt(); if (!B.del || B.del.key !== c.key) return "";
   const devs = billCaseDevs(c), reqs = billCaseReqsAll(c);
@@ -18184,12 +18281,12 @@ function billDelHtml(c) {
       ${kept ? `<li>${kept} bill${kept === 1 ? "" : "s"} already received stay${kept === 1 ? "s" : ""}, with the stock they added.</li>` : ""}
       ${c.used.length || c.stents.length ? `<li>The utilization sheet and stent stickers stay in the stock records.</li>` : ""}</ul>
     <label class="fld"><span>Why (kept in the log)</span><input id="billDelWhy" value="${esc2(B.del.why)}" placeholder="e.g. added twice, wrong patient" oninput="billSt().del.why=this.value"></label>
-    <div class="btns"><button class="b danger" onclick="billDelDo()" ${B.busy ? "disabled" : ""}>Delete the case</button><button class="b" onclick="billSt().del=null;render()">Cancel</button></div>
+    <div class="btns"><button class="b danger" onclick="billDelDo()" ${B.busy ? "disabled" : ""}>Delete the case</button><button class="b" onclick="billSt().del=null;billRender()">Cancel</button></div>
     <p class="hint" style="margin:4px 0 0">It can be restored from Recent cases.</p></div>`;
 }
 async function billDelDo() {
   const B = billSt(), c = billCases().filter(function (x) { return B.del && x.key === B.del.key; })[0];
-  if (!c) { B.del = null; render(); return; }
+  if (!c) { B.del = null; billRender(); return; }
   const why = String(B.del.why || "").trim();
   if (why.length < 3) { billToast("Say why the case is deleted.", true); return; }
   const ok = await billSave({ op: "caseRemove", key: c.key, patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, why: why,
@@ -18197,7 +18294,7 @@ async function billDelDo() {
   if (ok) {
     B.del = null; if (B.caseKey === c.key) B.caseKey = "";
     try { localStorage.setItem("billAdded13", JSON.stringify(billAdded().filter(function (x) { return billCaseKey(x.ptcaNo, x.patient) !== c.key; }))); } catch (e) {}
-    render();
+    billRender();
   }
 }
 function billRestore(id) { billSave({ op: "caseRestore", id: id }); }
@@ -18236,20 +18333,20 @@ function billCaseHtml() {
     <div class="row alignend"><label class="fld" style="flex:1 1 220px"><span>Patient</span><select onchange="billPickCase(this.value)">
       <option value="">Choose a recent case…</option>
       ${cases.map(function (x) { return `<option value="${esc2(x.key)}"${x.key === B.caseKey && !B.adding ? " selected" : ""}>${esc2([x.patient || "?", x.ptcaNo, billDateShort(x.date)].filter(Boolean).join(" · "))}</option>`; }).join("")}</select></label>
-      <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;render()">+ Add a patient</button></div>`;
+      <button class="b${B.adding ? " primary" : ""}" onclick="billSt().adding=!billSt().adding;billRender()">+ Add a patient</button></div>`;
   if (B.adding) {
     const o = B.newPt || (B.newPt = { patient: "", cath: "", proc: "PTCA", other: "", no: "", date: techTodayIso() });
     const pn = o.proc === "PTCA" ? "PTCA (AP) no." : o.proc === "Other" ? "Procedure no." : o.proc + " no.";
     h += `<div class="billvend"><b>Add a patient</b><p class="hint" style="margin:2px 0 6px">For a case not on the list yet: a PTCA whose sheet isn't saved, or any other procedure.</p>
       <div class="billchips" style="margin-bottom:6px">${BILL_PROCS.map(function (x) {
-        return `<button class="billchip${o.proc === x[0] ? " pick" : ""}" onclick="billSt().newPt.proc='${x[0]}';render()">${x[1]}</button>`;
+        return `<button class="billchip${o.proc === x[0] ? " pick" : ""}" onclick="billSt().newPt.proc='${x[0]}';billRender()">${x[1]}</button>`;
       }).join("")}</div>
       ${o.proc === "Other" ? `<label class="fld"><span>Procedure</span><input value="${esc2(o.other)}" placeholder="e.g. TAVI, coarctation stenting" oninput="billSt().newPt.other=this.value"></label>` : ""}
       <div class="row alignend"><label class="fld" style="flex:2 1 170px"><span>Patient's name</span><input id="billNewName" value="${esc2(o.patient)}" oninput="billSt().newPt.patient=this.value"></label>
       <label class="fld" style="flex:1 1 90px"><span>Cath no.</span><input inputmode="numeric" value="${esc2(o.cath)}" placeholder="2567" oninput="billSt().newPt.cath=this.value"></label>
       <label class="fld" style="flex:1 1 90px"><span>${pn}</span><input value="${esc2(o.no)}" placeholder="optional" oninput="billSt().newPt.no=this.value"></label>
       <label class="fld" style="flex:0 1 150px"><span>Date</span><input type="date" value="${esc2(o.date)}" oninput="billSt().newPt.date=this.value"></label></div>
-      <div class="btns"><button class="b primary" onclick="billNewPatient()">Add</button><button class="b" onclick="billSt().adding=false;render()">Cancel</button></div></div>`;
+      <div class="btns"><button class="b primary" onclick="billNewPatient()">Add</button><button class="b" onclick="billSt().adding=false;billRender()">Cancel</button></div></div>`;
   }
   // 14.00: adding a patient hides the patient chosen before (Cancel brings it back)
   if (B.adding) return h;
@@ -18270,7 +18367,7 @@ function billCaseHtml() {
   h += reqs.length ? reqs.map(function (r) {
     const st2 = r.status === "to send" ? "not sent yet" : r.status === "sent" ? "sent " + billDateShort(r.sent) : r.status === "received" ? "received · bill " + r.billNo : r.status;
     return `<div class="billrow"><span><b>${esc2(billLabel(r))}</b><small>${esc2([r.vendor || "no vendor", st2].join(" · "))}</small></span>
-      ${r.status === "to send" ? `<button class="b small" onclick="billRemove('${esc2(r.id)}')" ${B.busy ? "disabled" : ""} aria-label="Take off">Take off</button>` : ""}</div>`;
+      ${/^tmp/.test(r.id) ? `<span class="billsaving">saving…</span>` : r.status === "to send" ? `<button class="b small" onclick="billRemove('${esc2(r.id)}')" ${B.busy ? "disabled" : ""} aria-label="Take off">Take off</button>` : ""}</div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Nothing yet.</p>`;
   const low = billLowItems().filter(function (x) { return !reqs.some(function (r) { return r.item === x.id && r.status === "to send"; }); }).slice(0, 12);
   if (low.length) h += `<div class="billlbl" style="margin-top:12px">Low on the shelf · tap to bill to ${esc2(c.patient || "this patient")}</div>
@@ -18286,7 +18383,7 @@ function billCaseHtml() {
 }
 /* 14.02: send this patient's items to their vendors from the bill itself — one WhatsApp per vendor */
 function billCaseSendHtml(c, reqs) {
-  const B = billSt(), toSend = reqs.filter(function (r) { return r.status === "to send"; });
+  const B = billSt(), toSend = reqs.filter(function (r) { return r.status === "to send" && !/^tmp/.test(r.id); });
   if (!toSend.length) return "";
   const groups = {}; toSend.forEach(function (r) { (groups[r.vendor || ""] = groups[r.vendor || ""] || []).push(r); });
   const vs = (B.data.vendors || []).map(function (v) { return v.name; });
@@ -18303,7 +18400,9 @@ function billCaseSendHtml(c, reqs) {
     const v = billVendor(name), text = billMessage(name, list);
     h += `<div class="billrow"><span><b>${esc2(name)}</b><small>${esc2(list.map(billLabel).join(", "))}</small></span>
       ${v && v.phone ? `<a class="b wa small" href="${esc2(billWa(name, text))}" target="_blank" rel="noopener" onclick="billSent('${esc2(ids)}','wa')">Send on WhatsApp</a>`
-        : `<button class="b small" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors')">Add WhatsApp no.</button>`}</div>`;
+        : `<button class="b small" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors')">Add WhatsApp no.</button>`}
+      <button class="b small" onclick="billCopy('${esc2(ids)}')" aria-label="Copy the message">${chkIc(B.copied === ids ? "check" : "paste")}${B.copied === ids ? "Copied" : "Copy"}</button></div>
+      ${B.copied === ids ? `<div class="billrow slim"><span class="hint" style="margin:0">Pasted it in WhatsApp?</span><button class="b small primary" onclick="billSent('${esc2(ids)}','copy')">Mark as sent</button></div>` : ""}`;
   });
   return h + `</div>`;
 }
@@ -18325,7 +18424,7 @@ function billCaseStents(c, devs) {
   });
   return out;
 }
-function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; B.matOpen = false; B.matU = null; B.matB = null; render(); }
+function billPickCase(k) { const B = billSt(); B.caseKey = k; B.adding = false; B.matOpen = undefined; B.matU = null; B.matB = null; billRender(); }
 /* 13.98: a PTCA patient typed by the technicians — kept on this device until the case shows on the list */
 function billAdded() { try { return JSON.parse(localStorage.getItem("billAdded13") || "[]"); } catch (e) { return []; } }
 /* the procedures a patient can be added for; numbers as the department writes them:
@@ -18343,7 +18442,7 @@ function billNewPatient() {
   list.unshift({ patient: name, ptcaNo: ptcaNo, date: o.date || techTodayIso(), at: billStamp() });
   try { localStorage.setItem("billAdded13", JSON.stringify(list.slice(0, 30))); } catch (e) {}
   B.caseKey = billCaseKey(ptcaNo, name); B.adding = false; B.newPt = null;
-  render();
+  billRender();
 }
 function billCurrentCase() {
   const B = billSt();
@@ -18361,7 +18460,7 @@ function billAddTyped() {
   const x = items.filter(function (y) { return [y.brand, y.size].filter(Boolean).join(" ").toLowerCase() === q.toLowerCase(); })[0];
   const op = x ? { op: "add", item: x.id, kind: x.kind, brand: x.brand, size: x.size } : { op: "add", kind: invKindOf(q), brand: q, size: "" };
   billSave(Object.assign(op, { qty: 1, vendor: billVendorFor(op.brand, op.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date }))
-    .then(function (ok) { if (ok) { B.q = ""; render(); } });
+    .then(function (ok) { if (ok) { B.q = ""; billRender(); } });
 }
 function billRemove(id) {
   const why = prompt("Take this off? Say why (optional) — it stays in the log.", "");
@@ -18424,7 +18523,7 @@ async function billScanPick(input) {
   input.value = "";
   if (!f) return;
   const B = billSt(), t0 = Date.now();
-  B.scan = { busy: true, msg: "Reading the barcodes…", rows: [] }; render();
+  B.scan = { busy: true, msg: "Reading the barcodes…", rows: [] }; billRender();
   let texts = [];
   // 1. the phone's own reader where there is one (Chrome on Android): well under a second
   try {
@@ -18440,21 +18539,21 @@ async function billScanPick(input) {
         // a sheet may hold several stickers: the whole photo and its quarters are always read, then it stops once a device is read
         function (fd, i) { return i >= 9 && billCodesToRows(fd).some(function (r) { return r.lot || r.serial; }); });
       texts = texts.concat(found);
-    } catch (e) { B.scan = { busy: false, msg: "The barcode reader could not start: " + (e.message || e) + ". Add it by hand.", rows: [] }; render(); return; }
+    } catch (e) { B.scan = { busy: false, msg: "The barcode reader could not start: " + (e.message || e) + ". Add it by hand.", rows: [] }; billRender(); return; }
   }
   const rows = billCodesToRows(texts), secs = ((Date.now() - t0) / 1000).toFixed(1);
   B.scan = { busy: false, rows: rows, msg: rows.length ? rows.length + " device" + (rows.length === 1 ? "" : "s") + " read in " + secs + " s." + (rows.some(function (r) { return !r.known; }) ? " Type the name and size of any the app doesn't know yet: it will know them next time." : "")
     : "No device barcode found (" + secs + " s). Photograph the sticker closer, flat and sharp — or add it by hand." };
-  render();
+  billRender();
 }
 function billScanSave() {
   const B = billSt(), c = billCurrentCase(), S0 = B.scan; if (!c || !S0) return;
   const rows = S0.rows.filter(function (r) { return r.keep; });
-  if (!rows.length) { B.scan = null; render(); return; }
+  if (!rows.length) { B.scan = null; billRender(); return; }
   if (rows.some(function (r) { return !String(r.brand || "").trim(); })) { billToast("Type the name (brand) of each device, or untick it.", true); return; }
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: rows.map(function (r) {
     return { kind: r.kind, brand: r.brand, size: r.size, qty: r.qty, lot: r.lot, expiry: r.expiry, serial: r.serial, gtin: r.gtin, barcode: r.barcode, box: r.box || "" };
-  }) }).then(function (ok) { if (ok) { B.scan = null; render(); } });
+  }) }).then(function (ok) { if (ok) { B.scan = null; billRender(); } });
 }
 function billHandSave() {
   const B = billSt(), c = billCurrentCase(), H = B.hand; if (!c || !H) return;
@@ -18463,7 +18562,7 @@ function billHandSave() {
   if (isStent && !String(H.why || "").trim()) { billToast("A stent needs its barcode or a pick from the stock list. If there is none, tap or type why.", true); return; }
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: H.kind, brand: H.brand, size: H.size, qty: Number(H.qty || 1), lot: H.lot,
     ox: !isStent && !!H.ox, noBcWhy: isStent ? String(H.why || "").trim() : "" }] })
-    .then(function (ok) { if (ok) { B.hand = null; render(); } });
+    .then(function (ok) { if (ok) { B.hand = null; billRender(); } });
 }
 /* 14.02: an item used in the case put on the patient's bill with one tap (its own name and size) */
 function billIsBilled(c, d) {
@@ -18564,10 +18663,10 @@ function billPickListHtml() {
 }
 function billPickSelHtml() {
   const P = billSt().pick, keys = Object.keys(P.sel);
-  const noBc = `<p class="hint" style="margin:8px 0 0">Stent not on the list, or no barcode? <button type="button" class="linkbtn" onclick="billSt().pick=null;billSt().hand={kind:'stent',brand:'',size:'',qty:'1',lot:'',ox:false,why:''};render()">Add it by hand with the reason</button></p>`;
-  if (!keys.length) return noBc + `<div class="btns"><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
+  const noBc = `<p class="hint" style="margin:8px 0 0">Stent not on the list, or no barcode? <button type="button" class="linkbtn" onclick="billSt().pick=null;billSt().hand={kind:'stent',brand:'',size:'',qty:'1',lot:'',ox:false,why:''};billRender()">Add it by hand with the reason</button></p>`;
+  if (!keys.length) return noBc + `<div class="btns"><button class="b" onclick="billSt().pick=null;billRender()">Cancel</button></div>`;
   return `<p class="hint" style="margin:8px 0 4px">Chosen: ${keys.map(function (k) { const o = P.sel[k]; return "<b>" + esc2(o.brand + " " + o.size) + "</b>" + (o.lot ? " LOT " + esc2(o.lot) : ""); }).join(", ")}</p>
-    <div class="btns"><button class="b primary" onclick="billPickSave()" ${billSt().busy ? "disabled" : ""}>Add ${keys.length} to this case</button><button class="b" onclick="billSt().pick=null;render()">Cancel</button></div>`;
+    <div class="btns"><button class="b primary" onclick="billPickSave()" ${billSt().busy ? "disabled" : ""}>Add ${keys.length} to this case</button><button class="b" onclick="billSt().pick=null;billRender()">Cancel</button></div>`;
 }
 function billPickRefresh() { renderList("billPickList", billPickListHtml()); renderList("billPickSel", billPickSelHtml()); }
 function billPickSet(k, v) {
@@ -18593,7 +18692,7 @@ function billPickSave() {
   if (!list.length) return;
   billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: list.map(function (o) {
     return { kind: o.kind, brand: o.brand, size: o.size, qty: 1, lot: o.lot, expiry: o.expiry, serial: o.serial, gtin: o.gtin, box: o.box };
-  }) }).then(function (ok) { if (ok) { B.pick = null; render(); } });
+  }) }).then(function (ok) { if (ok) { B.pick = null; billRender(); } });
 }
 /* ---- 14.01: choose a material (not a stent) — by type tabs, then brand, then the size typed; or typed
    straight in ("seg 35 12", "runth") with suggestions. Sizes forgive the usual slips: 35 → 3.5, 27515 → 2.75 × 15;
@@ -18705,60 +18804,97 @@ function billMatSugHtml(ctx) {
 }
 function billMatChoose(ctx, i) {
   const M = billMatSt(ctx), o = M.sug && M.sug[i]; if (!o) return;
+  // 14.10: an item on the stock list goes in with one tap; a new size is filled in to check first
+  if (o.item && !o.fresh) { M.q = ""; billMatAddNow(ctx, o.kind, o.brand, o.size, o.item); return; }
   M.kind = o.kind; M.brand = o.brand; M.size = o.size; M.q = ""; M.item = o.item || "";
-  render();
+  billRender();
 }
 function billMatTyped(ctx) {
   const M = billMatSt(ctx), q = String(M.q || "").trim(); if (!q) return;
   const num = q.split(/\s+/).filter(function (w) { return /\d/.test(w); }).join(" "), al = q.split(/\s+/).filter(function (w) { return !/\d/.test(w); }).join(" ");
   M.kind = M.kind || invKindOf(al || q); if (M.kind === "stent") M.kind = "other";
   M.brand = al || q; M.size = num ? billSizeFix(num, M.kind).size : ""; M.q = ""; M.item = "";
-  render();
+  billRender();
 }
 function billMatSizeIn(ctx, v) {
   const M = billMatSt(ctx); M.size = v; M.item = "";
   const f = billSizeFix(v, M.kind);
   renderList("billMatFix_" + ctx, f.size && f.size !== String(v).trim() ? "→ <b>" + esc2(f.size) + "</b>" + (f.warn ? ` <span class="warnt">${esc2(f.warn)}</span>` : "") : f.warn && String(v).trim() ? `<span class="warnt">${esc2(f.warn)}</span>` : "");
 }
+/* 14.10: the materials most often used (or billed) on the recent cases — one tap adds */
+function billMatOften(ctx) {
+  const B = billSt(), cnt = {}, ex = {};
+  const src = ctx === "bill" ? ((B.data || {}).requests || []).filter(function (r) { return r.status !== "removed"; })
+    : ((B.data || {}).caseDevices || []).filter(function (d) { return d.status !== "removed" && d.kind !== "stent"; });
+  src.forEach(function (d) { if (!d.brand || d.kind === "stent") return; const k = d.kind + "|" + d.brand + "|" + (d.size || ""); cnt[k] = (cnt[k] || 0) + 1; ex[k] = d; });
+  return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 10).map(function (k) { const d = ex[k]; return { kind: d.kind, brand: d.brand, size: d.size || "", n: cnt[k] }; });
+}
 function billMatHtml(ctx) {
-  const M = billMatSt(ctx), B = billSt(), kinds = billMatKinds();
+  const M = billMatSt(ctx), B = billSt(), kinds = billMatKinds(), c = billCurrentCase();
   const id = function (n) { return n + "_" + ctx; };
+  const kd = M.kind ? INV_KINDS.filter(function (k) { return k.kind === M.kind; })[0] : null;
+  const q = function (v) { return JSON.stringify(v).replace(/"/g, "&quot;"); };
   let h = `<div class="billmat ${ctx}">`;
-  h += `<label class="fld"><span>${ctx === "bill" ? "Bill an item — type it, or choose below" : "Add a material — type it, or choose below"}</span>
-    <input id="${id("billMatQ")}" type="search" autocomplete="off" placeholder="e.g. seguro 3.5x12, runthrough, 6F sheath" value="${esc2(M.q || "")}"
-      oninput="billMatSt('${ctx}').q=this.value;renderList('${id("billMatSug")}',billMatSugHtml('${ctx}'))"></label>
-    <div id="${id("billMatSug")}" class="billpicklist" style="max-height:300px">${billMatSugHtml(ctx)}</div>`;
-  h += `<div class="billchips billkinds">${kinds.map(function (k) {
-    return `<button type="button" class="billchip${M.kind === k.kind ? " pick" : ""}" style="--kc:${k.color}" onclick="billMatKind('${ctx}','${k.kind}')">${esc2(k.label)}</button>`;
+  if (ctx === "used") h += `<div class="billmathd"><b>Add material${c ? " · " + esc2(c.patient || "") : ""}</b>
+      <div class="seg small billoxseg"><button class="${M.ox ? "" : "on"}" onclick="billMatSt('used').ox=false;billRender()">New</button><button class="${M.ox ? "on ox" : ""}" onclick="billMatSt('used').ox=true;billRender()">Ox</button></div>
+      <button class="b icon small" onclick="billMatReset('used')" aria-label="Close">${chkIc("x")}</button></div>
+      ${M.ox ? `<p class="hint billoxnote">Adding as <b>Ox</b> — tap New for fresh items.</p>` : ""}`;
+  const often = billMatOften(ctx);
+  if (often.length && !M.kind && !String(M.q || "").trim()) h += `<div class="billlbl" style="margin-top:4px">Often used · one tap adds</div><div class="billchips">${often.map(function (o) {
+    return `<button type="button" class="billchip quick" onclick="billMatAddNow('${ctx}',${q(o.kind)},${q(o.brand)},${q(o.size)},'')">+ ${esc2([o.brand, o.size].filter(Boolean).join(" "))}</button>`;
   }).join("")}</div>`;
-  if (M.kind) {
+  h += `<label class="fld" style="margin-top:6px"><span>${ctx === "bill" ? "Bill an item — type it, or choose the type below" : "Type it, or choose the type below"}</span>
+    <input id="${id("billMatQ")}" type="search" autocomplete="off" enterkeyhint="done" placeholder="e.g. seguro 3.5x12, runthrough, 6F sheath" value="${esc2(M.q || "")}"
+      oninput="billMatSt('${ctx}').q=this.value;renderList('${id("billMatSug")}',billMatSugHtml('${ctx}'))"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();billMatChoose('${ctx}',0)}"></label>
+    <div id="${id("billMatSug")}" class="billpicklist" style="max-height:300px">${billMatSugHtml(ctx)}</div>`;
+  if (!M.kind) {
+    h += `<div class="billchips billkinds">${kinds.map(function (k) {
+      return `<button type="button" class="billchip" style="--kc:${k.color}" onclick="billMatKind('${ctx}','${k.kind}')">${esc2(k.label)}</button>`;
+    }).join("")}</div>`;
+    return h + `</div>`;
+  }
+  // the type chosen: a path you can step back on (type › brand), and only that type's brands below it
+  h += `<div class="billstep" style="--kc:${kd ? kd.color : "#555"};--kt:${kd ? kd.tint : "#f4f4f4"}">
+    <div class="billcrumb"><button type="button" class="billchip pick" style="--kc:${kd ? kd.color : "#555"}" onclick="billMatKind('${ctx}','${M.kind}')" title="Choose another type">${esc2(kd ? kd.label : M.kind)} ${chkIc("x")}</button>
+      ${M.brand || M.other ? `<span>›</span><button type="button" class="billchip pick" style="--kc:${kd ? kd.color : "#555"}" onclick="billMatBrand('${ctx}',null)" title="Choose another brand">${esc2(M.brand || "New…")} ${chkIc("x")}</button>` : `<span>› choose the ${esc2(techKindOne(M.kind).toLowerCase())}</span>`}</div>`;
+  if (!M.brand && !M.other) {
     const brands = []; billMatItems().filter(function (x) { return x.kind === M.kind; }).forEach(function (x) { if (brands.indexOf(x.brand) < 0) brands.push(x.brand); });
-    h += `<div class="billchips" style="margin-top:6px">${brands.sort().map(function (b) {
-      return `<button type="button" class="billchip${M.brand === b ? " pick" : ""}" onclick="billMatBrand('${ctx}',${JSON.stringify(b).replace(/"/g, "&quot;")})">${esc2(b)}</button>`;
-    }).join("")}<button type="button" class="billchip" onclick="billMatBrand('${ctx}','')">Other…</button></div>`;
+    h += `<div class="billchips">${brands.sort().map(function (b) {
+      return `<button type="button" class="billchip big" onclick="billMatBrand('${ctx}',${q(b)})">${esc2(b)}</button>`;
+    }).join("")}<button type="button" class="billchip big" onclick="billMatBrand('${ctx}','')">Other…</button></div></div>`;
+    return h + `</div>`;
   }
-  if (M.kind && (M.brand || M.other)) {
-    const sizes = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === M.brand && x.size; });
-    const f = billSizeFix(M.size, M.kind);
-    h += `<div class="billmatsel">
-      ${M.other ? `<label class="fld"><span>New ${esc2(techKindOne(M.kind).toLowerCase())} — name (brand)</span><input value="${esc2(M.brand)}" oninput="billMatSt('${ctx}').brand=this.value"></label>
-        ${B.canBill ? `<label class="billradio"><input type="checkbox" ${M.keep !== false ? "checked" : ""} onchange="billMatSt('${ctx}').keep=this.checked"> Add it to the stock list as a new material</label>` : ""}` : `<b>${esc2(M.brand)}</b> <small>${esc2(techKindOne(M.kind))}</small>`}
-      ${sizes.length ? `<div class="billchips" style="margin:6px 0">${sizes.map(function (x) {
-        return `<button type="button" class="billchip${billStentKey(x.size) === billStentKey(f.size) ? " pick" : ""}" onclick="billMatSt('${ctx}').size=${JSON.stringify(x.size).replace(/"/g, "&quot;")};billMatSt('${ctx}').item='${esc2(x.id)}';render()">${esc2(x.size)} <small>${x.stock}</small></button>`;
-      }).join("")}</div>` : ""}
-      <div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Size${INV_SIZED[M.kind] ? " (e.g. 2.5x12)" : ""}</span><input id="${id("billMatSize")}" value="${esc2(M.size)}" placeholder="${INV_SIZED[M.kind] ? "2.5x12" : M.kind === "guide" ? "6F 3.5" : M.kind === "sheath" ? "6F" : "optional"}" oninput="billMatSizeIn('${ctx}',this.value)"></label>
-      <label class="fld" style="flex:0 1 70px"><span>How many</span><input type="number" min="1" value="${esc2(M.qty)}" oninput="billMatSt('${ctx}').qty=this.value"></label>
-      ${ctx === "used" ? `<label class="billradio" style="flex:0 0 auto"><input type="checkbox" ${M.ox ? "checked" : ""} onchange="billMatSt('${ctx}').ox=this.checked"> <b>Ox</b></label>` : ""}</div>
-      <div id="${id("billMatFix")}" class="hint" style="margin:2px 0 4px">${f.size && f.size !== String(M.size || "").trim() ? "→ <b>" + esc2(f.size) + "</b>" : ""}${f.warn && String(M.size || "").trim() ? ` <span class="warnt">${esc2(f.warn)}</span>` : ""}</div>
-      <div class="btns"><button class="b primary" onclick="billMatAdd('${ctx}')" ${B.busy ? "disabled" : ""}>${ctx === "bill" ? "Bill to patient" : "Add to this case"}</button>
-      <button class="b" onclick="billMatReset('${ctx}')">Clear</button></div></div>`;
-  }
+  const sizes = billMatItems().filter(function (x) { return x.kind === M.kind && x.brand === M.brand && x.size; })
+    .sort(function (a, b) { return String(a.size).localeCompare(String(b.size), undefined, { numeric: true }); });
+  const f = billSizeFix(M.size, M.kind);
+  h += `<div class="billmatsel">
+    ${M.other ? `<label class="fld"><span>New ${esc2(techKindOne(M.kind).toLowerCase())} — name (brand)</span><input id="${id("billMatNew")}" value="${esc2(M.brand)}" oninput="billMatSt('${ctx}').brand=this.value"></label>
+      ${B.canBill ? `<label class="billradio"><input type="checkbox" ${M.keep !== false ? "checked" : ""} onchange="billMatSt('${ctx}').keep=this.checked"> Add it to the stock list as a new material</label>` : ""}` : ""}
+    ${sizes.length ? `<div class="billlbl">Tap a size to add it${ctx === "used" && M.ox ? " as Ox" : ""}</div><div class="billchips" style="margin:4px 0 8px">${sizes.map(function (x) {
+      return `<button type="button" class="billchip size" onclick="billMatAddNow('${ctx}',${q(M.kind)},${q(M.brand)},${q(x.size)},'${esc2(x.id)}')">${esc2(x.size)} <small>${x.stock}</small></button>`;
+    }).join("")}</div>` : ""}
+    <div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>${sizes.length ? "Or type the size" : "Size"}${INV_SIZED[M.kind] ? " (e.g. 2.5x12)" : ""}</span><input id="${id("billMatSize")}" value="${esc2(M.size)}" enterkeyhint="done" placeholder="${INV_SIZED[M.kind] ? "2.5x12" : M.kind === "guide" ? "6F 3.5" : M.kind === "sheath" ? "6F" : "optional"}" oninput="billMatSizeIn('${ctx}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();billMatAdd('${ctx}')}"></label>
+    <label class="fld" style="flex:0 1 70px"><span>How many</span><input type="number" min="1" value="${esc2(M.qty)}" oninput="billMatSt('${ctx}').qty=this.value"></label>
+    <button class="b primary" style="flex:0 0 auto;margin-bottom:2px" onclick="billMatAdd('${ctx}')">${ctx === "bill" ? "Bill" : "Add"}</button></div>
+    <div id="${id("billMatFix")}" class="hint" style="margin:2px 0 0">${f.size && f.size !== String(M.size || "").trim() ? "→ <b>" + esc2(f.size) + "</b>" : ""}${f.warn && String(M.size || "").trim() ? ` <span class="warnt">${esc2(f.warn)}</span>` : ""}</div></div></div>`;
   return h + `</div>`;
 }
+/* one tap: an item of the stock list (or one used before) straight onto the case or the bill */
+function billMatAddNow(ctx, kind, brand, size, item) {
+  const M = billMatSt(ctx), c = billCurrentCase(); if (!c) return;
+  const qty = Math.max(1, Math.min(50, Number(M.qty || 1) || 1));
+  if (ctx === "bill") billSave({ op: "add", item: item || "", kind: kind, brand: brand, size: size, qty: qty, vendor: billVendorFor(brand, size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
+  else billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: kind, brand: brand, size: size, qty: qty, ox: !!M.ox }] });
+  M.size = ""; M.qty = "1"; M.q = "";
+  billRender();
+  const el = document.getElementById("billMatQ_" + ctx); if (el && !M.kind && matchMedia("(hover:hover)").matches) el.focus({ preventScroll: true });
+}
 function B0canBill() { return !!billSt().canBill; }
-function billMatKind(ctx, k) { const M = billMatSt(ctx); M.kind = M.kind === k ? "" : k; M.brand = ""; M.other = false; M.size = ""; M.item = ""; render(); }
-function billMatBrand(ctx, b) { const M = billMatSt(ctx); M.brand = b; M.other = !b; M.size = ""; M.item = ""; render(); }
-function billMatReset(ctx) { const B = billSt(); B[ctx === "bill" ? "matB" : "matU"] = null; if (ctx === "used") B.matOpen = false; render(); }
+function billMatKind(ctx, k) { const M = billMatSt(ctx); M.kind = M.kind === k ? "" : k; M.brand = ""; M.other = false; M.size = ""; M.item = ""; billRender(); }
+function billMatBrand(ctx, b) { const M = billMatSt(ctx); M.brand = b || ""; M.other = b === ""; M.size = ""; M.item = ""; billRender();
+  if (b === "") setTimeout(function () { const el = document.getElementById("billMatNew_" + ctx); if (el) el.focus(); }, 20); }
+function billMatReset(ctx) { const B = billSt(); B[ctx === "bill" ? "matB" : "matU"] = null; if (ctx === "used") B.matOpen = false; billRender(); }
 function billMatAdd(ctx) {
   const M = billMatSt(ctx), c = billCurrentCase(); if (!c) return;
   const brand = String(M.brand || "").trim(); if (!brand) { billToast("Choose or type the name (brand).", true); return; }
@@ -18773,13 +18909,13 @@ function billMatAdd(ctx) {
   // 14.02: a new material, with the billing key: put on the stock list too (none in stock yet)
   if (!it && M.other && B0canBill() && M.keep !== false) {
     sheetApi("invSave", { op: { op: "add", kind: M.kind, brand: brand, size: f.size, units: 0, note: "added from Billing" }, by: S.cfg.userName || "" }, 45000)
-      .then(function (j) { techInvTake(j); billToast(j.said || "Added to the stock list."); render(); })
+      .then(function (j) { techInvTake(j); billToast(j.said || "Added to the stock list."); billRender(); })
       .catch(function (e) { if (!/already on the list/i.test(String(e && e.message))) billToast("Not added to the stock list: " + (e.message || e), true); });
   }
   let p;
   if (ctx === "bill") p = billSave({ op: "add", item: it ? it.id : "", kind: M.kind, brand: brand, size: f.size, qty: qty, vendor: billVendorFor(brand, f.size), patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date });
   else p = billSave({ op: "devAdd", patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, items: [{ kind: M.kind, brand: brand, size: f.size, qty: qty, ox: !!M.ox }] });
-  p.then(function (ok) { if (ok) billMatReset(ctx); });
+  p.then(function (ok) { if (ok) { M.brand = ""; M.other = false; M.size = ""; M.qty = "1"; M.item = ""; billRender(); } });
 }
 function billMaterialsHtml(c, devs) {
   const B = billSt();
@@ -18793,8 +18929,8 @@ function billMaterialsHtml(c, devs) {
     const ox = d.ox === "ox", isStent = d.kind === "stent";
     return `<div class="billrow${ox ? " ox" : ""}"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${ox ? ` <em class="billox">Ox</em>` : ""}</b>
       <small>${esc2([isStent ? "stent" : techKindOne(d.kind), d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : isStent ? "no barcode: " + (d.noBcWhy || "?") : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
-      <span class="billrowbtns">${!isStent && !ox && B.canBill ? (billIsBilled(c, d) ? `<span class="billdone">billed</span>` : `<button class="b small bill" onclick="billFromUsed('${esc2(d.id)}')" ${B.busy ? "disabled" : ""} title="Put it on this patient's bill">Bill →</button>`) : ""}${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
-      <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button></span></div>`;
+      <span class="billrowbtns">${/^tmp/.test(d.id) ? `<span class="billsaving">saving…</span>` : `${!isStent && !ox && B.canBill ? (billIsBilled(c, d) ? `<span class="billdone">billed</span>` : `<button class="b small bill" onclick="billFromUsed('${esc2(d.id)}')" ${B.busy ? "disabled" : ""} title="Put it on this patient's bill">Bill →</button>`) : ""}${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
+      <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button>`}</span></div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, pick a stent from the stock list, or add by hand. Mark an item <b>Ox</b> where it applies.</p>`;
   if (B.scan) {
     const S0 = B.scan;
@@ -18808,32 +18944,32 @@ function billMaterialsHtml(c, devs) {
             <label class="fld" style="flex:2 1 140px"><span>Name (brand)</span><input list="billAll" value="${esc2(r.brand)}" ${set("brand")}></label>
             <label class="fld" style="flex:1 1 90px"><span>Size</span><input value="${esc2(r.size)}" placeholder="3.0x33, 6F" ${set("size")}></label></div>`}</div>`;
       }).join("");
-      h += `<div class="btns"><button class="b primary" onclick="billScanSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().scan=null;render()">Cancel</button></div>`;
-    } else if (!S0.busy) h += `<div class="btns"><button class="b" onclick="billSt().scan=null;render()">Close</button></div>`;
+      h += `<div class="btns"><button class="b primary" onclick="billScanSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().scan=null;billRender()">Cancel</button></div>`;
+    } else if (!S0.busy) h += `<div class="btns"><button class="b" onclick="billSt().scan=null;billRender()">Close</button></div>`;
   }
   if (B.hand) {
     const H = B.hand, set = function (k) { return `oninput="billSt().hand.${k}=this.value"`; }, isStent = H.kind === "stent";
-    h += `<div class="billscanrow"><div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Type</span><select onchange="billSt().hand.kind=this.value;render()">${invKindOptions(H.kind, false)}</select></label>
+    h += `<div class="billscanrow"><div class="row alignend"><label class="fld" style="flex:1 1 120px"><span>Type</span><select onchange="billSt().hand.kind=this.value;billRender()">${invKindOptions(H.kind, false)}</select></label>
       <label class="fld" style="flex:2 1 150px"><span>Name (brand)</span><input list="billAll" value="${esc2(H.brand)}" ${set("brand")}></label></div>
       <div class="row alignend"><label class="fld" style="flex:1 1 90px"><span>Size</span><input value="${esc2(H.size)}" placeholder="2.5x12, 6F" ${set("size")}></label>
       <label class="fld" style="flex:0 1 70px"><span>How many</span><input type="number" min="1" value="${esc2(H.qty)}" ${set("qty")}></label>
       <label class="fld" style="flex:1 1 100px"><span>LOT${isStent ? "" : " (optional)"}</span><input value="${esc2(H.lot)}" ${set("lot")}></label></div>
       ${isStent ? `<div class="billnobc"><b>No barcode for this stent?</b> Scan it or use <b>Pick a stent</b> if you can. Otherwise say why — it goes in the log.
         <div class="billchips" style="margin:6px 0">${["Sticker missing", "Sticker torn / unreadable", "Box not on the stock list", "Ultima PC (no LOT on box)"].map(function (w) {
-          return `<button type="button" class="billchip${H.why === w ? " pick" : ""}" onclick="billSt().hand.why='${w}';render()">${w}</button>`; }).join("")}</div>
+          return `<button type="button" class="billchip${H.why === w ? " pick" : ""}" onclick="billSt().hand.why='${w}';billRender()">${w}</button>`; }).join("")}</div>
         <label class="fld"><span>Reason</span><input placeholder="tap one above or type it" value="${esc2(H.why || "")}" ${set("why")}></label></div>`
       : `<label class="billradio"><input type="checkbox" ${H.ox ? "checked" : ""} onchange="billSt().hand.ox=this.checked"> <b>Ox</b></label>`}
-      <div class="btns"><button class="b primary" onclick="billHandSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().hand=null;render()">Cancel</button></div></div>`;
+      <div class="btns"><button class="b primary" onclick="billHandSave()" ${B.busy ? "disabled" : ""}>Add to this case</button><button class="b" onclick="billSt().hand=null;billRender()">Cancel</button></div></div>`;
   }
   if (B.pick) {
     h += `<div class="billscanrow"><label class="fld"><span>Find a stent — type the name, size or LOT, or tap below</span>
       <input id="billPickQ" type="search" autocomplete="off" placeholder="e.g. biomime 3x28, xience 2.75" value="${esc2(B.pick.q || "")}" oninput="billSt().pick.q=this.value;renderList('billPickList',billPickListHtml())"></label>
       <div id="billPickList" class="billpicklist">${billPickListHtml()}</div><div id="billPickSel">${billPickSelHtml()}</div></div>`;
   }
-  if (B.matOpen && !B.scan && !B.hand && !B.pick) h += billMatHtml("used");
+  if (B.matOpen !== false && !B.scan && !B.hand && !B.pick) h += billMatHtml("used");
   if (!B.scan && !B.hand && !B.pick && !B.matOpen) h += `<div class="btns"><button class="b primary" onclick="document.getElementById('billScanIn').click()">Scan barcode / photo</button>
-      <button class="b" onclick="billSt().pick={q:'',brand:'',size:'',sel:{}};render()">Pick a stent</button>
-      <button class="b" onclick="billSt().matOpen=true;render()">Add material</button></div>`;
+      <button class="b" onclick="billSt().pick={q:'',brand:'',size:'',sel:{}};billRender()">Pick a stent</button>
+      ${B.matOpen === false ? `<button class="b" onclick="billSt().matOpen=true;billRender()">Add material</button>` : ""}</div>`;
   h += `<input type="file" accept="image/*" capture="environment" id="billScanIn" hidden onchange="billScanPick(this)">`;
   if (c.used.length) h += `<div class="billlbl" style="margin-top:12px">From the utilization sheet · taken off stock</div><div class="billused">${esc2(c.used.join(" · "))}</div>`;
   return h;
@@ -18847,7 +18983,7 @@ function billMessage(vendor, reqs) {
   return "LTMGH Cath Lab — bill request (" + techDate(techTodayIso()) + ")\nPlease send with the bill in the patient's name:\n" + lines.join("\n") + "\n— " + (S.cfg.userName || "Cath lab") + ", Cath lab";
 }
 function billSendHtml() {
-  const B = billSt(), toSend = billReqs().filter(function (r) { return r.status === "to send"; });
+  const B = billSt(), toSend = billReqs().filter(function (r) { return r.status === "to send" && !/^tmp/.test(r.id); });
   if (!toSend.length) return `<p class="hint">Nothing to send. Items billed to a patient wait here until they are sent; sent ones are in <b>Awaiting bill</b>.</p>`;
   const groups = {};
   toSend.forEach(function (r) { (groups[r.vendor || ""] = groups[r.vendor || ""] || []).push(r); });
@@ -18867,10 +19003,9 @@ function billSendHtml() {
     }
     const v = billVendor(name), text = billMessage(name, reqs), key = ids.join(",");
     h += `<div class="billvend"><div class="billcasehd"><b>${esc2(name)}</b><span>${reqs.length} item${reqs.length === 1 ? "" : "s"}${v && v.phone ? "" : ` · <a href="#" onclick="billSt().vform={name:'${esc2(name).replace(/'/g, "")}',phone:'',was:'${esc2(name).replace(/'/g, "")}'};billView('vendors');return false">add WhatsApp no.</a>`}</span></div>
-      <pre class="billmsg">${esc2(text)}</pre>
+      <div class="billmsgwrap"><pre class="billmsg">${esc2(text)}</pre><button class="b small billmsgcopy${B.copied === key ? " done" : ""}" onclick="billCopy('${esc2(key)}')" aria-label="Copy the message">${chkIc(B.copied === key ? "check" : "paste")}${B.copied === key ? "Copied" : "Copy"}</button></div>
       ${reqs.map(function (r) { return `<div class="billrow slim"><span>${esc2(billLabel(r))} · ${esc2(r.patient || r.ptcaNo)}</span><select onchange="if(this.value)billSave({op:'vendorOf',id:'${esc2(r.id)}',vendor:this.value})"><option value="">Change vendor…</option>${vs.filter(function (x) { return x !== name; }).map(function (x) { return `<option>${esc2(x)}</option>`; }).join("")}</select></div>`; }).join("")}
       <div class="btns"><a class="b wa" href="${esc2(billWa(name, text))}" target="_blank" rel="noopener" onclick="billSent('${esc2(key)}','wa')">Send on WhatsApp</a>
-        <button class="b" onclick="billCopy('${esc2(key)}')">${B.copied === key ? "Copied" : "Copy"}</button>
         ${B.copied === key ? `<button class="b primary" onclick="billSent('${esc2(key)}','copy')">Mark as sent</button>` : ""}</div></div>`;
   });
   return h + `</div>`;
@@ -18882,9 +19017,10 @@ function billSent(key, how) {
 function billCopy(key) {
   const ids = key.split(","), reqs = billReqs().filter(function (r) { return ids.indexOf(r.id) >= 0; });
   const text = billMessage(reqs[0] ? reqs[0].vendor : "", reqs);
-  const done = function () { billSt().copied = key; render(); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { billToast("Could not copy — take a screenshot of the box instead.", true); });
-  else billToast("Copy is not available on this browser — take a screenshot of the box instead.", true);
+  const done = function () { billSt().copied = key; billRender(); };
+  const old = function () { try { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); const ok = document.execCommand("copy"); t.remove(); if (ok) { done(); billToast("Copied. Paste it in the vendor's WhatsApp chat."); return; } } catch (e) {} billToast("Could not copy — take a screenshot of the box instead.", true); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(); billToast("Copied. Paste it in the vendor's WhatsApp chat."); }, old);
+  else old();
 }
 
 /* ---- Awaiting bill ---- */
@@ -18893,8 +19029,8 @@ function billAwaitHtml() {
   const open = billReqs().filter(billOpen).sort(function (a, b) { return billWaitDays(b) - billWaitDays(a); });
   const done = billReqs().filter(function (r) { return r.status === "received" || r.status === "billed"; }).sort(function (a, b) { return String(b.received).localeCompare(String(a.received)); });
   const list = B.show === "done" ? done : open;
-  let h = `<div class="tabs small"><button class="tab${B.show !== "done" ? " on" : ""}" onclick="billSt().show='open';render()">Not received (${open.length})</button>
-    <button class="tab${B.show === "done" ? " on" : ""}" onclick="billSt().show='done';render()">Received</button></div>`;
+  let h = `<div class="tabs small"><button class="tab${B.show !== "done" ? " on" : ""}" onclick="billSt().show='open';billRender()">Not received (${open.length})</button>
+    <button class="tab${B.show === "done" ? " on" : ""}" onclick="billSt().show='done';billRender()">Received</button></div>`;
   if (B.show !== "done") h += `<p class="hint">Amber after ${BILL_LATE} days, red after ${BILL_VERY_LATE}. <b>Bill received</b> adds the item to the stock (it replaces writing “received” in red in the book).</p>`;
   if (!list.length) return h + `<p class="hint">${B.show === "done" ? "No bills received in the last 4 months." : "Nothing waiting."}</p>`;
   return h + `<div class="billgrid">` + list.map(function (r) {
@@ -18908,10 +19044,10 @@ function billAwaitHtml() {
         <label class="fld" style="flex:0 1 150px"><span>Bill date</span><input type="date" value="${esc2(B.rec.billDate)}" oninput="billSt().rec.billDate=this.value"></label></div>
         ${cons ? `<p class="hint">Already in stock (consignment): only the bill is recorded.</p>` : `<label class="billradio"><input type="radio" name="billStock" ${B.rec.stock !== "photo" ? "checked" : ""} onchange="billSt().rec.stock='added'"> Add ${esc2(String(r.qty || 1))} to stock now</label>
         <label class="billradio"><input type="radio" name="billStock" ${B.rec.stock === "photo" ? "checked" : ""} onchange="billSt().rec.stock='photo'"> I'll photograph it under Stock in (don't add twice)</label>`}
-        <div class="btns"><button class="b primary" onclick="billRecSave()" ${B.busy ? "disabled" : ""}>${B.busy ? "Saving…" : "Bill received"}</button><button class="b" onclick="billSt().rec=null;render()">Cancel</button></div>`;
+        <div class="btns"><button class="b primary" onclick="billRecSave()" ${B.busy ? "disabled" : ""}>${B.busy ? "Saving…" : "Bill received"}</button><button class="b" onclick="billSt().rec=null;billRender()">Cancel</button></div>`;
     } else if (billOpen(r)) {
       const remind = "LTMGH Cath Lab — reminder\nWe have not received the bill for " + billLabel(r) + (cons ? " (consignment, in " + techDate(String(r.created).slice(0, 10)) + ")" : " — " + [r.patient, r.ptcaNo].filter(Boolean).join(", ") + ", requested " + techDate(String(r.sent).slice(0, 10))) + ". Please send it.\n— " + (S.cfg.userName || "Cath lab");
-      x += `<div class="btns"><button class="b primary" onclick="billSt().rec={id:'${esc2(r.id)}',billNo:'',billDate:techTodayIso(),stock:'added'};render()">Bill received</button>
+      x += `<div class="btns"><button class="b primary" onclick="billSt().rec={id:'${esc2(r.id)}',billNo:'',billDate:techTodayIso(),stock:'added'};billRender()">Bill received</button>
         ${r.vendor ? `<a class="b" href="${esc2(billWa(r.vendor, remind))}" target="_blank" rel="noopener" onclick="setTimeout(function(){billSave({op:'remind',id:'${esc2(r.id)}'})},300)">Remind</a>` : ""}
         <button class="b" onclick="billRemove('${esc2(r.id)}')">Remove</button></div>`;
     } else {
@@ -18924,7 +19060,7 @@ function billAwaitHtml() {
 function billRecSave() {
   const B = billSt(), R = B.rec; if (!R) return;
   if (!String(R.billNo || "").trim()) { billToast("Type the bill number.", true); return; }
-  billSave({ op: "received", id: R.id, billNo: R.billNo, billDate: R.billDate, stock: R.stock }).then(function (ok) { if (ok) { B.rec = null; render(); } });
+  billSave({ op: "received", id: R.id, billNo: R.billNo, billDate: R.billDate, stock: R.stock }).then(function (ok) { if (ok) { B.rec = null; billRender(); } });
 }
 
 /* ---- 14.03: Check bills ----
@@ -18960,9 +19096,9 @@ async function chkTakeFiles(list) {
     let img;
     try { img = await techImageFrom(list[0], 2000); } catch (e) { billToast("That file could not be read: " + (e.message || e), true); return; }
     if (!B.chk) chkStart(null, img);
-    else { Object.assign(B.chk, { file: img, read: null, localMsg: "", pages: null, hl: null, fileSent: false }); render(); }
+    else { Object.assign(B.chk, { file: img, read: null, localMsg: "", pages: null, hl: null, fileSent: false }); billRender(); }
     const K = billSt().chk;
-    await chkPrepPages(K); render();
+    await chkPrepPages(K); billRender();
     chkLocalK(K);
     return;
   }
@@ -18975,7 +19111,7 @@ async function chkTakeFiles(list) {
     const K = chkNewK(null, img); K.tray = true; K.localMsg = "Waiting…"; tray.push(K); ks.push(K);
   }
   billToast(ks.length + " bill" + (ks.length === 1 ? "" : "s") + " added. Reading them on this device…", false);
-  render();
+  billRender();
   for (const K of ks) { await chkPrepPages(K); await chkLocalK(K); }
 }/* whose bill: the patient whose cath no. or whole name is on it (one only), from the bill's own words */
 function chkGuessPatient(K) {
@@ -19064,13 +19200,13 @@ function chkSearchHtml(path) {
   const f = billSt()[path] || (billSt()[path] = { name: "", date: "", cath: "", ptca: "" });
   const inp = function (k, lab, extra) { return `<label class="fld" style="flex:1 1 ${k === "name" ? 170 : 105}px"><span>${lab}</span><input ${extra || ""} value="${esc2(f[k])}" oninput="billSt().${path}.${k}=this.value;chkRefresh()"></label>`; };
   return `<div class="row alignend chksearch">${inp("name", "Patient's name")}${inp("date", "Procedure date", 'type="date"')}${inp("cath", "Cath no.", 'inputmode="numeric"')}${inp("ptca", "PTCA no.", 'inputmode="numeric"')}
-    <button class="b" onclick="billSt().${path}=null;render()">Clear</button></div>`;
+    <button class="b" onclick="billSt().${path}=null;billRender()">Clear</button></div>`;
 }
 /* typing in a search box re-draws the list only, so the box keeps its cursor */
 function chkRefresh() {
   const el = document.getElementById("chkList");
   if (el) el.innerHTML = billSt().chk ? chkPickListHtml() : chkBillListHtml();
-  else render();
+  else billRender();
 }
 
 function billCheckHtml() {
@@ -19087,11 +19223,11 @@ function billCheckHtml() {
       <button class="b" onclick="document.getElementById('chkfile').click()">${chkIc("file")}PDFs or images</button>
       <button class="b" onclick="chkStart(null)">${chkIc("edit")}By eye</button></div></div>
     <div class="tabs small" style="margin-top:10px">
-      <button class="tab${show === "open" ? " on" : ""}" onclick="billSt().chkShow='open';render()">Waiting for a bill (${chkPatients().filter(function (p) { return !chkFor(p); }).length})</button>
-      <button class="tab${show === "checking" ? " on" : ""}" onclick="billSt().chkShow='checking';render()">To check (${n("checking")})</button>
-      <button class="tab${show === "correction" ? " on" : ""}" onclick="billSt().chkShow='correction';render()">Correction asked (${n("correction")})</button>
-      <button class="tab${show === "accepted" ? " on" : ""}" onclick="billSt().chkShow='accepted';render()">Final bill to come (${n("accepted")})</button>
-      <button class="tab${show === "final" ? " on" : ""}" onclick="billSt().chkShow='final';render()">Done</button></div>`;
+      <button class="tab${show === "open" ? " on" : ""}" onclick="billSt().chkShow='open';billRender()">Waiting for a bill (${chkPatients().filter(function (p) { return !chkFor(p); }).length})</button>
+      <button class="tab${show === "checking" ? " on" : ""}" onclick="billSt().chkShow='checking';billRender()">To check (${n("checking")})</button>
+      <button class="tab${show === "correction" ? " on" : ""}" onclick="billSt().chkShow='correction';billRender()">Correction asked (${n("correction")})</button>
+      <button class="tab${show === "accepted" ? " on" : ""}" onclick="billSt().chkShow='accepted';billRender()">Final bill to come (${n("accepted")})</button>
+      <button class="tab${show === "final" ? " on" : ""}" onclick="billSt().chkShow='final';billRender()">Done</button></div>`;
   if (B.chkWa) h += `<div class="warn"><a class="b primary" href="${esc2(B.chkWa)}" target="_blank" rel="noopener" onclick="billSt().chkWa='';setTimeout(render,300)">Open WhatsApp to send the corrections</a></div>`;
   h += chkTrayHtml();
   h += chkSearchHtml("chkQ");
@@ -19154,7 +19290,7 @@ function chkStart(pkey, file) {
   const B = billSt();
   B.chk = chkNewK(pkey, file);
   if (!pkey) B.chkP = null;
-  render();
+  billRender();
 }
 function chkNewK(pkey, file) {
   const p = pkey ? chkPatients().filter(function (x) { return x.key === pkey; })[0] : null;
@@ -19175,7 +19311,7 @@ function chkOpen(id, how) {
   B.chk = { id: c.id, mode: how.final ? "final" : "draft", view: !!how.view, newRound: !!how.newRound, file: null, vendor: c.vendor, patient: c.patient, ptcaNo: c.ptcaNo, cathNo: c.cathNo,
     procDate: c.procDate, billNo: c.billNo, billDate: c.billDate || (how.final ? techTodayIso() : ""), requests: String(c.requests || "").split(/\s+/).filter(Boolean),
     says: says, marks: marks, extra: [], read: how.newRound || how.final ? null : read, busy: false, pick: false, stock: "added", state: c.state, round: c.round, pages: [] };
-  render();
+  billRender();
   chkLoadKept(B.chk);
 }
 async function chkPick(input) {
@@ -19213,13 +19349,13 @@ function chkPickPatient(key) {
   if (done && !confirm("A check for this bill is already open (" + (CHK_STATE[done.state] || [done.state])[0] + "). Start another one anyway?")) { chkOpen(done.id); return; }
   Object.assign(K, { vendor: p.vendor, patient: p.patient, ptcaNo: p.ptcaNo, cathNo: p.cathNo, procDate: String(p.date || "").slice(0, 10), requests: p.reqs.map(function (r) { return r.id; }), pick: false });
   if (K.read && !K.read.local) chkAutoMark();
-  render();
+  billRender();
   if (K.file && (K.autoCheck || (K.read && K.read.local))) { K.autoCheck = false; chkLocal(); }
 }
 function chkEditHtml() {
   const B = billSt(), K = B.chk;
   const title = K.view ? "Bill" : K.mode === "final" ? "Final paper bill" : K.newRound ? "Corrected bill (round " + ((Number(K.round) || 1) + 1) + ")" : K.id ? "Check the bill" : "New bill to check";
-  let h = `<div class="chkhead"><button class="b icon" onclick="billSt().chk=null;render()" aria-label="Back">${chkIc("back")}</button><b>${esc2(title)}</b></div>`;
+  let h = `<div class="chkhead"><button class="b icon" onclick="billSt().chk=null;billRender()" aria-label="Back">${chkIc("back")}</button><b>${esc2(title)}</b></div>`;
   // the file
   h += `<input type="file" accept="image/*" capture="environment" id="chkcam2" hidden onchange="chkPick(this)">
     <input type="file" accept="image/*,application/pdf,.pdf" id="chkfile2" hidden onchange="chkPick(this)">`;
@@ -19236,10 +19372,10 @@ function chkEditHtml() {
     return h;
   }
   h += `<div class="billcasetop"><div><b>${esc2(K.patient || "?")}</b><span>${esc2([K.vendor, K.state ? (CHK_STATE[K.state] || [K.state])[0] : ""].filter(Boolean).join(" · "))}</span></div>
-    <span class="chktopbtns"><button class="b chksidebtn" onclick="chkSidePop()">${chkIc("file")}Billed &amp; used</button>${!K.id ? `<button class="linkbtn" onclick="billSt().chk.pick=true;render()">Change patient</button>` : ""}</span></div>`;
+    <span class="chktopbtns"><button class="b chksidebtn" onclick="chkSidePop()">${chkIc("file")}Billed &amp; used</button>${!K.id ? `<button class="linkbtn" onclick="billSt().chk.pick=true;billRender()">Change patient</button>` : ""}</span></div>`;
   if (!K.vendor) {
     const vs = (B.data.vendors || []);
-    h += `<label class="fld"><span>Vendor</span><select onchange="billSt().chk.vendor=this.value;render()"><option value="">Choose…</option>${vs.map(function (v) { return `<option>${esc2(v.name)}</option>`; }).join("")}</select></label>`;
+    h += `<label class="fld"><span>Vendor</span><select onchange="billSt().chk.vendor=this.value;billRender()"><option value="">Choose…</option>${vs.map(function (v) { return `<option>${esc2(v.name)}</option>`; }).join("")}</select></label>`;
   }
   // the lines
   const rows = chkRows(K);
@@ -19252,12 +19388,12 @@ function chkEditHtml() {
   }).join("");
   K.extra.forEach(function (x, i) {
     h += `<div class="chkline bad"><div class="chkours"><small>On the bill, not ours</small><b>—</b></div><div class="chksays"><input placeholder="item and size as billed" value="${esc2(x)}" oninput="billSt().chk.extra[${i}]=this.value"></div>
-      <div class="chkbtns"><button class="bad on" onclick="billSt().chk.extra.splice(${i},1);render()" aria-label="remove">${chkIc("x")}</button></div></div>`;
+      <div class="chkbtns"><button class="bad on" onclick="billSt().chk.extra.splice(${i},1);billRender()" aria-label="remove">${chkIc("x")}</button></div></div>`;
   });
   h += `</div>`;
   h += chkPagesHtml(K) + chkKeptHtml(K);
   if (K.view) return h + chkHistoryHtml(K);
-  h += `<div class="btns"><button class="linkbtn" onclick="billSt().chk.extra.push('');render()">${chkIc("plus")}An item on the bill that isn't ours</button>${rows.every(function (r) { return K.marks[r.k]; }) ? "" : `<button class="linkbtn" onclick="chkAllOk()">${chkIc("check")}Tick the rest</button>`}</div>`;
+  h += `<div class="btns"><button class="linkbtn" onclick="billSt().chk.extra.push('');billRender()">${chkIc("plus")}An item on the bill that isn't ours</button>${rows.every(function (r) { return K.marks[r.k]; }) ? "" : `<button class="linkbtn" onclick="chkAllOk()">${chkIc("check")}Tick the rest</button>`}</div>`;
   const bad = rows.filter(function (r) { return K.marks[r.k] === "bad"; }).length + K.extra.filter(function (x) { return String(x).trim(); }).length;
   const open = rows.filter(function (r) { return !K.marks[r.k] && !r.opt; }).length;
   if (K.mode === "final") {
@@ -19291,13 +19427,13 @@ function chkHistoryHtml(K) {
   const c = billChecks().filter(function (x) { return x.id === K.id; })[0];
   return `<div class="chkhist"><b>History</b>${c ? `<small>Files: ${chkFileLinks(c).replace(/^ · /, "") || "none kept"}</small>` : ""}${log.map(function (l) { return `<div><span>${esc2(billDateShort(l.t))} ${esc2(String(l.t).slice(11, 16))}</span> <b>${esc2(l.by)}</b> ${esc2(l.what)}${l.details ? " · " + esc2(l.details) : ""}</div>`; }).join("")}</div>`;
 }
-function chkMark(k, v) { const K = billSt().chk; K.marks[k] = K.marks[k] === v ? "" : v; if (v === "bad" && K.says[k] == null && K.read && !K.read.local && K.read.auto && K.read.auto[k]) K.says[k] = K.read.auto[k]; render(); }
-function chkAllOk() { const K = billSt().chk; chkRows(K).forEach(function (r) { if (!K.marks[r.k]) K.marks[r.k] = "ok"; }); render(); }
+function chkMark(k, v) { const K = billSt().chk; K.marks[k] = K.marks[k] === v ? "" : v; if (v === "bad" && K.says[k] == null && K.read && !K.read.local && K.read.auto && K.read.auto[k]) K.says[k] = K.read.auto[k]; billRender(); }
+function chkAllOk() { const K = billSt().chk; chkRows(K).forEach(function (r) { if (!K.marks[r.k]) K.marks[r.k] = "ok"; }); billRender(); }
 /* the sheet reads the bill (the same reader as Match a bill); what agrees is ticked, what differs is marked to look at */
 async function chkRead() {
   const B = billSt(), K = B.chk;
   if (!K || !K.file || K.busy) return;
-  K.busy = "read"; render();
+  K.busy = "read"; billRender();
   try {
     const r = await sheetApi("stentReadBill", { b64: K.file.b64, mime: K.file.mime }, 240000);
     K.read = { bill: r.bill || {}, items: r.items || [], model: r.model || "" };
@@ -19312,7 +19448,7 @@ async function chkRead() {
     chkAutoMark();
   } catch (e) { billToast("Could not read it: " + (e.message || e) + " — tick the lines by eye.", true); }
   K.busy = false;
-  render();
+  billRender();
 }
 function chkAutoMark() {
   const K = billSt().chk, R = K.read; if (!R) return;
@@ -19363,26 +19499,26 @@ async function chkCall(op, Kx) {
   const B = billSt(), K = Kx || B.chk || { };
   if (!String(S.cfg.userName || "").trim()) { billToast("Put your name in Settings (Your name) first, so the log says who checked it.", true); return null; }
   if (B.chkBusy) return null;
-  B.chkBusy = true; K.busy = true; render();
+  B.chkBusy = true; K.busy = true; billRender();
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 150000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now();
+    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now(); B.srv = B.data; billReapply();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     K.busy = false; B.chkBusy = false;
     return j;
-  } catch (e) { billToast("Not saved: " + (e.message || e), true); K.busy = false; B.chkBusy = false; render(); return null; }
+  } catch (e) { billToast("Not saved: " + (e.message || e), true); K.busy = false; B.chkBusy = false; billRender(); return null; }
 }
 async function chkSave(result) {
   const B = billSt(), K = B.chk; if (!K || K.busy) return;
   if (result === "flag") { chkComposeOpen([K]); return; }
   const j = await chkSaveK(K, result);
   if (!j) return;
-  if (result === "save") { render(); return; }
+  if (result === "save") { billRender(); return; }
   chkTrayDone(K);
   B.chk = null; B.chkShow = "accepted";
-  render();
+  billRender();
 }
 async function chkSaveK(K, result, note) {
   const flags = chkFlags(K);
@@ -19401,13 +19537,13 @@ async function chkFinal() {
   if (!j) return;
   S.tech.invStale = true;
   B.chk = null; B.chkShow = "final";
-  render();
+  billRender();
 }
 async function chkRemove(id) {
   const why = prompt("Why take this bill check off? (it stays in the log)");
   if (why == null) return;
   const j = await chkCall({ op: "checkRemove", id: id, why: why });
-  render();
+  billRender();
   return j;
 }
 
@@ -19487,7 +19623,7 @@ function chkWarm() {
 function chkLocal() { return chkLocalK(billSt().chk); }
 async function chkLocalK(K) {
   if (!K || !K.file || K.busy) return;
-  K.busy = "local"; K.localMsg = "Checking the bill…"; render();
+  K.busy = "local"; K.localMsg = "Checking the bill…"; billRender();
   const t0 = Date.now();
   try {
     if (!K.pages) await chkPrepPages(K);
@@ -19504,7 +19640,7 @@ async function chkLocalK(K) {
     }
     if (K.pick) {
       const g = chkGuessPatient(K);
-      if (!g) { K.localMsg = "Bill read. Choose whose bill it is — it is checked as soon as you do."; K.autoCheck = true; K.busy = false; render(); return; }
+      if (!g) { K.localMsg = "Bill read. Choose whose bill it is — it is checked as soon as you do."; K.autoCheck = true; K.busy = false; billRender(); return; }
       Object.assign(K, { vendor: g.vendor, patient: g.patient, ptcaNo: g.ptcaNo, cathNo: g.cathNo, procDate: String(g.date || "").slice(0, 10), requests: g.reqs.map(function (r) { return r.id; }), pick: false });
     }
     const n = chkTextMark(K), secs = ((Date.now() - t0) / 1000).toFixed(1);
@@ -19513,7 +19649,7 @@ async function chkLocalK(K) {
   } catch (e) { K.localMsg = "Could not read it: " + (e.message || e) + ". Tick the lines by eye."; }
   TESS_PROG = null;
   K.busy = false;
-  render();
+  billRender();
 }
 function chkMsg() { const K = billSt().chk; const el = document.getElementById("chkLocalMsg"); if (el && K) el.textContent = K.localMsg || ""; }
 /* every line of the check looked for among the bill's words. Found and the same: ✓, lit green.
@@ -19638,7 +19774,7 @@ async function chkLoadKept(K) {
     const T = { file: f }; await chkPrepPages(T);
     K.kept = { pages: T.pages || [], name: j.name || "", n: ids.length };
   } catch (e) { K.kept = { err: e.message || String(e) }; }
-  render();
+  billRender();
 }
 function chkKeptHtml(K) {
   const k = K.kept; if (!k) return "";
@@ -19663,7 +19799,7 @@ function chkTrayHtml() {
   const flagged = tray.filter(function (K) { return !K.pick && chkFlags(K).length; });
   return `<div class="chktray"><div class="chktrayhd"><b>Bills just added · ${tray.length}</b>
       ${flagged.length > 1 ? `<button class="b" onclick="chkComposeOpen(billSt().chkTray.filter(function(K){return !K.pick&&chkFlags(K).length}))">${chkIc("send")}Corrections for all ${flagged.length}</button>` : ""}
-      <button class="linkbtn" onclick="if(confirm('Clear the bills just added? Nothing has been saved for them.')){billSt().chkTray=[];render()}">Clear</button></div>
+      <button class="linkbtn" onclick="if(confirm('Clear the bills just added? Nothing has been saved for them.')){billSt().chkTray=[];billRender()}">Clear</button></div>
     <div class="chktraygrid">${tray.map(function (K, i) {
       const rows = K.pick ? [] : chkRows(K), ok = rows.filter(function (r) { return K.marks[r.k] === "ok"; }).length, bad = rows.filter(function (r) { return K.marks[r.k] === "bad"; }).length;
       const pg = (K.pages || [])[0];
@@ -19672,10 +19808,10 @@ function chkTrayHtml() {
         <div class="chktbody"><b>${esc2(K.pick ? "Whose bill?" : K.patient || "?")}</b>
           <small>${esc2(K.pick ? (K.busy ? "Reading…" : "Choose the patient") : [K.cathNo ? "Cath " + K.cathNo : "", K.vendor].filter(Boolean).join(" · "))}</small>
           <span class="chktcount">${K.busy ? `<i>${esc2(K.localMsg || "Reading…")}</i>` : K.pick ? "" : `<em class="g">${chkIc("check")}${ok}</em><em class="r">${chkIc("x")}${bad}</em>`}</span></div>
-        <button class="linkbtn" onclick="event.stopPropagation();billSt().chkTray.splice(${i},1);render()" aria-label="Remove">${chkIc("x")}</button></div>`;
+        <button class="linkbtn" onclick="event.stopPropagation();billSt().chkTray.splice(${i},1);billRender()" aria-label="Remove">${chkIc("x")}</button></div>`;
     }).join("")}</div></div>`;
 }
-function chkTrayOpen(i) { const B = billSt(), K = (B.chkTray || [])[i]; if (!K) return; B.chk = K; if (K.pick) B.chkP = null; render(); }
+function chkTrayOpen(i) { const B = billSt(), K = (B.chkTray || [])[i]; if (!K) return; B.chk = K; if (K.pick) B.chkP = null; billRender(); }
 function chkTrayDone(K) { const B = billSt(); if (B.chkTray) B.chkTray = B.chkTray.filter(function (x) { return x !== K; }); }
 
 /* ---- what was billed and used for this patient, beside the check ---- */
@@ -19699,7 +19835,7 @@ function chkSideHtml(K) {
       ${used.map(function (d) { return `<div class="chksrow"><span>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${d.ox ? " · Ox" : ""}</span><small>${esc2([d.by, billDateShort(d.t)].filter(Boolean).join(", "))}</small></div>`; }).join("") || `<p class="hint">Nothing entered under Actually used.</p>`}</section>
     <div class="btns"><button class="b" onclick="chkOpenCase()">${chkIc("file")}Open the case page</button></div></div>`;
 }
-function chkSidePop(full) { const B = billSt(); B.chkSide = full === "close" ? "" : full ? "full" : "pop"; render(); }
+function chkSidePop(full) { const B = billSt(); B.chkSide = full === "close" ? "" : full ? "full" : "pop"; billRender(); }
 /* the case page itself (Actually used and Billed, editable), with a way back to the bill */
 function chkOpenCase() {
   const B = billSt(), K = B.chk; if (!K) return;
@@ -19707,10 +19843,10 @@ function chkOpenCase() {
   B.chkBack = K; B.chkSide = "";
   B.caseKey = c.key; B.adding = false; B.matOpen = false; B.matU = null; B.matB = null;
   B.chk = null; B.view = "case";
-  render();
+  billRender();
   try { window.scrollTo(0, 0); } catch (e) {}
 }
-function chkBackToBill() { const B = billSt(); if (!B.chkBack) return; B.chk = B.chkBack; B.chkBack = null; B.view = "check"; render(); }
+function chkBackToBill() { const B = billSt(); if (!B.chkBack) return; B.chk = B.chkBack; B.chkBack = null; B.view = "check"; billRender(); }
 
 /* ---- the correction text: one coloured box per vendor; tap the bills to combine them into one message, the rest go one by one; every message can be edited, copied or opened in WhatsApp ---- */
 function chkComposeOpen(ks) {
@@ -19727,7 +19863,7 @@ function chkComposeOpen(ks) {
     V.idx.push(i); V.join[i] = true;
   });
   B.chkCompose = C;
-  render();
+  billRender();
 }
 function chkWho(K) { return (K.patient || "") + (K.cathNo || K.ptcaNo ? " (" + [K.cathNo || chkCathOf(K.ptcaNo) ? "Cath " + (K.cathNo || chkCathOf(K.ptcaNo)) : "", chkPtcaOf(K.ptcaNo) ? "PTCA AP" + chkPtcaOf(K.ptcaNo) : ""].filter(Boolean).join(", ") + ")" : "") + (K.procDate ? ", procedure " + techDate(K.procDate) : ""); }
 function chkFlagLine(f) {
@@ -19767,23 +19903,23 @@ function chkVJoin(vi, i, on) {
   if (i == null) V.idx.forEach(function (k) { V.join[k] = on; }); else V.join[i] = on == null ? !V.join[i] : on;
   if (V.comb != null && V.combSig !== chkVJoined(V).join(",")) { V.comb = null; billToast("The combined message was rebuilt for the bills now ticked.", false); }
   Object.keys(C.copied).forEach(function (k) { if (k.indexOf(vi + ":") === 0) delete C.copied[k]; });
-  render();
+  billRender();
 }
 function chkVEdit(vi, key) {
   const C = billSt().chkCompose, k = vi + ":" + key;
-  C.edit[k] = !C.edit[k]; render();
+  C.edit[k] = !C.edit[k]; billRender();
   if (C.edit[k]) setTimeout(function () { const t = document.getElementById("chkT" + vi + "_" + key); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 30);
 }
 function chkVWa(vi, key) {
   const C = billSt().chkCompose, V = C.vend[vi];
   window.open(billWa(V.name, chkVText(vi, key)), "_blank", "noopener");
-  C.copied[vi + ":" + key] = true; render();
+  C.copied[vi + ":" + key] = true; billRender();
 }
 function chkComposeHtml() {
   const B = billSt(), C = B.chkCompose; if (!C) return "";
   const saved = C.items.every(function (x) { return x.K.id && x.K.state === "correction" && !x.K.dirty; });
   const nMsg = C.vend.reduce(function (s, V) { return s + chkVMsgs(V).length; }, 0);
-  let h = `<div class="chkcompose"><div class="chkchd"><b>${chkIc("send")}Corrections to send</b><button class="b icon" onclick="billSt().chkCompose=null;render()" aria-label="Close">${chkIc("x")}</button></div>
+  let h = `<div class="chkcompose"><div class="chkchd"><b>${chkIc("send")}Corrections to send</b><button class="b icon" onclick="billSt().chkCompose=null;billRender()" aria-label="Close">${chkIc("x")}</button></div>
     <p class="hint" style="margin-top:0">${C.vend.length > 1 ? C.vend.length + " vendors, " : ""}${nMsg} message${nMsg === 1 ? "" : "s"}. Tap a bill to put it in the combined message or send it on its own. Edit if needed, then copy and paste in the vendor's WhatsApp chat.</p>`;
   h += C.vend.map(function (V, vi) {
     const v = billVendor(V.name), wa = !!(v && v.phone), msgs = chkVMsgs(V), allIn = V.idx.every(function (i) { return V.join[i]; }), noneIn = V.idx.every(function (i) { return !V.join[i]; });
@@ -19805,7 +19941,7 @@ function chkComposeHtml() {
     }).join("");
     return b + `</div>`;
   }).join("");
-  h += `<div class="chkfoot">${saved ? `<span class="hint" style="margin:0">Saved as “Correction asked”.</span><button class="b" onclick="billSt().chkCompose=null;render()">Done</button>`
+  h += `<div class="chkfoot">${saved ? `<span class="hint" style="margin:0">Saved as “Correction asked”.</span><button class="b" onclick="billSt().chkCompose=null;billRender()">Done</button>`
     : `<button class="b chkflag" onclick="chkComposeSave()" ${B.chkBusy ? "disabled" : ""}>${chkIc("check")}Sent — save as “Correction asked”${C.items.length > 1 ? " (" + C.items.length + " bills)" : ""}</button>`}</div></div>`;
   return h;
 }
@@ -19816,7 +19952,7 @@ async function chkCopy(key, text) {
   }
   const C = billSt().chkCompose; if (C) C.copied[key] = ok;
   billToast(ok ? "Copied. Paste it in the vendor's WhatsApp chat." : "Could not copy: select the text and copy it by hand.", !ok);
-  render();
+  billRender();
 }
 /* each bill saved as flagged, with the message it went in */
 async function chkComposeSave() {
@@ -19836,7 +19972,7 @@ async function chkComposeSave() {
     B.chkShow = "correction";
     billToast(n + " bill" + (n === 1 ? "" : "s") + " saved as “Correction asked”.", false);
   }
-  render();
+  billRender();
 }
 function cathClip(t, n) { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
 
@@ -19865,10 +20001,10 @@ function billVendorsHtml() {
     return `<div class="billvend"><b>${title}</b><div class="row"><label class="fld" style="flex:1 1 150px"><span>Vendor's name</span><input value="${esc2(f.name)}" oninput="billSt().vform.name=this.value"></label>
       <label class="fld" style="flex:1 1 150px"><span>WhatsApp number</span><input inputmode="tel" value="${esc2(f.phone)}" placeholder="98xxxxxxxx" oninput="billSt().vform.phone=this.value"></label></div>
       ${f.was ? `<p class="hint" style="margin:0">A new name carries this vendor's open requests and products with it.</p>` : ""}
-      <div class="btns"><button class="b primary" onclick="billVendorSave()" ${B.busy ? "disabled" : ""}>Save</button><button class="b" onclick="billSt().vform=null;render()">Cancel</button></div></div>`;
+      <div class="btns"><button class="b primary" onclick="billVendorSave()" ${B.busy ? "disabled" : ""}>Save</button><button class="b" onclick="billSt().vform=null;billRender()">Cancel</button></div></div>`;
   };
   if (f && !f.was) h += form("New vendor");
-  else if (!f) h += `<div class="btns"><button class="b primary" onclick="billSt().vform={name:'',phone:'',was:''};render()">+ Add a vendor</button></div>`;
+  else if (!f) h += `<div class="btns"><button class="b primary" onclick="billSt().vform={name:'',phone:'',was:''};billRender()">+ Add a vendor</button></div>`;
   if (!vs.length) h += `<p class="hint">No vendors yet.</p>`;
   return h + `<div class="billgrid">` + vs.map(function (v, i) {
     if (f && f.was === v.name) return form("Change " + esc2(v.name));
@@ -19876,10 +20012,10 @@ function billVendorsHtml() {
     return `<div class="billvend"><div class="billcasehd"><b>${esc2(v.name)}</b><span>${v.phone ? esc2(v.phone) : "no WhatsApp number"} · <button class="linkbtn" onclick="billVendorEdit(${i})">Change name or number</button></span></div>
       <div class="billlbl">Brands</div>
       <div class="billchips">${ps.length ? ps.map(function (p) { return `<span class="billchip on">${esc2(p)}</span>`; }).join("") : `<span class="hint">None linked yet.</span>`}</div>
-      ${B.linkOf === v.name ? billVendorBrandsHtml(v, i) : `<div class="btns"><button class="b" onclick="billSt().linkOf='${esc2(v.name).replace(/'/g, "")}';billSt().linkKind='balloon';render()">+ Link brands</button></div>`}
+      ${B.linkOf === v.name ? billVendorBrandsHtml(v, i) : `<div class="btns"><button class="b" onclick="billSt().linkOf='${esc2(v.name).replace(/'/g, "")}';billSt().linkKind='balloon';billRender()">+ Link brands</button></div>`}
       ${ps.length ? (B.unlinkOf === v.name ? `<div class="billunlink"><label class="fld" style="flex:1 1 200px"><span>Unlink which brand from ${esc2(v.name)}?</span><select id="billUnl${i}"><option value="">Choose…</option>${ps.map(function (p, j) { return `<option value="${j}">${esc2(p)}</option>`; }).join("")}</select></label>
-        <div class="btns"><button class="b" onclick="billUnlink(${i})" ${B.busy ? "disabled" : ""}>Unlink</button><button class="b" onclick="billSt().unlinkOf='';render()">Cancel</button></div></div>`
-        : `<p class="hint" style="margin:6px 0 0"><button class="linkbtn" onclick="billSt().unlinkOf='${esc2(v.name).replace(/'/g, "")}';render()">Unlink a brand…</button></p>`) : ""}</div>`;
+        <div class="btns"><button class="b" onclick="billUnlink(${i})" ${B.busy ? "disabled" : ""}>Unlink</button><button class="b" onclick="billSt().unlinkOf='';billRender()">Cancel</button></div></div>`
+        : `<p class="hint" style="margin:6px 0 0"><button class="linkbtn" onclick="billSt().unlinkOf='${esc2(v.name).replace(/'/g, "")}';billRender()">Unlink a brand…</button></p>`) : ""}</div>`;
   }).join("") + `</div>`;
 }
 /* 14.02: the brands a vendor sends, chosen by tapping — by type, the way they are in the stock list */
@@ -19890,20 +20026,20 @@ function billVendorBrandsHtml(v, i) {
   const owner = {}; (B.data.vendors || []).forEach(function (x) { billProducts(x).forEach(function (p) { owner[n(p)] = x.name; }); });
   const brands = []; billMatItemsAll().filter(function (x) { return x.kind === kind; }).forEach(function (x) { if (brands.indexOf(x.brand) < 0) brands.push(x.brand); });
   return `<div class="billlinkbox"><div class="billlbl">Tap a brand to link it to ${esc2(v.name)}</div>
-    <div class="billchips billkinds">${kinds.map(function (k) { return `<button type="button" class="billchip${kind === k.kind ? " pick" : ""}" style="--kc:${k.color}" onclick="billSt().linkKind='${k.kind}';render()">${esc2(k.label)}</button>`; }).join("")}</div>
+    <div class="billchips billkinds">${kinds.map(function (k) { return `<button type="button" class="billchip${kind === k.kind ? " pick" : ""}" style="--kc:${k.color}" onclick="billSt().linkKind='${k.kind}';billRender()">${esc2(k.label)}</button>`; }).join("")}</div>
     <div class="billchips" style="margin-top:6px">${brands.sort().map(function (b) {
       const who = owner[n(b)];
       if (who === v.name) return `<span class="billchip on">✓ ${esc2(b)}</span>`;
       return `<button type="button" class="billchip" onclick="billLink(${i},${JSON.stringify(b).replace(/"/g, "&quot;")})" ${B.busy ? "disabled" : ""}>+ ${esc2(b)}${who ? ` <small>(${esc2(who)})</small>` : ""}</button>`;
     }).join("") || `<span class="hint">None of this type on the stock list.</span>`}</div>
     <div class="row alignend" style="margin-top:6px"><label class="fld" style="flex:1 1 200px"><span>Or type a brand</span><input id="billLink${i}" list="billProds" placeholder="e.g. NC Rockstar" onkeydown="if(event.key==='Enter')billLink(${i})"></label>
-      <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button><button class="b" onclick="billSt().linkOf='';render()">Done</button></div></div>`;
+      <button class="b" onclick="billLink(${i})" ${B.busy ? "disabled" : ""}>Link</button><button class="b" onclick="billSt().linkOf='';billRender()">Done</button></div></div>`;
 }
-function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, was: v.name }; render(); }
+function billVendorEdit(i) { const v = (billSt().data.vendors || [])[i]; if (!v) return; billSt().vform = { name: v.name, phone: v.phone, was: v.name }; billRender(); }
 function billVendorSave() {
   const f = billSt().vform; if (!f) return;
   if (!String(f.name || "").trim()) { billToast("Type the vendor's name.", true); return; }
-  billSave({ op: "vendor", name: f.name, phone: f.phone, was: f.was }).then(function (ok) { if (ok) { billSt().vform = null; render(); } });
+  billSave({ op: "vendor", name: f.name, phone: f.phone, was: f.was }).then(function (ok) { if (ok) { billSt().vform = null; billRender(); } });
 }
 function billLink(i, brand) {
   const v = (billSt().data.vendors || [])[i], el = document.getElementById("billLink" + i);
@@ -19921,7 +20057,7 @@ function billUnlink(i) {
   const v = (billSt().data.vendors || [])[i], el = document.getElementById("billUnl" + i); if (!v || !el || el.value === "") return;
   const p = billProducts(v)[Number(el.value)]; if (!p) return;
   if (!confirm("Unlink " + p + " from " + v.name + "? New requests for " + p + " will then need a vendor picked by hand.")) return;
-  billSave({ op: "link", vendor: v.name, product: p, on: false }).then(function (ok) { if (ok) { billSt().unlinkOf = ""; render(); } });
+  billSave({ op: "link", vendor: v.name, product: p, on: false }).then(function (ok) { if (ok) { billSt().unlinkOf = ""; billRender(); } });
 }
 
 /* the reminder at the top of the technicians' page, whatever tab is open */
