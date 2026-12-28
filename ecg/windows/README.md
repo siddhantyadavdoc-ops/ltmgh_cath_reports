@@ -2,8 +2,14 @@
 
 The ECG machine (EDAN SE-1200 Express, device 3600555) sends its ECGs by FTP over the Ethernet cable.
 This PC receives them, decodes the 12-lead waveforms and values, and moves everything to Google Drive when
-the cable is back on the hospital network. Status: running on the ICU PC since 11 Dec 2026 (SION-DESKI5-165). This folder holds the **current version (16 Dec 2026,
-site release 13.96)**: use it as it is when setting up a new PC; no other copy is needed.
+the cable is back on the hospital network. Status: running on the ICU PC since 11 Dec 2026 (SION-DESKI5-165). This folder holds the **current version (28 Dec 2026)**: use it as it is when setting up a new PC; no other copy is needed.
+
+## What changed in the 28 Dec 2026 version
+- **Warns when ECGs arrive as DAT files.** Only PDFs can be uploaded; DAT files used to wait in the outbox for ever while the
+  status said "0 waiting". Now, a minute after a transmission that brought DAT files without their PDFs, a message appears on
+  the PC's screen, the log has a WARNING line, and the status file carries `upload.waiting_dat` (DAT ECGs with no PDF).
+  What to do: set the ECG machine's File setup to **PDF** and send the ECGs again. Once the PDF of an ECG is uploaded,
+  its DAT leaves the outbox too.
 
 ## What changed in the 16 Dec 2026 version (13.96)
 - **Start-up grace:** for the first 10 minutes after the PC starts, a failed upload attempt is not reported as a problem
@@ -17,7 +23,7 @@ site release 13.96)**: use it as it is when setting up a new PC; no other copy i
 1. Copy this folder (without `test/`) to the new PC. 2. Run `setup_windows.ps1` as Administrator (below).
 3. `python C:\ECG\app\ecg_win.py --set-upload` and paste the web-app URL and the edit key (typed on that PC only).
 4. Set the ECG machine's Transmission screen (Server IP = that PC's second address; each machine its own Local IP, e.g. .135 ICU, .136 ward).
-5. Send one ECG, check the log shows `ok`, then `check_link.ps1`; the page's PC line should show the new PC within 10 minutes.
+5. Check the machine's File setup says **PDF**, not DAT. Send one ECG, check the log shows `ok` and a `.pdf` name, then `check_link.ps1`; the page's PC line should show the new PC within 10 minutes.
 
 ## Before you start
 - Needs: administrator rights on this PC, Python 3.10+ (python.org, tick "Add python.exe to PATH"),
@@ -112,6 +118,7 @@ Tests (Python 3.10+; node for the upload test):
 - `python test/test_keep_awake.py` — Windows kept awake while the machine sends (Windows call simulated)
 - `python test/test_startup.py` — start-up grace, offline retry, batch spacing
 - `python test/test_status_report.py` — status posted to the registry; a failed post changes nothing
+- `python test/test_dat_warning.py` — one warning per transmission of DAT files; none when the PDFs came too
 - `python test/test_failing_since.py` — the status reports since when uploads fail
 - `python test/test_upload.py <folder of sample ECGs> <ST reference CSV>` — the uploader against the real
   ECG.gs (in the Apps Script simulator, `test/server.js`). Sample ECGs are patient data: keep them outside the repository.

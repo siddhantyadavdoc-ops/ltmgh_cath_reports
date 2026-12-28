@@ -12,6 +12,8 @@ One program, two jobs:
      outbox by date together with the original, and archived locally.
   3. If drive_folder is set (Google Drive for desktop), the outbox is moved there whenever that
      folder exists, i.e. when the PC is back on the hospital network with Drive running.
+     A DAT holds no readable waveform, so it is never uploaded: when DAT files arrive without a PDF of
+     the same ECG, a message appears on this PC's screen, and the log and the status say how many.
   4. If [upload] url and key are set (python ecg_win.py --set-upload), every upload_minutes the outbox
      is sent straight to the scanner's registry (ecg_upload.py). That replaces step 3.
 
@@ -61,6 +63,7 @@ SEEN_FILE = os.path.join(STATE, 'seen_sha1.txt')
 seen = set(open(SEEN_FILE).read().split()) if os.path.exists(SEEN_FILE) else set()
 counts = {'ok': 0, 'duplicate': 0, 'error': 0}
 ftp_info = {'last_login': '', 'last_file': ''}
+dat_info = {'new': set(), 'last': 0.0}      # DAT ECGs received since the last warning, and when the last one came
 up_info = {'held': 0, 'held_list': [], 'failing_since': '', 'last_error': '', 'last_ok': '', 'last_try': '', 'state': 'off' if not (UP_URL and UP_KEY) else 'waiting', 'sent': 0, 'failed': 0, 'left': None}
 
 # ------------------------------------------------------------------ watcher
@@ -79,6 +82,8 @@ def day_of(name, decoded):
 
 def handle(path):
     name = os.path.basename(path)
+    if name.lower().endswith('.dat'):              # also when it is a duplicate: the machine is still set to DAT
+        dat_info['new'].add(name); dat_info['last'] = time.time()
     sha = ecg_decode.sha1(path)
     if sha in seen:
         dup = os.path.join(ARCHIVE, '_duplicates'); os.makedirs(dup, exist_ok=True)
@@ -112,6 +117,45 @@ def handle(path):
         f.write(sha + '\n')
     log.info('ok %s -> %s%s', name, day, ' (decode error)' if err else '')
     return 'ok'
+
+# ------------------------------------------------------------------ DAT files: received, but they cannot be uploaded
+DAT_QUIET_S = 60         # warn once per transmission: a minute after its last DAT file, not once per ECG
+
+def has_pdf(name):
+    """Has the PDF of this ECG come too? Every PDF received stays in the archive for keep_days."""
+    return os.path.exists(os.path.join(ARCHIVE, day_of(name, None), os.path.splitext(name)[0] + '.pdf'))
+
+def dat_only():
+    """The DAT files in the outbox whose ECG has not come as a PDF."""
+    return [f for _, _, fs in os.walk(OUTBOX) for f in fs if f.lower().endswith('.dat') and not f.startswith('.') and not has_pdf(f)]
+
+def show_message(text):
+    """A message box on this PC's screen. It waits for OK in its own thread, so receiving and uploading go on."""
+    try:
+        import ctypes
+        box = ctypes.windll.user32.MessageBoxW
+    except Exception:
+        return False                   # not Windows (tests)
+    if any(t.name == 'dat-message' for t in threading.enumerate()):
+        return False                   # the last message is still on the screen
+    MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST = 0x30, 0x10000, 0x40000
+    threading.Thread(target=box, args=(None, text, 'ECG receiver', MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST),
+                     name='dat-message', daemon=True).start()
+    return True
+
+def warn_dat():
+    """Once a transmission is over: if it brought DAT files without their PDFs, say so. Returns how many."""
+    if not dat_info['new'] or time.time() - dat_info['last'] < DAT_QUIET_S:
+        return 0
+    n = sum(1 for f in dat_info['new'] if not has_pdf(f))
+    dat_info['new'].clear()
+    if not n:
+        return 0
+    log.warning('%d ECGs came as DAT files, which cannot be uploaded: set the ECG machine to PDF and send them again', n)
+    show_message(f'{n} ECG{"" if n == 1 else "s"} came from the ECG machine as DAT files. DAT files cannot be uploaded.\n\n'
+                 'On the ECG machine, open File setup and change the format to PDF. Then send the ECGs again.')
+    write_status()
+    return n
 
 def flush_outbox():
     """Move finished outbox files into the Drive folder when it is reachable."""
@@ -225,7 +269,8 @@ def status_dict():
           'ftp_last_login': ftp_info['last_login'], 'ftp_last_file': ftp_info['last_file'],
           'waiting_in_incoming': sum(1 for r, _, fs in os.walk(INCOMING) for f in fs),
           'waiting_for_drive': waiting if DRIVE else None, 'disk_free_gb': round(du.free / 1e9, 1),
-          'upload': dict(up_info, waiting_in_outbox=sum(1 for r, _, fs in os.walk(OUTBOX) for f in fs if f.endswith('.pdf.json')))}
+          'upload': dict(up_info, waiting_in_outbox=sum(1 for r, _, fs in os.walk(OUTBOX) for f in fs if f.endswith('.pdf.json')),
+                         waiting_dat=len(dat_only()))}
     return st
 
 def write_status():
@@ -288,6 +333,7 @@ def watch_loop():
                         except Exception:
                             counts['error'] += 1
                             log.error('failed %s: %s', p, traceback.format_exc(limit=2))
+            warn_dat()
             flush_outbox()
             if UP_URL and UP_KEY and time.time() >= next_up:
                 next_up = time.time() + try_upload()
