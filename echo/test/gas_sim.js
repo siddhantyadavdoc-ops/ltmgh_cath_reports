@@ -121,6 +121,8 @@ function makeSim(opts) {
           setValue: (v) => { setCell(r, c, v); return rg; },
           setNumberFormat: (f) => { each((rr, cc) => setFmt(rr, cc, f)); return rg; },
           setNumberFormats: (fs2) => { each((rr, cc, i, j) => setFmt(rr, cc, fs2[i][j])); return rg; },
+          setNote: (t) => { sh.notes = sh.notes || {}; sh.notes[r + ":" + c] = t; return rg; }, setBackground: () => rg,
+          getNotes: () => [Array.from({ length: nc }, (_, j) => (sh.notes || {})[r + ":" + (c + j)] || "")],
           clearContent: () => { each((rr, cc) => { if (sh.cells[rr - 1]) sh.cells[rr - 1][cc - 1] = ""; }); return rg; },
           createTextFinder: (text) => {
             let entire = false, mcase = false, pos = -1;

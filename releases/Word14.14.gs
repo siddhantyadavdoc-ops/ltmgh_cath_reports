@@ -1,12 +1,13 @@
 /* ============================================================
    14.14 — corrected Word files
    The app reads a resident's corrected Word report and saves the case with the
-   ordinary "append". Five columns of the case's own row belong to it; Code.gs
+   ordinary "append". Six columns of the case's own row belong to it; Code.gs
    keeps them when the case is saved again from the app:
      Word corrected     when
      Word corrected by  which resident ("Saved by" stays the typist)
      Word file saved    when the file was last saved in Word
-     Word changes without a field   wording changed in Word that no field holds
+     Word changes (typed → Word)    each changed field: before, after, who, when
+     Word wording without a field   wording changed in Word that no field holds
      Word report text   the file's whole text, word for word
    The typing PCs' program (word/watcher) sends corrected files to the "Word files"
    tab and a Drive folder (wordKnown, wordInbox); the open app takes them from
@@ -16,7 +17,7 @@
    learning) and puts the resident's version into the case's labels.json, so a
    training set holds: page photos, as scanned, as typed, as corrected.
    ============================================================ */
-var WORD_COLS = ["Word corrected", "Word corrected by", "Word file saved", "Word changes without a field", "Word report text"];
+var WORD_COLS = ["Word corrected", "Word corrected by", "Word file saved", "Word changes (typed \u2192 Word)", "Word wording without a field", "Word report text"];
 
 function wordLog_(req) {
   var acc = cathStr_(req.accId, 80), known = /^[bp]:/.test(acc), left = Array.isArray(req.left) ? req.left.slice(0, 60) : [];
@@ -103,4 +104,30 @@ function wordMark_(req) {
   var W = wordRows_(), r = W.rows.filter(function (x) { return x.sha === sha; })[0]; if (!r) return { marked: false };
   W.sh.getRange(r.at, 6, 1, 4).setValues([[st, cathStr_(req.caseNo, 40), cathStr_(req.note, 200), cathStr_(req.by, 60)]]);
   return { marked: true };
+}
+
+/* ---------- showing what came from Word ----------
+   The value itself stays clean (11.5, not "11.5*"): the * is only the cell's
+   number format. Numbers and dates that are searched for get no *, as the
+   search reads what the cell shows. */
+function wordMarks_(sh, at, have, marks) {
+  var notes = sh.getRange(at, 1, 1, have.length).getNotes()[0];
+  notes.forEach(function (n, i) { if (/^\* From Word/.test(n)) sh.getRange(at, i + 1).setNote("").setBackground(null).setNumberFormat("General"); });
+  (Array.isArray(marks) ? marks : []).slice(0, 150).forEach(function (m) {
+    var c = have.indexOf(String(m && m.h || "")); if (c < 0) return;
+    var r = sh.getRange(at, c + 1), v = r.getValue();
+    r.setNote("* From Word\n" + String(m.note || "").slice(0, 2000)).setBackground("#fff2b3");
+    if (/\bNo\b|^Name$|Date|JSON/i.test(m.h)) return;
+    if (typeof v === "number") { var d = (String(v).split(".")[1] || "").length; r.setNumberFormat("0" + (d ? "." + new Array(d + 1).join("0") : "") + '"*"'); }
+    else if (typeof v === "string" && v) r.setNumberFormat('@"*"');
+  });
+}
+/* one line for every change ever taken from a Word file; nothing here is overwritten */
+var WORD_LEDGER = "Word changes", WORD_LEDGER_HEAD = ["Written", "Type", "Case", "Name", "What", "Typed", "Word file", "Typed by", "Changed by", "Word file saved", "How it came", "File", "Note"];
+function wordLedger_(rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  var sh = sheet(WORD_LEDGER, WORD_LEDGER_HEAD), n = WORD_LEDGER_HEAD.length;
+  var v = rows.slice(0, 200).map(function (r) { var o = []; for (var i = 0; i < n; i++) o.push(String(r && r[i] != null ? r[i] : "").slice(0, 2000)); return o; });
+  var at = sh.getLastRow() + 1; if (at + v.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), v.length + 200);
+  sh.getRange(at, 1, v.length, n).setNumberFormat("@").setValues(v);
 }

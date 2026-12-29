@@ -190,11 +190,34 @@ function pageHelpers() {
     S.cfg.userName = ""; await wcAuto(true);
     const auto = [Object.assign({}, st), T.rows[0].o.blood.hb, T.rows[0].by, T.rows[2].o.proc.targets[0].stents[0].size, T.marks.b.note, T.marks.c.note, !!T.rows[1].text, T.rows[1].by || "", S.word.wait];
     S.cfg.userName = "Dr Resident Test"; await wcReview(); const items = S.word.items.map((x) => x.q + ":" + x.state).sort();
-    const b = S.word.items.find((x) => x.q === "b"); wcSure(b.id); await wcSave(b.id); const c = S.word.items.find((x) => x.q === "c"); await wcIgnore(c.id);
-    window.fetch = old; return { auto, items, end: [st.b, st.c, T.rows[2].o.proc.targets[0].stents[0].size, T.rows[2].by], gemini: LOG.filter((x) => /batch|gemini/i.test(x.action)).length };
+    const c = S.word.items.find((x) => x.q === "c"); await wcIgnore(c.id);
+    window.fetch = old; return { auto, items, end: [st.c, wcMarks(T.rows[2].o).f.map((x) => [x.was, x.now, x.ck])], gemini: LOG.filter((x) => /batch|gemini/i.test(x.action)).length };
   });
-  eq(r.auto, [{ a: "done", b: "needs a person", c: "needs a person", d: "done" }, "11.5", "Dr Kiran R (Typing PC 1)", "2.75x24", "Stent details changed", "downloaded before version 14.14", true, "", 2], "clear corrections saved, stents and old files held, an unchanged file's text kept");
-  eq([r.items, r.end, r.gemini], [["b:ready", "c:ready"], ["done", "ignored", "3.0x24", "Dr Resident Test (Typing PC 1)"], 0], "a person finishes the rest");
+  eq(r.auto, [{ a: "done", b: "done", c: "needs a person", d: "done" }, "11.5", "Dr Kiran R (Typing PC 1)", "3.0x24", "1 values changed, 0 kept as text", "downloaded before version 14.14", true, "", 1], "every matched file goes in, an old file is held, an unchanged file's text kept");
+  eq([r.items, r.end, r.gemini], [["c:ready"], ["ignored", [["2.75x24", "3.0x24", 1]]], 0], "the stent waits for the sticker check, the old file for a person");
+
+  console.log("== what came from Word, shown");
+  r = await p.evaluate(async () => {
+    const o = T.ptca(), LEFT = "Patient had slow flow, treated, then stable"; let P = o; const rd = (u) => wcReadFile(u, "x.docx");
+    const u1 = await T.edit(T.build("PTCA", o), [["2.75x24", "3.0x24", "all"], ["Patient asymptomatic and stable", LEFT]], { add: [["Patient asymptomatic", "Review after 2 weeks with ECG"]] }).catch(() => null) || await T.edit(T.build("PTCA", o), [["2.75x24", "3.0x24", "all"], ["Patient asymptomatic and stable", LEFT]]);
+    const apply = (P, f, before, at) => { const q = wcCompare(f, "PTCA", P, before); let n = P; q.changes.forEach((c) => { n = wcWith(n, c.p, c.now); }); n = JSON.parse(JSON.stringify(n)); n._word = { log: wcLog(n).concat([{ at, by: "Dr A", saved: at, from: "sent by PC 1", f: q.changes.map((c) => ({ p: c.path, was: c.was, now: c.now })), t: q.left.map((x) => ({ was: x.was, now: x.now, after: x.after })) }]) }; return [n, q]; };
+    const f1 = await rd(u1), [P1, q1] = apply(P, f1, "", "2030-02-05 11:10");
+    const again = wcCompare(f1, "PTCA", P1, f1.text), body = (await rd(T.build("PTCA", P1))), same = wcCompare(body, "PTCA", P1, f1.text);
+    // the marked report, corrected once more: on the starred value itself
+    const u2 = await T.edit(T.build("PTCA", P1), [["3.0x24", "3.5x24", "all"], ["slow flow, treated", "no reflow, treated"]]), f2 = await rd(u2), [P2, q2] = apply(P1, f2, f1.text, "2030-02-06 09:00");
+    const m = wcMarks(P2), flat = (t, o) => wcDocXml(t, o).replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, ""), txt = flat("PTCA", P2), rec = ptcaRecord(P2); wcRow(rec, P2);
+    P2.proc.targets[0].stents[0].size = "2.5x24"; const m3 = wcMarks(P2); S.cfg.wordStars = false; const plain = flat("PTCA", P2); S.cfg.wordStars = true;
+    const D = T.cag(); D._word = { log: [{ at: "2030-02-05 11:20", by: "Dr A", saved: "", f: [{ p: "blood.hb", was: "13", now: "12.5" }, { p: "exam.pulse", was: "80", now: "82" }], t: [{ was: "", now: "Review in 2 weeks", after: wcRender("CAG", T.cag()).find((a) => /Aggressive control/.test(a.t)).t }] }] };
+    const addT = flat("CAG", D); const marks = wcCellMarks(caseRecord(D)).map((x) => x.h);
+    S.edit = null; S.batchCase = null; S.D = D; S.step = "review"; S.word.items = []; render();
+    return { n1: [q1.changes.length, q1.left.length], again: [again.changes.length, again.left.length], same: [same.edits], n2: [q2.changes.map((c) => c.was + ">" + c.now), q2.left.length],
+      m: [m.f.map((x) => x.was + ">" + x.now), m.t.length, /asymptomatic/.test(m.t[0].was) && /no reflow/.test(m.t[0].now)], doc: [/3\.5x24\*/.test(txt), /then\* stable/.test(txt), /typed: 2\.75x24/.test(txt), /Dr A, 6 Feb 2030, 09:00/.test(txt)], col: rec.fields.filter((x) => /typed →|wording/.test(x[0])).map((x) => x[1].length > 20),
+      later: m3.f.length, plain: /\*/.test(plain) || !/no reflow/.test(plain), added: /Review in 2 weeks\*/.test(addT), marks, dom: [document.querySelectorAll(".wcwas").length, !!document.querySelector(".wchist")] };
+  });
+  const col = await p.evaluate(() => { S.cfg.userName = "Dr X"; const P = T.ptca(); P._word = { log: [{ at: "2030-02-05 11:20", by: "Dr A", saved: "", f: [{ p: "proc.targets.0.stents.0.size", was: "2.5x24", now: "2.75x24", ck: 1 }], t: [] }] }; S.P = P; S.step = "ptcaReview"; const c = () => { const q = appendPayload(ptcaRecord(P)); return /check against the sticker/.test(q.values[q.headers.indexOf(WC_CH_COL)]); }; const a = c(); wcStentOk(); return [a, c(), wcMarks(P).f.length]; });
+  eq(col, [true, false, 1], "the sticker reminder goes when a person has checked it, the change stays marked");
+  console.log("  " + JSON.stringify(r.marks));
+  delete r.marks; eq(r, { n1: [1, r.n1[1]], again: [0, 0], same: [0], n2: [["3.0x24>3.5x24"], 1], m: [["2.75x24>3.5x24"], r.n1[1], true], doc: [true, true, true, true], col: [true, true], later: 0, plain: false, added: true, dom: [2, true] }, "typed value kept through two rounds, stars and list printed, read back clean, dropped when the app changes the value");
   eq(errs, [], "no script errors");
   if (process.env.OUT) for (const t of ["CAG", "PTCA"]) fs.writeFileSync(path.join(process.env.OUT, t + ".docx"), Buffer.from(await p.evaluate((t) => Array.from(T.build(t, t === "PTCA" ? T.ptca() : T.cag())), t)));
   await b.close(); console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

@@ -769,6 +769,9 @@ function appendCase(req) {
 
   if (at) sh.getRange(at, 1, 1, have.length).setValues([row]);
   else sh.appendRow(row);
+  // 14.14 — the cells a resident's Word file changed carry a *, a colour and a note with the typed value
+  try { wordMarks_(sh, at || sh.getLastRow(), have, req.wordMarks); } catch (eM) {}
+  try { wordLedger_(req.wordRows); } catch (eL) {}
 
   // the row the edit came from, when it is not the one just written: gone
   // (checked once more against its numbers right before deleting)
@@ -966,7 +969,7 @@ function listCases() {
         diagram: g(r, DIAGRAM_COL),
         ecg: g(r, "ECG view"),            // 13.84: link written by ECG.gs
         util: g(r, UTIL_COL),
-        wordAt: g(r, "Word corrected"), wordBy: g(r, "Word corrected by"), wordText: g(r, "Word report text") !== "", wordLeft: g(r, "Word changes without a field") !== "",   // 14.14
+        wordAt: g(r, "Word corrected"), wordBy: g(r, "Word corrected by"), wordText: g(r, "Word report text") !== "", wordLeft: g(r, "Word wording without a field") !== "", wordCheck: /check against the sticker/.test(g(r, "Word changes (typed \u2192 Word)")),   // 14.14
       });
     });
   });

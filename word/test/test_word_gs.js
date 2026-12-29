@@ -37,4 +37,11 @@ ok(post("wordFile", { sha }).b64 === b64, "the file comes back unchanged");
 post("wordMark", { sha, status: "needs a person", note: "stent", by: "app" }); ok(post("wordPend", {}).files.length === 1 && post("wordClaim", { max: 0 }).wait === 1, "held for a person");
 post("wordMark", { sha, status: "done", by: "Dr" }); ok(post("wordPend", {}).files.length === 0, "done");
 ["wordKnown", "wordInbox", "wordClaim", "wordPend", "wordFile", "wordMark"].forEach((a) => ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: a, key: "wrong", sha, status: "done", b64 }) } }).getContent()).ok === false, a + " needs the edit key"));
+// marks and the ledger
+save("9020/2030", { "Hb": "11.5", "Pulse": "88" }, null, "MARKED CASE");
+{ const f = { "Name": "MARKED CASE", "CAG No": "9020/2030", "Hb": "11.5", "Saved by": "T" }, q = (m) => post("append", { type: "CAG", year: "2030", headers: Object.keys(f), values: Object.values(f), lesions: [], caseJson: "{}", wordMarks: m, wordRows: m.map((x) => ["t", "CAG", "9020/2030", "MARKED CASE", x.h, "12.5", "11.5"]) });
+  ok(q([{ h: "Hb", note: "typed 12.5" }, { h: "CAG No", note: "n" }]).ok, "marked save"); const sh = X.SpreadsheetApp.getActiveSpreadsheet().getSheetByName("CAG 2030") || X.sheet(X.regSheetName("CAG", "2030"), null), H = X.headersOf(sh), at = sh.getLastRow(), g = () => sh.getRange(at, H.indexOf("Hb") + 1);
+  ok(/typed 12.5/.test(g().getNotes()[0][0]) && String(g().getValue()) === "11.5", "a note, and the value itself stays clean", [g().getNotes(), g().getValue()]);
+  ok(q([{ h: "CAG No", note: "n" }]).ok && list().filter((c) => c.cagNo === "9020/2030").length === 1 && g().getNotes()[0][0] === "", "a mark goes when the change no longer stands; the case is still found");
+  ok(X.sheet("Word changes", null).getLastRow() === 4, "every change stays on the list", X.sheet("Word changes", null).getLastRow()); }
 console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
