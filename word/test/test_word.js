@@ -142,7 +142,7 @@ function pageHelpers() {
     const w = LOG.filter((x) => x.action === "wordLog"), a = LOG.filter((x) => x.action === "append");
     return { st: W.map((x) => x.state), no: T.rows[0].o.cagNo, hb: T.rows[0].o.blood.hb, size: T.rows[2].o.proc.targets[0].stents[0].size, text: [!!T.rows[0].text, /slow flow/.test(T.rows[2].text)], by: [T.rows[0].saved, T.rows[0].by], util: JSON.stringify(a[1].invUse) === JSON.stringify(invUseOf(T.ptca())), log: w.map((x) => [x.accId, x.typist, x.left.length, x.w]), gemini: LOG.filter((x) => /gemini|scan/i.test(x.action)).length };
   });
-  eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [true, true], by: ["Typist One", "Dr Resident Test"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
+  eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [true, true], by: ["Typist One", "No name in bold"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
   r = await p.evaluate(async () => { wcClear(); S.word.items = []; const o = T.rows[2].o; await T.give([[T.build("PTCA", o), "again.docx"]]); return [S.word.items[0].state, wcEmpty(S.word.items[0])]; }); eq(r, ["ready", true], "the corrected case, read again, has nothing new");
 
   console.log("== the button inside the opened report");
@@ -193,7 +193,7 @@ function pageHelpers() {
     const c = S.word.items.find((x) => x.q === "c"); await wcIgnore(c.id);
     window.fetch = old; return { auto, items, end: [st.c, wcMarks(T.rows[2].o).f.map((x) => [x.was, x.now, x.ck])], gemini: LOG.filter((x) => /batch|gemini/i.test(x.action)).length };
   });
-  eq(r.auto, [{ a: "done", b: "done", c: "needs a person", d: "done" }, "11.5", "Dr Kiran R (Typing PC 1)", "3.0x24", "1 values changed, 0 kept as text", "downloaded before version 14.14", true, "", 1], "every matched file goes in, an old file is held, an unchanged file's text kept");
+  eq(r.auto, [{ a: "done", b: "done", c: "needs a person", d: "done" }, "11.5", "No name in bold", "3.0x24", "1 values changed, 0 kept as text", "downloaded before version 14.14", true, "", 1], "every matched file goes in, an old file is held, an unchanged file's text kept");
   eq([r.items, r.end, r.gemini], [["c:ready"], ["ignored", [["2.75x24", "3.0x24", 1]]], 0], "the stent waits for the sticker check, the old file for a person");
 
   console.log("== what came from Word, shown");
@@ -237,14 +237,27 @@ function pageHelpers() {
     const t = document.getElementById("batchLists").textContent, tabs = [...document.querySelectorAll(".tabs .tab")].map((x) => x.textContent).pop();
     return { names, wait, log: D._typ.log.length, h, pop, mk, tab: [tabs, /Waits because: downloaded before/.test(t), /STENT CASE/.test(t)] };
   });
-  eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["Word files2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
+  eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["Word file changes2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
   // unsigned first, then the name made bold: the changes get the name
   r = await p.evaluate(async () => {
     const o = T.cag(); T.rows[0].o = o; S.word.items = []; S.step = "registry"; S.cfg.userName = "X"; const f = await wcReadFile(await T.edit(T.build("CAG", o), [["12.5", "11.5"]]), "a.docx"), c = normCase({ id: "CAG 2030!2", ptype: "CAG", name: o.name, cagNo: o.cagNo });
     const go = async (f) => { const it = { id: ++wcState().seq, q: "q", pc: "PC 1", f, file: "a.docx", auto: true }; await wcLoad(it, c); await wcSave1(it); return wcLog(T.rows[0].o).map((e) => e.by + "/" + e.u); };
     const a = await go(Object.assign({}, f, { savedBy: "User" })), b = await go(Object.assign({}, f, { savedBy: "User", signed: "Dr Saif" })); return [a, b, T.rows[0].by];
   });
-  eq(r, [["User (PC 1)/1"], ["Dr Saif/0"], "Dr Saif"], "a name made bold later stands for the earlier round too");
+  eq(r, [["No name in bold/1"], ["Dr Saif/0"], "Dr Saif"], "a name made bold later stands for the earlier round too");
+  // every change bears a name, and without one there is no editing
+  r = await p.evaluate(async () => {
+    const D = T.cag(), e = (by, u) => ({ at: "2098-02-05 11:20", by, u, saved: "", f: [{ p: "blood.hb", was: "12.5", now: "11.5" }], t: [] }), chip = (src) => [...document.querySelectorAll(".srcb." + src)].map((x) => x.textContent);
+    S.cfg.userName = "Dr Siddhant"; D.blood.hb = "11.5"; D._typ = { scan: "2030-02-05 09:10", log: [{ at: "2030-02-05 10:02", by: "Dr Siddhant", f: [{ p: "exam.pulse", was: "80", now: "82" }] }] }; D._word = { log: [e("Dr Saif", 0)] };
+    S.edit = null; S.batchCase = null; S.D = D; S.step = "review"; render(); const a = [chip("typist"), chip("word"), !!document.getElementById("namelock"), !!document.querySelector("#app [inert]")];
+    D._word = { log: [e("No name in bold", 1)] }; render(); const b = chip("word");
+    const tryOne = async (x, pl) => { try { await sheetApi(x, pl); return "sent"; } catch (e) { return /name first/.test(e.message) ? "refused" : "sent"; } };
+    S.cfg.userName = "typing"; render(); const lock = [!!document.getElementById("namelock"), !!document.querySelector("#app [inert] [data-p]"), await tryOne("batchDraft", {}), await tryOne("list"), await tryOne("append", { wordRows: [] })];
+    S.step = "batch"; render(); lock.push(!!document.getElementById("namelock")); S.step = "settings"; render(); lock.push(!!document.getElementById("namelock"));
+    S.step = "review"; render(); const i = document.getElementById("nameIn"); i.value = "Dr Priya"; i.oninput(); render(); lock.push(document.getElementById("nameIn").value); nameSet(); lock.push(S.cfg.userName, !!document.getElementById("namelock"), !!document.querySelector("#app [inert]"));
+    return { a, b, lock };
+  });
+  eq(r, { a: [["Dr Siddhant"], ["* Dr Saif"], false, false], b: ["* No name in bold"], lock: [true, true, "refused", "sent", "sent", true, false, "Dr Priya", "Dr Priya", false, false] }, "names on the marks; no editing without a name");
   eq(errs, [], "no script errors");
   if (process.env.OUT) for (const t of ["CAG", "PTCA"]) fs.writeFileSync(path.join(process.env.OUT, t + ".docx"), Buffer.from(await p.evaluate((t) => Array.from(T.build(t, t === "PTCA" ? T.ptca() : T.cag())), t)));
   await b.close(); console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
