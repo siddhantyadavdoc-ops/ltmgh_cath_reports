@@ -116,6 +116,30 @@ function pageHelpers() {
   });
   eq(r, ["CAG 2030!2", "CAG 2030!2", "ask:2", "ask:1"], "found by its own number, its file name, else a person picks");
 
+  console.log("== learned from real files (29 Dec 2026)");
+  r = await p.evaluate(() => [["90012030"], ["9001 2030"], ["CATH9002"], ["9003"], ["9001/2030"], ["9004030"], ["9005 AP 999", 1], ["9006/AP-998", 1], ["997 AP-9007", 1], ["9008AP99", 1]].map((x) => wcNoKey(x[0], !!x[1])));
+  eq(r, ["9001", "9001", "9002", "9003", "9001", "", "9005", "9006", "9007", "9008"], "a number is read whichever way it was typed");
+  r = await p.evaluate(() => {
+    const c = (id, name, no, x) => normCase(Object.assign({ id, ptype: "CAG", name, cagNo: no, date: "01/02/30", ipd: "70001" }, x || {}));
+    const f = (name, no, date, ids, file) => ({ type: "CAG", file: file || "x.docx", fileNo: "", stamp: null, now: { name, date, ids, cagNo: no, ptcaNo: "" } }), pick = (x, l) => (wcFind(x, l).pick || {}).id || "";
+    return [pick(f("ASHA TESTCASE", "9001 2030", "", ""), [c("a", "ASHA TESTCASE", "90012030")]),
+      pick(f("ASHA TESTCASE", "9001/2030", "01/02/30", "70001"), [c("a", "ASHA TESTCASE", "12345678", { date: "2030-01-02 00:00:00" })]),      // the Sheet turned the date round
+      pick(f("ASHA TESTCASE", "9001/2030", "09/02/30", "70001"), [c("a", "ASHA TESTCASE", "12345678")]),                                      // another day: a person
+      pick(f("AASHA TASTKASE", "9001/2030", "", "", "MEENA_OLDNAME_9001_2030 (1).docx"), [c("a", "MEENA OLDNAME", "9001/2030")]),             // the name was corrected; the file still has the old one
+      pick(f("RAMESH OTHER", "9001/2030", "", ""), [c("a", "ASHA TESTCASE", "9001/2030")])];                                                 // same number, another person
+  });
+  eq(r, ["a", "a", "", "a", ""], "matched for sure only when number or admission, and name, agree");
+  r = await p.evaluate(() => wcGlue([{ t: "Type III, TIMI III flow. Mid LAD shows 70% stenosis.", c: true }, { t: "Next", c: true }], [{ t: "Type III, TIMI III flow.", c: true }, { t: "Mid LAD shows 80% stenosis.", c: true }, { t: "Next", c: true }]).map((x) => x.t));
+  eq(r, ["Type III, TIMI III flow. Mid LAD shows 80% stenosis.", "Next"], "a sentence broken in two is put together");
+  r = await run("CAG", [["Mid LAD shows 70% stenosis", "Mid LAD shows 80% stenosis with haziness"]], {});
+  ok(r.ch["cag.lad.lesions.1.percent"] && r.ch["cag.lad.lesions.1.percent"][1] === "80" && r.left.length === 1 && /haziness/.test(r.left[0].now), "the number goes into its field, the rest stays as wording", [r.ch, r.left]);
+  r = await run("CAG", [["Chest pain since 4 days", "Chest pain since 4 days,"]], {}); ok(Object.keys(r.ch).length === 0, "a comma changes no value", [r.ch, r.left]);
+  r = await p.evaluate(async () => { const a = T.ptca(), b = T.ptca(); ["lm", "lad", "lcx", "rca", "impression"].forEach((k) => { a.cagr[k] = ""; b.cagr[k] = ""; }); a.cagr.auto = b.cagr.auto = false; Object.assign(b.cagr, { lm: "Normal.", lad: "Mid 90% stenosis.", lcx: "Normal.", rca: "Dominant." });
+    const f = await wcReadFile(await T.edit(T.build("PTCA", b), [], { noStamp: true }), "x.docx"), c = wcCompare(f, "PTCA", a, ""); return [c.obj.cagr.lm, c.obj.cagr.lad, c.obj.cagr.lcx, c.obj.cagr.rca]; });
+  eq(r, ["Normal.", "Mid 90% stenosis.", "Normal.", "Dominant."], "CAG findings typed into a PTCA report go under their own artery");
+  r = await p.evaluate(() => [wcFits("date", "01/02/30", "T) STK (08/02/30", "x T) STK (08/02/30", 2), wcFits("a.percent", "70", "80-85", "shows 80-85%", 6), wcFits("ptcaTo", "Ramus", "Ramu", "to Ramus", 3)]);
+  eq(r, [false, true, false], "a date stays a date, no word is cut in two");
+
   console.log("== the screen, from file to registry");
   await p.evaluate(() => {
     window.LOG = []; S.cfg.sheetUrl = "https://script.google.com/macros/s/x/exec"; S.cfg.editKey = "k"; S.cfg.userName = "Dr Resident Test";
@@ -237,7 +261,7 @@ function pageHelpers() {
     const t = document.getElementById("batchLists").textContent, tabs = [...document.querySelectorAll(".tabs .tab")].map((x) => x.textContent).pop();
     return { names, wait, log: D._typ.log.length, h, pop, mk, tab: [tabs, /Waits because: downloaded before/.test(t), /STENT CASE/.test(t)] };
   });
-  eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["Word file changes2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
+  eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["To check: Word file changes2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
   // unsigned first, then the name made bold: the changes get the name
   r = await p.evaluate(async () => {
     const o = T.cag(); T.rows[0].o = o; S.word.items = []; S.step = "registry"; S.cfg.userName = "X"; const f = await wcReadFile(await T.edit(T.build("CAG", o), [["12.5", "11.5"]]), "a.docx"), c = normCase({ id: "CAG 2030!2", ptype: "CAG", name: o.name, cagNo: o.cagNo });

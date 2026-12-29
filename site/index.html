@@ -854,6 +854,9 @@ body.hasnav #appnav{display:flex}
 .tab.t-yel{background:#fff6cc;border-color:#ecd36a;color:#5c4400}.tab.t-yel.on{background:#e0b400;border-color:#e0b400;color:#2b2100}
 .tab.t-red{background:#fdecec;border-color:#f1aaaa;color:#a61b1b}.tab.t-red.on{background:#c62828;border-color:#c62828;color:#fff}
 .tab.t-blue{background:#e6effc;border-color:#9dbdf0;color:#1a4f9f}.tab.t-blue.on{background:#1f5fc2;border-color:#1f5fc2;color:#fff}
+.dark .tab.t-blue{background:#17305c!important;border-color:#4d86de!important;color:#cfe1ff!important}.dark .tab.t-blue.on{background:#2f74e0!important;border-color:#8db7ff!important;color:#fff!important}
+#wordtab .wtop{background:#e6effc;border:1px solid #9dbdf0;border-left:5px solid #1f5fc2;border-radius:8px;color:#173f80;padding:10px 12px;margin:0 0 12px;line-height:1.45}.dark #wordtab .wtop{background:#17305c;border-color:#4d86de;color:#dbe8ff}
+#wordtab .cardhead .miss{background:#1f5fc2;color:#fff;padding:2px 9px;border-radius:10px}
 .tab.t-blue.on .n,.tab.t-g1.on .n,.tab.t-g2.on .n,.tab.t-yel.on .n,.tab.t-red.on .n{background:rgba(255,255,255,.3);color:inherit}
 .brow .tag{color:#fff;font-size:12px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px}
 .pick.brow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:start;padding:12px 0}
@@ -14687,8 +14690,9 @@ async function wcReadFile(u8, fname) {
   o.now = { name: after(["name"]), date: after(["date"]), ids: after(["ip/op no", "ip no/op no", "ip no"]),
     cagNo: o.type === "CAG" ? after(["cag no"]) : "", ptcaNo: o.type === "PTCA" ? after(["cath no"]) : "" };
   // a CAG file is named NAME_2145_2026.docx: the number it was downloaded under
-  const fm = /_(\d{3,5})_(20\d\d)(?:\D|$)/.exec(String(fname || ""));
-  o.fileNo = o.type === "CAG" && fm ? fm[1] + "/" + fm[2] : "";
+  // older ones NAME_90012030, NAME_9001, NAME_CATH9001
+  const fm = /_(?:CATH?)?4?(\d{4})_?(20\d\d)?(?: ?\(\d+\)| CAG)*\.docx$/i.exec(String(fname || ""));
+  o.fileNo = o.type === "CAG" && fm ? fm[1] + (fm[2] ? "/" + fm[2] : "") : "";
   return o;
 }
 
@@ -14709,25 +14713,46 @@ function wcLev(a, b) {
   for (let i = 1; i <= a.length; i++) { const q = [i]; for (let k = 1; k <= b.length; k++) q[k] = Math.min(p[k] + 1, q[k - 1] + 1, p[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)); p = q; }
   return p[b.length];
 }
+/* The number behind the many ways it is typed: 9001/2030, 90012030, "9001 2030", CATH9001, 9001;
+   for a PTCA the cath number: 9001 AP 999, 9001/AP-999, 999 AP-9001. "" when it cannot be told. */
+function wcNoKey(no, P) {
+  const s = String(no || "").trim();
+  if (P) { const g = (s.match(/\d+/g) || []).filter(function (x) { return x.length === 4; }); return g.length ? g[0] : ""; }
+  const m = /(?:^|\D)(\d{3,5})\D*20\d\d\s*$/.exec(s) || /^\D*(\d{3,5})$/.exec(s);
+  return m ? m[1] : "";
+}
+/* the same day, also when the Sheet has turned 02/11/30 into 11 February */
+function wcSameDay(a, b) {
+  const iso = function (v) { const m = /^\s*(\d{4}-\d\d-\d\d)/.exec(String(v || "")); return m ? m[1] : isoFromLoose(v); }, x = iso(a), y = iso(b); if (!x || !y) return false;
+  return x === y || x === y.replace(/^(\d+)-(\d+)-(\d+)$/, "$1-$3-$2");
+}
+/* NAME_PTCA_03_11_30 (1).docx: the name the case had when the report was downloaded */
+function wcFileName(fname) {
+  return String(fname || "").replace(/\.docx?$/i, "").replace(/[_.]+/g, " ").replace(/\(\d+\)|\b(PTCA|CAG|CHECK|REPORT|CATH|CAT)\d*\b|\d+/gi, " ").replace(/\s+/g, " ").trim();
+}
 function wcFind(f, cases) {
   const list = cases.filter(function (c) { return c.ptype === f.type; }), P = f.type === "PTCA", out = [], seen = {};
-  const names = [f.stamp && f.stamp.name, f.now.name].filter(Boolean);
+  const names = [f.stamp && f.stamp.name, f.now.name, f.stamp ? "" : wcFileName(f.file)].filter(Boolean);
+  const same = function (c) { return names.some(function (n) { return wcNameLike(n, c.name); }) || !!(f.stamp && !f.stamp.name && !c.name); };
   const add = function (c, why, strong) {
     if (seen[c.id]) return; seen[c.id] = 1;
-    const nm = names.some(function (n) { return wcNameLike(n, c.name); }) || (f.stamp && !f.stamp.name && !c.name);
-    out.push({ c: c, why: why, sure: !!(strong && nm) });
+    out.push({ c: c, why: why, sure: !!(strong && same(c)) });
   };
   const byNo = function (no, why) {
     no = String(no || "").trim(); if (!no) return;
-    list.forEach(function (c) { if (P ? c.ptcaNo.replace(/\s/g, "").toUpperCase() === no.replace(/\s/g, "").toUpperCase() : cagNoSame(c.cagNo, no)) add(c, why, true); });
+    const k = wcNoKey(no, P), yr = function (v) { const m = /(20[2-9]\d)\s*$/.exec(v); return m && !P && v.length > 5 ? m[1] : ""; };
+    const eq = function (c) { return P ? c.ptcaNo.replace(/\s/g, "").toUpperCase() === no.replace(/\s/g, "").toUpperCase() : cagNoSame(c.cagNo, no); };
+    list.forEach(function (c) { if (eq(c)) add(c, why, true); });
+    if (k) list.forEach(function (c) { const v = P ? c.ptcaNo : c.cagNo; if (wcNoKey(v, P) === k && (!yr(v) || !yr(no) || yr(v) === yr(no))) add(c, why, true); });
   };
   if (f.stamp) byNo(P ? f.stamp.ptcaNo : f.stamp.cagNo, "number when downloaded");
   byNo(P ? f.now.ptcaNo : f.now.cagNo, "number in the file");
   byNo(f.fileNo, "number in the file name");
   const ids = (f.now.ids.match(/\d{4,}/g) || []);
-  if (ids.length) list.forEach(function (c) { const h = (c.ipd + " " + c.opd).match(/\d{4,}/g) || []; if (h.some(function (x) { return ids.indexOf(x) >= 0; })) add(c, "IPD / OPD number"); });
+  // the same admission number, the same name and the same day: that is the case, whatever its CAG number was typed as
+  if (ids.length) list.forEach(function (c) { const h = (c.ipd + " " + c.opd).match(/\d{4,}/g) || []; if (h.some(function (x) { return ids.indexOf(x) >= 0; })) add(c, "IPD / OPD number", wcSameDay(f.now.date, c.date)); });
   const iso = isoFromLoose(f.now.date);
-  list.forEach(function (c) { if (names.some(function (n) { return wcNameLike(n, c.name); }) && (!iso || isoFromLoose(c.date) === iso)) add(c, "name and date"); });
+  list.forEach(function (c) { if (names.some(function (n) { return wcNameLike(n, c.name); }) && (!iso || wcSameDay(f.now.date, c.date))) add(c, "name and date"); });
   const sure = out.filter(function (x) { return x.sure; });
   return { list: out.slice(0, 8), pick: sure.length && (sure.length === 1 || sure[0].why !== sure[1].why) ? sure[0].c : null };
 }
@@ -14810,32 +14835,92 @@ function wcWith(o, p, v) {                      // a copy with one value changed
   c[p[0]] = wcWith(o[p[0]], p.slice(1), v);
   return c;
 }
-const WC_MARKS = ["90817", "Zqvx"];
+const WC_MARKS = ["90817", "Zqvx"], WC_PCT = ["41.739", "90817", "Zqvx"];      // a 100% stenosis prints as an occlusion: a mark below 100 first
 /* { atoms, spots: { index: [{ leaf, s, e }] }, news: [{ leaf, at, pre, post }] } */
 function wcProbe(type, obj, leaves) {
   const atoms = wcRender(type, obj), spots = {}, news = [];
   leaves.forEach(function (L) {
     if (L.kind === "bool") return;
     const v = wcGet(obj, L.p), str = v == null ? "" : String(v), blank = !has(str);
-    const marks = blank || !/[A-Za-z]/.test(str) ? WC_MARKS : [WC_MARKS[1], WC_MARKS[0]];
+    const marks = /percent$/.test(L.path) ? WC_PCT : blank || !/[A-Za-z]/.test(str) ? WC_MARKS : [WC_MARKS[1], WC_MARKS[0]];
+    let first = null;
     for (let q = 0; q < marks.length; q++) {
       let B; try { B = wcRender(type, wcWith(obj, L.p, marks[q])); } catch (e) { continue; }
       const hits = []; B.forEach(function (x, i) { if (x.t.indexOf(marks[q]) >= 0) hits.push(i); });
       if (!hits.length) continue;
-      const map = B.length === atoms.length ? null : wcAlign(atoms, B);
+      const map = B.length === atoms.length ? null : wcAlign(atoms, B), got = { spots: [], news: [], fit: true };
       hits.forEach(function (bi) {
         const ai = map ? (map.filter(function (x) { return x[1] === bi; })[0] || [-1])[0] : bi;
         const t = B[bi].t, s = t.indexOf(marks[q]), pre = t.slice(0, s), post = t.slice(s + marks[q].length);
-        if (ai < 0) { news.push({ leaf: L, at: bi, pre: pre, post: post }); return; }
+        if (ai < 0) { got.news.push({ leaf: L, at: bi, pre: pre, post: post }); return; }
         const a = atoms[ai].t, fit = a.slice(0, pre.length) === pre && a.length >= pre.length + post.length && a.slice(a.length - post.length) === post;
-        (spots[ai] = spots[ai] || []).push({ leaf: L, s: fit ? pre.length : -1, e: fit ? a.length - post.length : -1, pre: pre, post: post });
+        if (!fit) got.fit = false;
+        got.spots.push([ai, { leaf: L, s: fit ? pre.length : -1, e: fit ? a.length - post.length : -1, pre: pre, post: post }]);
       });
-      break;
+      if (!first || got.fit) first = got;
+      if (got.fit || marks !== WC_PCT) break;
     }
+    if (first) { first.news.forEach(function (x) { news.push(x); }); first.spots.forEach(function (x) { (spots[x[0]] = spots[x[0]] || []).push(x[1]); }); }
   });
   return { atoms: atoms, spots: spots, news: news };
 }
 function wcDist(a, b) { return 1 - wcSim(a, b); }
+/* the same words, whatever the spaces, commas and capitals: nothing about the case has changed */
+function wcLoose(t) { return String(t).toLowerCase().replace(/anaesthe/g, "anesthe").replace(/(\d)\.(?=\d)/g, "$1\u00b7").replace(/[^a-z0-9\u00b7%+\-<>\u2191\u2193]+/g, "").replace(/([a-z])-|-(?=[a-z])/g, "$1"); }
+function wcWords(t) { return String(t).toLowerCase().match(/[a-z0-9%+]+(?:\.\d+)?/g) || []; }
+/* A sentence with several changes, of which no set of fields prints all: the values
+   that can be read off it for certain go into their fields, the rest stays as wording.
+   A value is taken only when (1) the field prints exactly there, (2) it keeps its kind
+   (a number stays a number, a date a date), (3) the sentence comes closer to the resident's. */
+function wcKind(v) { v = String(v).trim(); return /^\d{1,2}\D\d{1,2}\D\d{2,4}$/.test(v) ? "date" : /^[<>]?\d+(?:\.\d+)?(?:\s*[-\u2013/]\s*\d+(?:\.\d+)?)?\s*%?$/.test(v) ? "num" : "text"; }
+/* can this field hold it? A date stays a date, a number does not become a sentence, no word is cut in two */
+function wcFits(path, was, v, want, at) {
+  const cut = function (i) { return i > 0 && i < want.length && /[A-Za-z0-9]/.test(want[i - 1]) && /[A-Za-z0-9]/.test(want[i]) && /[A-Za-z]/.test(want[i - 1]) === /[A-Za-z]/.test(want[i]); };
+  const s = v ? want.indexOf(v, Math.max(0, at)) : -1; if (s >= 0 && (cut(s) || cut(s + v.length))) return false;
+  if (!v) return true;
+  if (/origin$/.test(path) && (/^normal/i.test(v) || /shows|stenosis|occlu/i.test(v))) return false;
+  if (/cagr\.impression$/.test(path) && /\bCAG\b|VD\b/.test(was) && !/CAG|VD|CAD|coronar|total|LAD|LCx|RCA/i.test(v)) return false;
+  const k = wcKind(was), n = wcWords(v).length;
+  return k === "date" ? /^\d{1,2}\D{1,2}\d{1,2}\D{1,2}\d{2,4}$/.test(v) : k === "num" ? n <= 3 && /\d/.test(v) || n === 1 : true;
+}
+function wcPart(type, obj, pr, i, want) {
+  const old = pr.atoms[i].t, n0 = pr.atoms.length, m = wcMapper(old, want), words = wcWords, kind = wcKind;
+  let o = obj, now = old, n = 0;
+  (pr.spots[i] || []).filter(function (x) { return x.s >= 0 && x.e > x.s && x.leaf.kind === "text"; }).sort(function (a, b) { return b.s - a.s; }).forEach(function (x) {
+    const was = old.slice(x.s, x.e), v = want.slice(m.start(x.s), Math.max(m.start(x.s), m.end(x.e))).trim().replace(/[,;]$/, "");
+    if (!v || wcLoose(v) === wcLoose(was) || kind(v) !== kind(was)) return;
+    if (kind(was) === "text") { const a = words(was), b = words(v); if (Math.abs(a.length - b.length) > 2 || (a.length + b.length > 2 && wcSim(was, v) < 0.5)) return; }
+    // the words on both sides must be the resident's own too
+    if (!wcFits(x.leaf.path, was, v, want, m.start(x.s))) return;
+    const L = words(old.slice(0, x.s)).slice(-1)[0], R = words(old.slice(x.e))[0], w1 = words(want.slice(0, m.start(x.s))).slice(-1)[0], w2 = words(want.slice(Math.max(m.start(x.s), m.end(x.e))))[0];
+    if (L !== w1 || (R !== w2 && R && w2)) return;
+    const q = wcWith(o, x.leaf.p, v); let a; try { a = wcRender(type, q); } catch (e) { return; }
+    const t = wcAtNow(a, n0, i, want); if (t !== now.slice(0, x.s) + v + now.slice(x.e)) return;
+    if (wcDist(t, want) < wcDist(now, want) - 1e-9) { o = q; now = t; n++; }
+  });
+  return n ? o : null;
+}
+/* A paragraph the resident broke in two with Enter is put together again before the files are compared */
+function wcGlue(base, atoms) {
+  let out = atoms.slice();
+  for (let turn = 0; turn < 12; turn++) {
+    const al = wcAlign(base, out), at = {}; al.forEach(function (x) { if (x[1] >= 0) at[x[1]] = x[0]; });
+    let best = null;
+    al.forEach(function (x) {
+      if (x[0] < 0 || x[1] < 0 || base[x[0]].t === out[x[1]].t) return;
+      const b = base[x[0]], d0 = wcSim(b.t, out[x[1]].t);
+      for (let l = x[1]; l >= 0 && x[1] - l < 6 && (l === x[1] || at[l] === -1); l--) for (let e = x[1]; e < out.length && e - x[1] < 6 && (e === x[1] || at[e] === -1); e++) {
+        if (l === e) continue;
+        const part = out.slice(l, e + 1); if (part.some(function (y) { return y.c !== out[x[1]].c; })) continue;
+        const t = part.map(function (y) { return y.t; }).filter(Boolean).join(" "), g = wcSim(b.t, t) - d0;
+        if (g > 0.04 && (!best || g > best.g + 1e-9)) best = { g: g, l: l, e: e, t: t };
+      }
+    });
+    if (!best) break;
+    out = out.slice(0, best.l).concat([{ t: best.t, c: out[best.l].c, glued: 1 }], out.slice(best.e + 1));
+  }
+  return out;
+}
 /* the same paragraph after a change that may have added or removed others */
 function wcAtNow(atoms, n0, i, want) {
   if (atoms.length === n0) return atoms[i] ? atoms[i].t : "";
@@ -14845,7 +14930,7 @@ function wcAtNow(atoms, n0, i, want) {
   return best;
 }
 /* values for the fields of paragraph i that make it print exactly `want`; null when there are none */
-function wcSolve(type, obj, pr, i, want) {
+function wcSolve(type, obj, pr, i, want, loose) {
   const spots = pr.spots[i] || [], n0 = pr.atoms.length, old = pr.atoms[i].t;
   const shows = function (o) { let a; try { a = wcRender(type, o); } catch (e) { return null; } return wcAtNow(a, n0, i, want); };
   const values = function (o, now, sp) {        // a: the values that moved inside the sentence
@@ -14854,20 +14939,21 @@ function wcSolve(type, obj, pr, i, want) {
       if (x.s < 0 || x.leaf.kind === "enum") return;
       const v0 = wcGet(o, x.leaf.p); if (x.e > x.s && !has(v0) && !isUnread(v0)) return;   // a blank field that would only print over the one shown here
       const was = now.slice(x.s, x.e), v = want.slice(m.start(x.s), Math.max(m.start(x.s), m.end(x.e))).trim();
-      if (v === was) return;
+      if (v === was || !wcFits(x.leaf.path, was, v, want, m.start(x.s))) return;
       r = wcWith(r, x.leaf.p, v); n++;
     });
     return n ? r : null;
   };
+  const hit = function (t) { return t === want || !!(loose && t && wcLoose(t) === wcLoose(want)); };
   let r = values(obj, old, spots);
-  if (r && shows(r) === want) return r;
+  if (r && hit(shows(r))) return r;
   // b: ticks and choices, one at a time while each brings the sentence closer
   const alts = [];
   pr.leaves.forEach(function (L) {
     const v = wcGet(obj, L.p);
     if (L.kind === "bool") alts.push([L, !v]);
     else if (L.kind === "enum") L.en.forEach(function (x) { if (x !== v && !(x === "" && !has(v)) && !(x === null && !has(v))) alts.push([L, x]); });
-    else if (has(v) && spots.some(function (s) { return s.leaf === L; })) alts.push([L, ""]);
+    else if (has(v) && spots.some(function (s) { return s.leaf === L && s.e > s.s; }) && wcLoose(old).indexOf(wcLoose(v)) >= 0) alts.push([L, ""]);
   });
   const touch = pr.touch[i] || (pr.touch[i] = alts.filter(function (a) { const t = shows(wcWith(obj, a[0].p, a[1])); return t != null && t !== old; }));
   let cur = obj, now = old, d = wcDist(old, want);
@@ -14876,7 +14962,7 @@ function wcSolve(type, obj, pr, i, want) {
     touch.forEach(function (a) {
       if (wcGet(cur, a[0].p) === a[1]) return;
       const o = wcWith(cur, a[0].p, a[1]), t = shows(o); if (t == null) return;
-      if (t === want) exact.push(o);
+      if (hit(t)) exact.push(o);
       if (a[0].kind === "text") return;          // a value is only ever emptied when that alone gives the sentence
       const q = wcDist(t, want); if (q < d - 1e-6 && (!best || q < best.q)) best = { o: o, t: t, q: q };
     });
@@ -14886,7 +14972,7 @@ function wcSolve(type, obj, pr, i, want) {
     cur = best.o; now = best.t; d = best.q;
     const p2 = wcProbe(type, cur, spots.map(function (s) { return s.leaf; }).filter(function (L, q, l) { return l.indexOf(L) === q; }));
     let i2 = -1; p2.atoms.forEach(function (a, q) { if (a.t === now && (i2 < 0 || Math.abs(q - i) < Math.abs(i2 - i))) i2 = q; });
-    if (i2 >= 0) { const o2 = values(cur, now, p2.spots[i2] || []); if (o2 && shows(o2) === want) return o2; }
+    if (i2 >= 0) { const o2 = values(cur, now, p2.spots[i2] || []); if (o2 && hit(shows(o2))) return o2; }
   }
   // c: a blank field that would print just there (or one that shares its cell, like HBsAg / HCV)
   const fills = [];
@@ -14894,6 +14980,7 @@ function wcSolve(type, obj, pr, i, want) {
     if (x.leaf.kind !== "text" || (has(wcGet(obj, x.leaf.p)) && x.s >= 0)) return;
     if (want.length < x.pre.length + x.post.length || want.slice(0, x.pre.length) !== x.pre || want.slice(want.length - x.post.length) !== x.post) return;
     const v = want.slice(x.pre.length, want.length - x.post.length).trim(); if (!v) return;
+    if (!wcFits(x.leaf.path, "", v, want, x.pre.length)) return;
     const o = wcWith(obj, x.leaf.p, v); if (shows(o) === want) fills.push(o);
   });
   return fills.length === 1 ? fills[0] : null;
@@ -14903,6 +14990,7 @@ function wcSolveGone(type, obj, pr, i) {
   const old = pr.atoms[i].t, count = function (l) { return l.filter(function (a) { return a.t === old; }).length; }, n = count(pr.atoms), ok = [];
   pr.leaves.forEach(function (L) {
     const v = wcGet(obj, L.p); if (L.kind === "bool" ? !v : !has(v)) return;
+    if (L.kind !== "bool" && wcLoose(old).indexOf(wcLoose(v)) < 0) return;      // it only shapes this line (a stenosis that makes it TVD), it is not printed in it
     const o = wcWith(obj, L.p, L.kind === "bool" ? false : L.kind === "enum" ? L.en[L.en.length - 1] : "");
     let a; try { a = wcRender(type, o); } catch (e) { return; }
     if (count(a) < n && a.length < pr.atoms.length) ok.push({ o: o, L: L, t: L.kind });
@@ -14917,10 +15005,20 @@ function wcShow(v) { return v === true ? "ticked" : v === false ? "not ticked" :
 /* the resident's file against the case as the registry has it now */
 /* before: the text kept from the last Word file read for this case. A resident who
    corrects the same file twice is compared with what the first round put in. */
+const WC_CAGR = [["lm", /^(left main|lt\.? main|LMCA)\b.{0,20}$/i], ["lad", /^(left anterior descending\b.{0,12}|LAD)$/i], ["lcx", /^(left circumflex\b.{0,12}|LCx)$/i], ["rca", /^(right coronary\b.{0,12}|RCA)$/i]];
+const WC_LOOK = "only the way it is written", WC_SOME = "its values went into the fields, the rest is wording";
 function wcCompare(f, type, obj, before) {
   const seen = {}; String(before || "").split(/[\n\t]/).forEach(function (t) { t = wcNorm(t); if (t) seen[t] = 1; });
   const leaves = wcLeaves(obj, [], []), cur = wcRender(type, obj);
   const base = f.stamp && f.stamp.atoms.length ? f.stamp.atoms : cur;
+  f = Object.assign({}, f, { atoms: wcGlue(base, f.atoms) });
+  const known = {}; base.forEach(function (a) { known[a.t] = 1; });
+  // are the words this line lost still somewhere else in what the resident wrote?
+  const moved = function (was, now, at) {
+    const keep = wcWords(now), lost = wcWords(was).filter(function (w) { return keep.indexOf(w) < 0 && !/^(is|the|of|to|and|with|shows|no|a|in|s|o)$/.test(w); });
+    if (!lost.length) return false;
+    return f.atoms.some(function (a, n) { if (n === at || !a.t || known[a.t]) return false; const w = wcWords(a.t); return lost.filter(function (z) { return w.indexOf(z) >= 0; }).length >= Math.max(1, lost.length * 0.5); });
+  };
   const edits = wcAlign(base, f.atoms).filter(function (x) { return x[0] < 0 || x[1] < 0 || base[x[0]].t !== f.atoms[x[1]].t; });
   // a value an earlier Word file put in, which this file prints as it was at first: undone by the resident, or
   // another copy that never had it. Nobody but a person can tell, so it is offered and never taken by itself.
@@ -14933,7 +15031,7 @@ function wcCompare(f, type, obj, before) {
   const fixed = {}; REVIEWERS.forEach(function (r) { r.forEach(function (t) { fixed[wcNorm(t)] = 1; }); }); PTCA_REVIEWERS.concat(PTCA_CONSULTANTS).forEach(function (t) { fixed[wcNorm(t)] = 1; });
   const probe = function (o) { const p = wcProbe(type, o, leaves); p.leaves = leaves; p.touch = {}; return p; };
   let pr = probe(obj), X = obj;
-  const set = {}, leftOf = function (was, now, why, after) { res.left.push({ was: was, now: now, why: why, after: after || "" }); };
+  let cagrAt = null; const set = {}, leftOf = function (was, now, why, after) { res.left.push({ was: was, now: now, why: why, after: after || "" }); };
   const cur0 = wcFlat(obj);
   edits.forEach(function (x) {
     const was = x[0] < 0 ? "" : base[x[0]].t, now = x[1] < 0 ? "" : f.atoms[x[1]].t;
@@ -14943,6 +15041,12 @@ function wcCompare(f, type, obj, before) {
       const fits = pr.news.filter(function (n) { return n.leaf.kind === "text" && now.length > n.pre.length + n.post.length && now.slice(0, n.pre.length) === n.pre && now.slice(now.length - n.post.length) === n.post && (n.pre + n.post).length > 3; })
         .map(function (n) { return { L: n.leaf, o: wcWith(X, n.leaf.p, now.slice(n.pre.length, now.length - n.post.length).trim()) }; })
         .filter(function (c) { return wcRender(type, c.o).some(function (a) { return a.t === now; }); });
+      // the CAG findings, added by hand to a PTCA report that had none: the line's own heading says whose they are
+      const hd = x[1] > 0 ? f.atoms[x[1] - 1].t : "", vk = type === "PTCA" && X.cagr && f.atoms[x[1]].c && (WC_CAGR.filter(function (y) { return y[1].test(hd); })[0] || [])[0], vv = now.replace(/^:\s*/, "");
+      if (vk && !has(X.cagr[vk]) && has(vv)) { X = wcWith(X, ["cagr", vk], vv); set["cagr." + vk] = 1; pr = probe(X); cagrAt = { k: vk, n: x[1] }; return; }
+      // the same cell goes on in the next paragraph
+      if (cagrAt && cagrAt.n === x[1] - 1 && f.atoms[x[1]].c && has(vv) && !/^ramus/i.test(now) && !WC_CAGR.some(function (y) { return y[1].test(now); })) { X = wcWith(X, ["cagr", cagrAt.k], X.cagr[cagrAt.k].replace(/,$/, "") + "\n" + vv); pr = probe(X); cagrAt.n = x[1]; return; }
+      if (type === "PTCA" && WC_CAGR.some(function (y) { return y[1].test(now); }) && x[1] + 1 < f.atoms.length && f.atoms[x[1]].c && X.cagr) return;
       if (fits.length === 1) { X = fits[0].o; set[fits[0].L.path] = 1; pr = probe(X); } else leftOf("", now, "added in Word", x[1] > 0 ? f.atoms[x[1] - 1].t : "");
       return;
     }
@@ -14954,14 +15058,31 @@ function wcCompare(f, type, obj, before) {
     const at = pr.atoms.length === cur.length ? ci : (wcAlign(cur, pr.atoms).filter(function (y) { return y[0] === ci; })[0] || [0, -1])[1];
     if (at < 0) { leftOf(was, now, "could not be placed"); return; }
     if (x[1] >= 0 && pr.atoms[at].t === now) return;           // already so, from a change made elsewhere in the file
-    const r = x[1] < 0 ? wcSolveGone(type, X, pr, at) : wcSolve(type, X, pr, at, now);
+    // only spaces, commas or capitals: the report prints it as the resident wrote it, no field is touched
+    if (x[1] >= 0 && now && wcLoose(pr.atoms[at].t) === wcLoose(now) && !wcSolve(type, X, pr, at, now)) { leftOf(was, now, WC_LOOK); return; }
+    let r = x[1] < 0 ? wcSolveGone(type, X, pr, at) : wcSolve(type, X, pr, at, now) || (now && was ? wcSolve(type, X, pr, at, now, true) || wcPart(type, X, pr, at, now) : null);
+    let a = wcFlat(X), b = r ? wcFlat(r) : a, ks = Object.keys(b).filter(function (k) { return a[k] !== b[k]; });
+    // a value or tick is only taken out when its words are gone from the whole report, not when they moved to another line
+    if (r && ks.some(function (k) { return has(a[k]) && !has(b[k]) || a[k] === true; }) && (moved(was, now, x[1]) || ks.some(function (k) { const v = wcLoose(a[k]); return typeof a[k] === "string" && !has(b[k]) && v.length > 3 && f.atoms.some(function (q) { return (!known[q.t] || v.length > 5) && wcLoose(q.t).indexOf(v) >= 0; }); }))) {
+      const p = now && was ? wcPart(type, X, pr, at, now) : null;
+      if (!p) { leftOf(was, now, "moved or written another way in Word"); return; }
+      r = p; b = wcFlat(r); ks = Object.keys(b).filter(function (k) { return a[k] !== b[k]; });
+    }
     if (!r) { leftOf(was, now, now ? "no field prints this" : "removed in Word"); return; }
-    const a = wcFlat(X), b = wcFlat(r), ks = Object.keys(b).filter(function (k) { return a[k] !== b[k]; });
     if (ks.some(function (k) { return set[k]; })) { leftOf(was, now, "the file gives two different values for the same field"); return; }
     ks.forEach(function (k) { set[k] = 1; });
     if (undo[x[0]]) { const w0 = words(was), wc = words(cur[ci].t); if (words(now).some(function (w) { return w0.indexOf(w) >= 0 && wc.indexOf(w) < 0; })) ks.forEach(function (k) { back[k] = 1; }); }
     X = r; pr = probe(X);
+    if (now && !pr.atoms.some(function (q) { return q.t === now; })) leftOf(was, now, pr.atoms.some(function (q) { return wcLoose(q.t) === wcLoose(now); }) ? WC_LOOK : WC_SOME);
   });
+  // wording is put in place of the sentence the report prints once the values are in
+  const cx = wcAlign(cur, pr.atoms);
+  res.left.forEach(function (l) {
+    if (!l.was || pr.atoms.some(function (q) { return q.t === l.was; })) return;
+    const k = cur.map(function (q, n) { return q.t === l.was ? n : -1; }).filter(function (n) { return n >= 0; })[0], y = k == null ? null : cx.filter(function (z) { return z[0] === k; })[0];
+    if (y && y[1] >= 0) l.was = pr.atoms[y[1]].t;
+  });
+  res.left = res.left.filter(function (l) { return l.was !== l.now; });
   const fin = wcFlat(X), atomsX = pr.atoms, e2 = {};
   wcAlign(base, f.atoms).forEach(function (x) { if (x[0] >= 0 && x[1] >= 0 && b2c[x[0]] >= 0) e2[b2c[x[0]]] = f.atoms[x[1]].t; });
   Object.keys(fin).forEach(function (k) {
@@ -15183,11 +15304,12 @@ function wcTabHtml(q) {
   const W = wcState(), hit = function (t) { return !q || t.toLowerCase().indexOf(q) >= 0; };
   const l = W.items.filter(function (x) { return x.q && hit([x.file, x.c && x.c.name, x.c && x.c.cagNo, x.c && x.c.ptcaNo].join(" ")); }), st = wcStents().filter(function (c) { return hit([c.name, c.cagNo, c.ptcaNo].join(" ")); });
   if (!S.cfg.editKey) return `<p class="hint">Add the edit key in Settings to see these.</p>`;
-  return `<div class="card" id="wordtab"><div class="cardhead"><b>Word files waiting for a person</b><span class="${l.length ? "miss" : "dim"}">${W.wait || wcWaiting().length}</span></div>
+  return `<div id="wordtab"><div class="wtop"><b>These reports need checking.</b> A resident changed them in Word after they were downloaded. Compare each change with the paper or the sticker, then save it.</div>
+    <div class="card"><div class="cardhead"><b>Reports changed in Word, to be checked</b><span class="${l.length ? "miss" : "dim"}">${W.wait || wcWaiting().length}</span></div>
     ${W.busy ? `<p class="hint">${esc2(W.busy)}</p>` : W.wait ? `<div class="btns"><button class="b primary" onclick="wcReview()">Load them</button></div>` : l.length ? "" : `<p class="hint">Nothing waits. Corrected files go into the registry by themselves.</p>`}
     ${l.map(function (x) { return (x.why && x.state !== "saved" ? `<p class="hint wcwhy">Waits because: ${esc2(x.why)}</p>` : "") + wcItemHtml(x); }).join("")}</div>
     <div class="card"><div class="cardhead"><b>Stents changed in Word, to check against the sticker</b><span class="${st.length ? "miss" : "dim"}">${st.length}</span></div>
-    ${st.length ? st.map(function (c) { return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")}</b><span>PTCA ${esc2(c.ptcaNo)} · ${esc2(c.date)} · changed by ${esc2(c.wordBy || "a resident")}</span></div><div class="btns" style="margin:0"><button class="b primary" onclick="wcOpenStent('${esc2(c.id)}')">Open &amp; check</button></div></div>`; }).join("") : `<p class="hint">None.</p>`}</div>`;
+    ${st.length ? st.map(function (c) { return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")}</b><span>PTCA ${esc2(c.ptcaNo)} · ${esc2(c.date)} · changed by ${esc2(c.wordBy || "a resident")}</span></div><div class="btns" style="margin:0"><button class="b primary" onclick="wcOpenStent('${esc2(c.id)}')">Open &amp; check</button></div></div>`; }).join("") : `<p class="hint">None.</p>`}</div></div>`;
 }
 async function wcOpenStent(id) { S.step = "registry"; render(); await editSharedCase(id); }
 function wcCard() {
@@ -15199,7 +15321,7 @@ function wcCard() {
       <button class="b" onclick="document.getElementById('wcFolder').click()" ${W.busy ? "disabled" : ""}>Choose a whole folder</button>
       ${can > 1 ? `<button class="b live" onclick="wcSaveAll()" ${W.busy ? "disabled" : ""}>Save the ${can} that are ready</button>` : ""}
       ${done ? `<button class="b" onclick="wcClear()" ${W.busy ? "disabled" : ""}>Clear finished</button>` : ""}${W.busy ? `<span class="hint">${esc2(W.busy)}</span>` : ""}</div>
-    ${wcWaitN() ? `<div class="warn blue">${wcWaitN()} from the typing PCs wait${wcWaitN() === 1 ? "s" : ""} for a person. <button class="b" onclick="S.step='batch';S.batch.tab='word';render();if(!S.batch.list)loadBatch();wcReview()">Open the Word file changes tab</button></div>` : ""}
+    ${wcWaitN() ? `<div class="warn blue">${wcWaitN()} from the typing PCs wait${wcWaitN() === 1 ? "s" : ""} for a person. <button class="b" onclick="S.step='batch';S.batch.tab='word';render();if(!S.batch.list)loadBatch();wcReview()">Open the tab “To check: Word file changes”</button></div>` : ""}
     ${(W.pcs || []).map(function (p) { return `<p class="hint">${esc2(p.pc)}: ${p.min < 150 ? "watching" : p.min < 2880 ? "last heard from " + Math.round(p.min / 60) + " hours ago" : `<b style="color:var(--wine)">not heard from for ${Math.round(p.min / 1440)} days</b>`}</p>`; }).join("")}
     ${W.items.filter(function (x) { return !x.rep && !x.q; }).map(wcItemHtml).join("")}</div>`;
 }
@@ -17213,7 +17335,7 @@ const BATCH_TABS = [
   { id: "failed", label: "Failed", status: "failed", type: "", title: "Failed" },
   { id: "saved-CAG", label: "Saved · CAG", status: "saved", type: "CAG", title: "Checked and saved" },
   { id: "saved-PTCA", label: "Saved · PTCA", status: "saved", type: "PTCA", title: "Checked and saved" },
-  { id: "word", label: "Word file changes", word: true },               // 14.14: what waits for a person
+  { id: "word", label: "To check: Word file changes", word: true },               // 14.14: what waits for a person
 ];
 function batchTabPick(id) { S.batch.tab = id; S.batch.tq = ""; renderList("batchLists", batchListsHtml()); if (id === "word") wcReview(); }
 function batchCaseMatches(c, q) {

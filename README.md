@@ -15,11 +15,12 @@ Patient-identifiable data: Drive folders stay private to the department; hospita
 ## Corrected Word files (14.14)
 Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). The same button is inside every opened report. Every file read back keeps its whole text in the case's row (`Word report text`); wording no field holds is also listed in `Word wording without a field`. `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
 A change goes into a field only when printing the report again with it gives the resident's own sentence; otherwise the file's text is kept in the row's "Word report text". No Gemini.
+Before comparing, a sentence broken in two with Enter is joined again (`wcGlue`); of a sentence with several changes, the values that can be read for certain go into their fields and the rest stays as wording (`wcPart`, `wcFits`); a value is taken out only when its words are gone from the whole file; CAG findings typed into a PTCA report go under their artery. Numbers match however they were typed (`wcNoKey`).
 Tests (made-up cases): `NODE_PATH=$(npm root -g) node word/test/test_word.js` (needs playwright) and `node word/test/test_word_gs.js`.
 
 `word/watcher/` is the program for the typing PCs (Windows PowerShell 5.1, nothing to install; `READ ME.txt` there). It sends reports saved again in Word to the sheet's "Word files" tab and the private Drive folder "Corrected Word files". Any app open with the edit key reads them (`wcAuto`), saves them and holds for a person only a number another case has, a value going back, an older file, files from before 14.14 and an uncertain match.
 
-The printed report carries no marks. The resident makes their own name bold at the foot of the report once they have checked it, and the changes are recorded under that name (`wcSigned`); a bold name with nothing changed counts as checked. What waits for a person is in the last tab of the inbox, "Word file changes". A report with no name in bold goes in as "No name in bold".
+The printed report carries no marks. The resident makes their own name bold at the foot of the report once they have checked it, and the changes are recorded under that name (`wcSigned`); a bold name with nothing changed counts as checked. What waits for a person is in the last tab of the inbox, "To check: Word file changes". A report with no name in bold goes in as "No name in bold".
 
 Changes in the app bear the name set in Settings. A device with the edit key and no real name can only view: the name box stands on every page (`nameLock`), an opened report is locked, and `sheetApi` refuses the writes in `NAME_WRITES`.
 
