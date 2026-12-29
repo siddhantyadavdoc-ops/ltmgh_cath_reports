@@ -9897,7 +9897,8 @@ function ptcaAfterMerge(P) {
   if (!has(P.echo.lvidd) && has(P.quick.lvidd)) P.echo.lvidd = P.quick.lvidd;
   if (!has(P.echo.lvids) && has(P.quick.lvids)) P.echo.lvids = P.quick.lvids;
   if (!has(P.echo.lvef) && has(P.quick.ef)) P.echo.lvef = P.quick.ef;
-  if (!has(P.blood2.srCreat) && has(P.quick.creat)) P.blood2.srCreat = P.quick.creat;
+  const cut = P._word && (P._word.log || []).some(function (e) { return (e.f || []).some(function (x) { return x.p === "blood2.srCreat" && !has(x.now); }); });   // taken out in Word: it stays out
+  if (!has(P.blood2.srCreat) && has(P.quick.creat) && !cut) P.blood2.srCreat = P.quick.creat;
   if (!has(P.quick.ef) && has(P.echo.lvef)) P.quick.ef = P.echo.lvef;
   P.proc.targets = (P.proc.targets || []).map(fillTarget);
   if (!P.proc.targets.length) P.proc.targets = [blankTarget()];
@@ -14676,7 +14677,7 @@ async function wcReadFile(u8, fname) {
     const d = new DOMParser().parseFromString(x, "application/xml").documentElement;
     if (!d || d.localName !== "report") return;
     const g = function (k) { return d.getAttribute(k) || ""; };
-    o.stamp = { type: g("type"), cagNo: g("cagNo"), ptcaNo: g("ptcaNo"), name: g("name"), at: g("at"), app: g("app"),
+    o.stamp = { type: g("type"), cagNo: g("cagNo"), ptcaNo: g("ptcaNo"), name: g("name"), at: g("at"), app: g("app"), ok: g("ok") === "1", hold: g("hold"),
       atoms: [].map.call(d.getElementsByTagNameNS(WC_NS, "p"), function (p) { return { t: wcNorm(p.textContent), c: p.getAttribute("c") === "1" }; }) };
   });
   const all = r.atoms.map(function (a) { return a.t; });
@@ -15006,6 +15007,37 @@ function wcShow(v) { return v === true ? "ticked" : v === false ? "not ticked" :
 /* before: the text kept from the last Word file read for this case. A resident who
    corrects the same file twice is compared with what the first round put in. */
 const WC_CAGR = [["lm", /^(left main|lt\.? main|LMCA)\b.{0,20}$/i], ["lad", /^(left anterior descending\b.{0,12}|LAD)$/i], ["lcx", /^(left circumflex\b.{0,12}|LCx)$/i], ["rca", /^(right coronary\b.{0,12}|RCA)$/i]];
+/* Numbers and dates go into the registry in its own form (2263/2026, 2516AP694, 02/11/26), however the
+   resident wrote them; the same number or day written another way is no change. What looks like a slip
+   goes to res.odd: a person looks before it is saved. */
+function wcPtNo(v) { return ptcaNoNorm(v).v || ""; }
+function wcTidy(type, X, cur0, res, f) {
+  const now = wcFlat(X), odd = function (k, why) { (res.odd = res.odd || []).push({ path: k, why: why }); };
+  const put = function (k, v) { if (has(now[k]) && has(v) && now[k] !== v) (res.form = res.form || []).push([String(now[k]), String(v)]); X = wcWith(X, k.split(".").map(function (q) { return /^\d+$/.test(q) ? Number(q) : q; }), v); };
+  const day = function (v) { const q = isoFromLoose(String(v || "").trim()); return q ? new Date(q + "T00:00:00Z").getTime() / 864e5 : null; };
+  const saved = f.savedAt && f.savedAt > "2010" ? new Date(f.savedAt.slice(0, 10) + "T00:00:00Z").getTime() / 864e5 : Date.now() / 864e5;
+  Object.keys(now).forEach(function (k) {
+    const a = cur0[k], b = now[k]; if (a === b || typeof b !== "string" && typeof a !== "string") return;
+    if (/^(cagNo|ptcaNo)$/.test(k) && has(b)) {
+      const P = k === "ptcaNo", c = P ? wcPtNo(b) : cagNoCanon(b, yearOfDate(isoFromLoose(String((type === "PTCA" ? now.cagDate || now.date : now.date) || "").trim()))), v = P ? c : c.v;
+      if (P ? !wcNoKey(b, true) : /letters|not a CAG number/.test(c.why || "")) { put(k, a); odd(k, "the file says " + b + ", which is not a " + (P ? "cath" : "CAG") + " number"); return; }
+      put(k, has(a) && (P ? wcPtNo(a) === v : a === v) ? a : v);
+      if (!P && c.ok === false) odd(k, "the CAG number " + b + " " + c.why);
+    } else if (/^(date|cagDate|dx\.dxDate)$/.test(k) && has(b)) {
+      const x = day(a), y = day(b); if (y == null) return;
+      if (x === y) { put(k, a); return; }
+      const m = /^(\d{1,2})\D(\d{1,2})\D(\d{2,4})$/.exec(b.trim()), yy = isoFromLoose(b).slice(2, 4); put(k, ("0" + m[1]).slice(-2) + "/" + ("0" + m[2]).slice(-2) + "/" + yy);
+      if (y > saved + 1) odd(k, "the date " + b + " is after the day the file was saved");
+      else if (x != null && x <= saved && saved - y > saved - x + 30) odd(k, "the date " + b + " is much older than the one in the registry (" + a + ")");
+    } else if (/(tlc|platelets)$/.test(k) && has(b)) {
+      if (/\dk$/i.test(String(a).replace(/\s/g, "")) && String(a).replace(/[\sk]/gi, "") === b.replace(/\s/g, "")) put(k, a);      // 212K and 212: the same count, the unit is not lost
+    }
+    if (/^(cagNo|ptcaNo|ipdNo|opdNo)$/.test(k) && has(a) && has(b)) {
+      const o = wcLoose(a); if (wcFlat(X)[k] !== a && o.replace(/\D/g, "") !== b.replace(/\D/g, "") && o.length > 3 && f.atoms.some(function (q) { return wcLoose(q.t).indexOf(o) >= 0; }) && wcLoose(b).indexOf(o) < 0) odd(k, "the file has both " + a + " and " + b);
+    }
+  });
+  return X;
+}
 const WC_LOOK = "only the way it is written", WC_SOME = "its values went into the fields, the rest is wording";
 function wcCompare(f, type, obj, before) {
   const seen = {}; String(before || "").split(/[\n\t]/).forEach(function (t) { t = wcNorm(t); if (t) seen[t] = 1; });
@@ -15029,6 +15061,7 @@ function wcCompare(f, type, obj, before) {
   if (!edits.length) return res;
   const b2c = {}; (base === cur ? cur.map(function (_, i) { return [i, i]; }) : wcAlign(base, cur)).forEach(function (x) { if (x[0] >= 0) b2c[x[0]] = x[1]; });
   const fixed = {}; REVIEWERS.forEach(function (r) { r.forEach(function (t) { fixed[wcNorm(t)] = 1; }); }); PTCA_REVIEWERS.concat(PTCA_CONSULTANTS).forEach(function (t) { fixed[wcNorm(t)] = 1; });
+  delete fixed[""];                                            // an empty line of the roster: a cell that was blank is case data, and may be filled in
   const probe = function (o) { const p = wcProbe(type, o, leaves); p.leaves = leaves; p.touch = {}; return p; };
   let pr = probe(obj), X = obj;
   let cagrAt = null; const set = {}, leftOf = function (was, now, why, after) { res.left.push({ was: was, now: now, why: why, after: after || "" }); };
@@ -15082,7 +15115,20 @@ function wcCompare(f, type, obj, before) {
     const k = cur.map(function (q, n) { return q.t === l.was ? n : -1; }).filter(function (n) { return n >= 0; })[0], y = k == null ? null : cx.filter(function (z) { return z[0] === k; })[0];
     if (y && y[1] >= 0) l.was = pr.atoms[y[1]].t;
   });
-  res.left = res.left.filter(function (l) { return l.was !== l.now; });
+  res.left = res.left.filter(function (l) { return l.was !== l.now; }); const pr0 = pr.atoms;
+  X = wcTidy(type, X, cur0, res, f); pr = { atoms: wcRender(type, X) };
+  // whatever the report would still print differently from the resident's file stays as wording
+  const cy = wcAlign(cur, pr.atoms);
+  edits.forEach(function (x) {
+    const now = x[1] < 0 ? "" : f.atoms[x[1]].t, ci = x[0] < 0 ? -1 : b2c[x[0]];
+    if (!now || ci == null || ci < 0 || fixed[base[x[0]].t] || res.left.some(function (l) { return l.now === now; }) || pr.atoms.some(function (q) { return q.t === now; })) return;
+    const y = cy.filter(function (z) { return z[0] === ci; })[0]; if (y && y[1] >= 0 && !(res.form || []).some(function (q) { return wcLoose(now).replace(wcLoose(q[0]), "\u0001") === wcLoose(pr.atoms[y[1]].t).replace(wcLoose(q[1]), "\u0001"); })) leftOf(pr.atoms[y[1]].t, now, wcLoose(pr.atoms[y[1]].t) === wcLoose(now) ? WC_LOOK : WC_SOME);
+  });
+  res.left.forEach(function (l) {
+    if (!l.was || pr.atoms.some(function (q) { return q.t === l.was; })) return;
+    const k = pr0.map(function (q, n) { return q.t === l.was ? n : -1; }).filter(function (n) { return n >= 0; })[0], y = k == null ? null : wcAlign(pr0, pr.atoms).filter(function (z) { return z[0] === k; })[0];
+    if (y && y[1] >= 0) l.was = pr.atoms[y[1]].t;
+  });
   const fin = wcFlat(X), atomsX = pr.atoms, e2 = {};
   wcAlign(base, f.atoms).forEach(function (x) { if (x[0] >= 0 && x[1] >= 0 && b2c[x[0]] >= 0) e2[b2c[x[0]]] = f.atoms[x[1]].t; });
   Object.keys(fin).forEach(function (k) {
@@ -15155,8 +15201,10 @@ async function wcLoad(it, c) {
     const j = await wcFetch(c), k = caseFromRegistryData(c.ptype, j);
     it.json = j.caseJson; it.fields = {}; (j.fields || []).forEach(function (x) { it.fields[x[0]] = String(x[1]); });
     it.was = c.ptype === "PTCA" ? k.P : k.D;
-    it.r = wcCompare(it.f, c.ptype, it.was, it.fields[WC_TEXT_COL]);
-    // the same text is there already: this file has been read before
+    // The same text is in the row already: this file has been read before, under whatever name or from whatever PC.
+    // Nothing of it is taken a second time, so a value corrected in the app since then stays.
+    const seen = String(it.fields[WC_TEXT_COL] || "") && it.fields[WC_TEXT_COL] === wcVerbatim(it);
+    it.r = seen ? { changes: [], left: [], notes: [], odd: [], edits: 0, obj: it.was } : wcCompare(it.f, c.ptype, it.was, it.fields[WC_TEXT_COL]);
     it.stored = !it.r.changes.length && String(it.fields[WC_TEXT_COL] || "") === wcVerbatim(it) && (!it.f.signed || String(it.fields[WC_BY_COL] || "") === it.f.signed);
     it.old = !!(it.f.savedAt && it.fields[WC_SAVED_COL] && it.f.savedAt < String(it.fields[WC_SAVED_COL]).slice(0, 16));
     it.state = "ready";
@@ -15181,15 +15229,17 @@ function wcClash(it) {
   const o = wcFinal(it), P = it.c.ptype === "PTCA";
   return (S.shared.cases || []).filter(function (c) {
     if (c.id === it.c.id || c.ptype !== it.c.ptype) return false;
-    return P ? has(o.ptcaNo) && o.ptcaNo !== it.was.ptcaNo && c.ptcaNo === String(o.ptcaNo).trim() : has(o.cagNo) && !cagNoSame(o.cagNo, it.was.cagNo) && cagNoSame(c.cagNo, o.cagNo);
+    return P ? has(o.ptcaNo) && wcPtNo(o.ptcaNo) !== wcPtNo(it.was.ptcaNo) && wcPtNo(c.ptcaNo) === wcPtNo(o.ptcaNo) : has(o.cagNo) && !cagNoSame(o.cagNo, it.was.cagNo) && cagNoSame(c.cagNo, o.cagNo);
   })[0] || null;
 }
 /* what a person must settle before this one is saved */
 function wcNeeds(it) {
   const n = [], on = it.r.changes.filter(function (c) { return c.on; }), cl = wcClash(it);
   if (it.unlike) n.push({ tick: "The number or name in the file does not agree with this report. I have checked it is the same patient." });
+  if (it.f.stamp && it.f.stamp.hold) n.push({ tick: "Look at this first: " + it.f.stamp.hold + ". What is ticked above is right." });
   if (it.old) n.push({ tick: "A newer Word file of this case was read before. This older one is right." });
   if (on.some(function (c) { return c.back; })) n.push({ tick: "This file goes back to an older value than the last Word file of this case. The value listed here is right." });
+  (it.r.odd || []).forEach(function (o) { n.push({ tick: "Check this first: " + o.why + ". What is ticked above is right." }); });
   if (it.twin) n.push("Two of these files are for this case. Remove the older one.");
   if (cl) n.push((it.c.ptype === "PTCA" ? "PTCA " + cl.ptcaNo : "CAG " + cl.cagNo) + " already belongs to " + (cl.name || "another case") + ". Untick the number, or correct the other case first.");
   if (on.some(function (c) { return c.stent; })) n.push({ tick: "Stent details changed. I have checked them against the sticker.", soft: 1 });
@@ -15198,7 +15248,7 @@ function wcNeeds(it) {
   return n;
 }
 /* force: what the typing PCs sent goes in with its * and old values; only what could spoil another case or undo newer work waits */
-function wcCan(it) { return it.state === "ready" && (it.mark || !it.stored) && wcNeeds(it).every(function (x) { return typeof x !== "string" && (it.sure || (it.auto && x.soft)); }); }
+function wcCan(it) { return it.state === "ready" && (it.mark || !it.stored) && wcNeeds(it).every(function (x) { return typeof x !== "string" && (it.sure || ((it.auto || it.f.stamp && it.f.stamp.ok) && x.soft)); }); }
 /* one line for each change, for the sheet's "Word changes" tab */
 function wcRowsOut(it, fin, chg) {
   const P = it.c.ptype === "PTCA", e = wcLog(fin).slice(-1)[0]; if (!chg.length && !it.r.left.length) return it.f.signed ? [[wcStampNow(), it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), "Checked, nothing changed", "", "", it.fields["Saved by"] || "", it.f.signed, it.f.savedAt || "", it.pc ? "sent by " + it.pc : "uploaded in the app", it.file, "name in bold"]] : [];
@@ -15218,7 +15268,7 @@ async function wcSave(id, quiet, auto) {
     const chg = it.r.changes.filter(function (x) { return x.on; });
     if (chg.length || it.r.left.length) {
       const e = { at: now, by: by, u: it.f.signed ? 0 : 1, saved: it.f.savedAt || "", from: it.q ? "sent by " + (it.pc || "a typing PC") + (it.f.signed || !it.f.savedBy ? "" : ", Word user " + it.f.savedBy) : "uploaded in the app by " + String(S.cfg.userName).trim(), file: it.file,
-        f: chg.map(function (x) { return Object.assign({ p: x.path, was: x.was, now: x.now }, x.stent && auto ? { ck: 1 } : {}); }),
+        f: chg.map(function (x) { return Object.assign({ p: x.path, was: x.was, now: x.now }, x.stent && (auto || it.f.stamp && it.f.stamp.ok && !it.sure) ? { ck: 1 } : {}); }),
         t: it.r.left.map(function (x) { return Object.assign({ was: x.was, now: x.now }, x.after ? { after: x.after } : {}); }) };
       fin._word = { log: wcLog(fin).concat([e]) };
       // the case must stay openable: its cell holds 50,000 letters, and the whole text has a column of its own

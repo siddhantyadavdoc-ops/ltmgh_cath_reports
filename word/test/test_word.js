@@ -140,6 +140,16 @@ function pageHelpers() {
   r = await p.evaluate(() => [wcFits("date", "01/02/30", "T) STK (08/02/30", "x T) STK (08/02/30", 2), wcFits("a.percent", "70", "80-85", "shows 80-85%", 6), wcFits("ptcaTo", "Ramus", "Ramu", "to Ramus", 3)]);
   eq(r, [false, true, false], "a date stays a date, no word is cut in two");
 
+  r = await p.evaluate(async () => { const o = T.cag(), u = T.cag(), w = T.cag(); ["hiv", "bun"].forEach((k) => { o.blood[k] = ""; }); w.blood.hiv = "neg"; w.blood.bun = "31"; const f = await wcReadFile(T.build("CAG", w), "x.docx"); f.stamp = { type: "CAG", atoms: wcRender("CAG", o) }; const c = wcCompare(f, "CAG", o, ""); return [c.changes.map((x) => x.path + "=" + x.now).sort(), c.left.length]; });
+  eq(r, [["blood.bun=31", "blood.hiv=neg"], 0], "a cell that was blank, filled in by the resident");
+  console.log("== numbers, dates and files read twice (30 Dec 2026)");
+  r = await run("CAG", [["9001/2030", "9001 2030", "all"]]); eq([r.ch, r.left.length], [{}, 0], "the same CAG number written another way is no change");
+  r = await run("PTCA", [["9001AP999", "9001/AP-999", "all"]]); eq([r.ch, r.left.length], [{}, 0], "nor is the same PTCA number");
+  r = await run("CAG", [["9001/2030", "9010 2030", "all"]]); eq(r.ch.cagNo, ["9001/2030", "9010/2030"], "a new number goes in the registry's own form");
+  r = await p.evaluate(() => { const D = T.cag(); D.date = "05/12/26"; const c = wcFlat(D), t = (v) => { const X = JSON.parse(JSON.stringify(D)), res = {}; X.date = v; const o = wcTidy("CAG", X, c, res, { atoms: [], savedAt: "2026-12-10 10:00" }); return [o.date, (res.odd || []).length]; };
+    return [t("5.12.2026"), t("06.12.26"), t("05/08/26"), t("25/12/26")]; });
+  eq(r, [["05/12/26", 0], ["06/12/26", 0], ["05/08/26", 1], ["25/12/26", 1]], "a date far back, or after the file was saved, waits for a person");
+
   console.log("== the screen, from file to registry");
   await p.evaluate(() => {
     window.LOG = []; S.cfg.sheetUrl = "https://script.google.com/macros/s/x/exec"; S.cfg.editKey = "k"; S.cfg.userName = "Dr Resident Test";
@@ -148,7 +158,7 @@ function pageHelpers() {
     const row = (x) => ({ id: x.id, ptype: x.ptype, name: x.o.name, cagNo: x.o.cagNo, ptcaNo: x.o.ptcaNo || "", date: x.o.date, ipd: x.o.ipdNo, wordAt: x.at || "", wordBy: x.by || "", wordText: !!x.text });
     window.fetch = async (u, q) => { const m = JSON.parse(q.body); LOG.push(m); let a = { ok: true, canEdit: true, v: 16 };
       if (m.action === "list") a.cases = T.rows.map(row);
-      if (m.action === "fetchCase") { const x = T.rows.find((y) => y.id === m.id); Object.assign(a, { found: true, ptype: x.ptype, caseJson: JSON.stringify(x.o), fields: [["Saved by", "Typist One"]], lesions: [] }); }
+      if (m.action === "fetchCase") { const x = T.rows.find((y) => y.id === m.id); Object.assign(a, { found: true, ptype: x.ptype, caseJson: JSON.stringify(x.o), fields: [["Saved by", "Typist One"], ["Word report text", x.text || ""]], lesions: [] }); }
       if (m.action === "append") { const x = T.rows.find((y) => y.id === m.orig.id), g = (h) => m.values[m.headers.indexOf(h)]; x.o = JSON.parse(m.caseJson); x.at = g("Word corrected"); x.by = g("Word corrected by"); x.text = g("Word report text"); x.saved = g("Saved by"); }
       return { text: async () => JSON.stringify(a) }; };
     S.step = "registry"; render();
@@ -168,6 +178,13 @@ function pageHelpers() {
   });
   eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [true, true], by: ["Typist One", "No name in bold"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
   r = await p.evaluate(async () => { wcClear(); S.word.items = []; const o = T.rows[2].o; await T.give([[T.build("PTCA", o), "again.docx"]]); return [S.word.items[0].state, wcEmpty(S.word.items[0])]; }); eq(r, ["ready", true], "the corrected case, read again, has nothing new");
+  r = await p.evaluate(async () => {
+    const x = T.rows[2], keep = JSON.stringify(x.o), u = T.lastFile = await T.edit(T.build("PTCA", x.o), [["3.0x24", "3.5x24", "all"]]);
+    S.word.items = []; await T.give([[u, "one.docx"]]); wcSure(S.word.items[0].id); const st = await wcSave(S.word.items[0].id, true);
+    x.o = Object.assign({}, x.o, { name: x.o.name }); x.o.blood = Object.assign({}, x.o.blood, { tlc: "7777" }); const later = JSON.stringify(x.o);      // corrected in the app since
+    S.word.items = []; await T.give([[u, "copy of one.docx"]]); const it = S.word.items[0], out = [wcEmpty(it), wcCan(it)]; await wcSaveAll(); const same = JSON.stringify(x.o) === later; x.o = JSON.parse(keep); x.text = ""; return [st].concat(out, same);
+  });
+  eq(r, [true, true, false, true], "the same file again, under another name, never undoes a later correction");
 
   console.log("== the button inside the opened report");
   r = await p.evaluate(async () => {
@@ -264,7 +281,7 @@ function pageHelpers() {
   eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["To check: Word file changes2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
   // unsigned first, then the name made bold: the changes get the name
   r = await p.evaluate(async () => {
-    const o = T.cag(); T.rows[0].o = o; S.word.items = []; S.step = "registry"; S.cfg.userName = "X"; const f = await wcReadFile(await T.edit(T.build("CAG", o), [["12.5", "11.5"]]), "a.docx"), c = normCase({ id: "CAG 2030!2", ptype: "CAG", name: o.name, cagNo: o.cagNo });
+    const o = T.cag(); T.rows[0].o = o; T.rows[0].text = ""; S.word.items = []; S.step = "registry"; S.cfg.userName = "X"; const f = await wcReadFile(await T.edit(T.build("CAG", o), [["12.5", "11.5"]]), "a.docx"), c = normCase({ id: "CAG 2030!2", ptype: "CAG", name: o.name, cagNo: o.cagNo });
     const go = async (f) => { const it = { id: ++wcState().seq, q: "q", pc: "PC 1", f, file: "a.docx", auto: true }; await wcLoad(it, c); await wcSave1(it); return wcLog(T.rows[0].o).map((e) => e.by + "/" + e.u); };
     const a = await go(Object.assign({}, f, { savedBy: "User" })), b = await go(Object.assign({}, f, { savedBy: "User", signed: "Dr Saif" })); return [a, b, T.rows[0].by];
   });
