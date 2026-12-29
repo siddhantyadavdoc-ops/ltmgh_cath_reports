@@ -16871,10 +16871,9 @@ function auditHtml() {
   let h = `<h3>Checking and audits</h3>
     <p class="hint">About ${rate ? "one saved inbox case in " + Math.round(1 / rate) : "no case (audits are off)"} is picked at random, at its first save, for a doctor to check again blind.</p>`;
   const w = D.waiting || [];
-  h += w.length ? `<div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th>Picked</th><th>Case</th><th>Checked by</th><th></th></tr></thead><tbody>${w.map(function (a) {
+  h += w.length ? `<div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th></th><th>Case</th><th>Checked by</th><th>Picked</th></tr></thead><tbody>${w.map(function (a) {
       const mineCase = me && String(a.resident || "").trim().toLowerCase() === me;
-      return `<tr><td>${esc2(String(a.picked).slice(0, 16))}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident || "")}</td>
-        <td>${mineCase ? `<span class="hint">yours: someone else audits it</span>` : `<button class="b p" onclick="auditStart('${esc2(a.id)}')" ${U.opening ? "disabled" : ""}>${U.opening === a.id ? "Opening…" : "Audit this case"}</button>`}</td></tr>`;
+      return `<tr><td>${mineCase ? `<span class="hint">yours: someone else audits it</span>` : `<button class="b p" onclick="auditStart('${esc2(a.id)}')" ${U.opening ? "disabled" : ""}>${U.opening === a.id ? "Opening…" : "Audit this case"}</button>`}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident || "")}</td><td>${esc2(String(a.picked).slice(0, 16))}</td></tr>`;   // 14.13: the button first, so a phone shows it without sideways scrolling
     }).join("")}</tbody></table></div>` : `<p class="hint">No audit waiting.</p>`;
   const P = (D.people || []).filter(function (p) { return p.saves || p.audited; });
   if (P.length) {
