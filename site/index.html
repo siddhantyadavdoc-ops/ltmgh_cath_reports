@@ -13622,16 +13622,18 @@ function accPeriod() {
 function accSetPeriod(k) { const A = S.acc = S.acc || {}; A.period = k; if (k === "custom" && !A.from) { A.from = accPeriodIso(6); A.to = accPeriodIso(0); } render(); if (k === "custom" || k === "last") accLoad(true); }
 function accSetDate(which, v) { const A = S.acc = S.acc || {}; if (!/^\d{4}-\d\d-\d\d$/.test(v)) return; A[which] = v; render(); accLoad(true); }
 function openAcc() { S.step = "accuracy"; S.navMore = false; S.costs = S.costs || {}; S.acc = S.acc || {}; render(); accLoad(false); learnLoad(true).then(render); loadShared(false); }
-function viewAcc() {
+function viewAcc() {   // 14.13: the audits come first, above the accuracy tables
   const A = S.acc || {}, per = accPeriod(), cur = A.period || "24h";
   const pick = function (k, t) { return `<button type="button" class="b${cur === k ? " on" : ""}" onclick="accSetPeriod('${k}')">${t}</button>`; };
   return `<div class="card costs"><h2>Scan accuracy</h2>
+    ${auditHtml()}
+    <h3>Accuracy of the scans</h3>
     <div class="btns">${ACC_PERIODS.map(function (x) { return pick(x[0], x[1]); }).join("")}
       <button class="b" onclick="accLoad(true)" ${A.busy ? "disabled" : ""}>${A.busy ? "Loading…" : "Refresh"}</button></div>
     ${per.custom ? `<div class="row" style="margin:4px 0 8px"><label class="fld" style="flex:1 1 140px"><span>From</span><input type="date" value="${esc2(per.f)}" max="${accPeriodIso(0)}" onchange="accSetDate('from',this.value)"></label>
       <label class="fld" style="flex:1 1 140px"><span>To</span><input type="date" value="${esc2(per.t)}" max="${accPeriodIso(0)}" onchange="accSetDate('to',this.value)"></label></div>` : ""}
     <p class="hint" style="margin:0 0 6px">Showing ${esc2(per.word)}.</p>
-    ${accHtml(per)}${auditHtml()}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
+    ${accHtml(per)}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
 }
 function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs || {}; render(); costLoad(false); }
 /* ==== 13.62 — Scan accuracy ====
@@ -14379,7 +14381,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.12", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.13", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
