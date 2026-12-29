@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a1a1a">
+<script>try{if(localStorage.getItem("cag2.theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}</script>
 <title>CAG · PTCA Proforma Scanner (Gemini) v13</title>
 <style>
 :root{
@@ -20,6 +21,7 @@ body{background:var(--paper);color:var(--ink);
   -webkit-text-size-adjust:100%}
 #app{max-width:820px;margin:0 auto;padding:16px 14px 70px}
 header{border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:16px}
+header .thm{float:right;padding:7px 9px;line-height:0;margin:0 0 0 10px}
 header h1{margin:0;font-size:18px;letter-spacing:-.01em}
 header p{margin:2px 0 0;font-size:12px;color:var(--steel)}
 section{margin-bottom:20px}
@@ -526,11 +528,24 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .b.chkflag{background:#c62828;border-color:#c62828;color:#fff}
 .chkhist{margin-top:14px;font-size:13px;color:var(--steel)}.chkhist>div{padding:3px 0;border-bottom:1px solid #f1f2f4}.chkhist small{display:block;margin:3px 0}
 @media (max-width:560px){.chkline{grid-template-columns:minmax(0,1fr) auto}.chksays{grid-column:1/-1;order:3}}
-.seg{display:flex;flex-wrap:wrap;gap:0;border:1px solid #1d4f86;border-radius:10px;overflow:hidden;margin:0 0 12px;width:max-content;max-width:100%}
-.seg button{background:#fff;border:0;border-right:1px solid #c7dbf2;padding:8px 14px;font:inherit;font-size:14px;color:#1d4f86;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-.seg button:last-child{border-right:0}
-.seg button.on{background:#1d4f86;color:#fff;font-weight:600}
+.seg:where(:not(.fseg)){display:flex;flex-wrap:wrap;gap:0;border:1px solid #1d4f86;border-radius:10px;overflow:hidden;margin:0 0 12px;width:max-content;max-width:100%}
+.seg:where(:not(.fseg)) button{background:#fff;border:0;border-right:1px solid #c7dbf2;padding:8px 14px;font:inherit;font-size:14px;color:#1d4f86;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.seg:where(:not(.fseg)) button:last-child{border-right:0}
+.seg:where(:not(.fseg)) button.on{background:#1d4f86;color:#fff;font-weight:600}
 .seg .n{font-size:12px;background:#e3edfb;color:#1d4f86;border-radius:999px;padding:0 7px}.seg .on .n{background:rgba(255,255,255,.25);color:#fff}.seg .n.bad{background:#c00000;color:#fff}
+/* 14.11: the choices on the checking pages. The billing tabs' .seg above had taken them over:
+   a blue frame round label and buttons together, the label tight against it */
+.seg.fseg{display:flex;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:6px;border:0;border-radius:0;overflow:visible;margin:0 0 14px;background:none}
+.seg.fseg .lbl{line-height:1.3}
+.seg.fseg .segbtns{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--hair);border-radius:10px;background:var(--panel);overflow:visible;max-width:100%}
+.seg.fseg .segbtns button{min-height:34px;padding:5px 15px;border:0;border-radius:7px;background:transparent;color:var(--slate);font:500 14px/1.3 inherit;font-family:inherit;justify-content:center;transition:background .12s}
+.seg.fseg .segbtns button:hover:not(.on){background:#e6ebf2}
+.seg.fseg .segbtns button.on{background:#1d4f86;color:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.seg.fseg .segbtns button:focus-visible{outline:2px solid #1d4f86;outline-offset:1px}
+.seg.fseg.unsure .segbtns{box-shadow:0 0 0 2px #e8b63a;border-color:transparent}
+.seg.fseg .chips{margin-bottom:0}
+@media (max-width:999px){.seg.fseg .segbtns button{min-height:40px}}
+.rvc .seg.fseg{margin:2px 0 0}
 .techafter{margin-top:18px}
 .billsendbox{margin-top:12px;border-top:1px dashed #efd9b0;padding-top:6px}
 .b.small.bill{border-color:#e0b562;color:#8a4b00;background:#fff8ec}
@@ -663,8 +678,9 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .rvhl{position:absolute;border:2px solid rgba(217,150,15,.75);background:rgba(255,196,0,.12);border-radius:4px;padding:0;cursor:pointer}
 .rvhl.on{border:3px solid #d9480f;background:rgba(255,120,0,.14);box-shadow:0 0 0 4px rgba(217,72,15,.25);animation:rvpulse 1.4s ease-out 2}
 @keyframes rvpulse{50%{box-shadow:0 0 0 10px rgba(217,72,15,.08)}}
-.rvcrop{display:block;position:relative;overflow:hidden;width:100%;aspect-ratio:4/1;max-height:240px;padding:0;margin:6px 0 8px;border:1px solid var(--hair);border-radius:8px;background:#e9e6df;cursor:zoom-in}
+.rvcrop{display:block;position:relative;overflow:hidden;width:100%;aspect-ratio:3/1;padding:0;margin:6px 0 8px;border:0;outline:1px solid var(--hair);outline-offset:-1px;border-radius:8px;background:#e9e6df;cursor:zoom-in}
 .rvcrop img{position:absolute;max-width:none;height:auto;display:block}
+.rvcrop.wait img,.rvcrop.wait .rvbox{visibility:hidden}
 .rvcrop .rvbox{position:absolute;border:2.5px solid #d9480f;border-radius:4px;box-shadow:0 0 0 2000px rgba(0,0,0,.10)}
 .rvcrop .rvcl{position:absolute;right:6px;bottom:6px;background:rgba(26,26,26,.78);color:#fff;font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px}
 .rvtools{display:flex;gap:6px;align-items:center;padding-top:6px;flex-wrap:wrap}
@@ -680,10 +696,13 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 .rvc .fld{margin:0}
 .rvc .seg{margin:2px 0 0}
 .rvcb{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.rvcb .b{flex:1 1 auto}
-.rvread{font-size:14px}
+.rvview{display:contents}
+.rvwrap.ph .rvhere{flex-wrap:nowrap;overflow-x:auto;min-height:32px}.rvwrap.ph .rvhere>*{flex:none}
+.rvread{font-size:14px}.rvhow{margin:4px 0 0}
 .rvnav{display:flex;align-items:center;gap:8px;margin-top:8px}.rvnav span{flex:1;text-align:center;font-size:13px;color:var(--steel)}
 .rvthumb{float:right;border:1px solid var(--hair);border-radius:6px;padding:0;background:#fff;margin:0 0 6px 10px;cursor:pointer}
 .rvthumb img{display:block;width:60px;height:auto;border-radius:5px}
+.planfree{margin:4px 0 12px}
 .rvall{margin-top:8px}.rvall .b{width:100%}
 .rvping{outline:3px solid #d9960f;outline-offset:3px;border-radius:6px}
 .rvover{position:fixed;inset:0;z-index:60;background:var(--paper);display:flex;flex-direction:column;padding:10px 12px}
@@ -707,7 +726,7 @@ details.rvfold[open]>summary::after{transform:rotate(90deg)}
   #app.st-settings{max-width:1440px}
   .rvwrap.pc{display:grid;grid-template-columns:minmax(400px,46%) minmax(0,1fr);gap:24px;align-items:start}
   .rvside{position:sticky;top:10px;height:calc(100vh - 96px);display:flex;flex-direction:column;min-width:0}
-  .rvside>*{flex-shrink:0}
+  .rvside>*,.rvview>*{flex-shrink:0}
   .rvside .rvbar{align-self:flex-start}
   .rvside .rvimg{flex:1 1 0;min-height:220px}
   .rvside .rvlist{overflow-y:auto;min-height:0;flex:1 1 0;padding-right:4px}
@@ -975,7 +994,7 @@ body.hasnav #appnav{display:flex}
 </div>
 <div id="app"><header><h1>CAG · PTCA Proforma Scanner</h1>
     <p>Department of Cardiology · LTMGH, Sion</p></header>
-    <div style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+    <div style="background:var(--slate);color:#fff;padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
      <span style="font-weight:600;letter-spacing:0.03em">API USAGE (FREE TIER)</span>
      <span>Minute: <b style="color:#a8e6cf">0/15</b> · Daily: <b style="color:#a8e6cf">0/1500</b></span>
   </div>
@@ -1431,6 +1450,12 @@ function pastText(p) {
 }
 
 const CHECKLIST = [["rg", "RG"], ["r", "R"], ["f", "F"], ["dp", "DP"], ["pt", "PT"], ["local", "Local"], ["consent", "Consent"]];
+/* 14.11: the margin boxes on the checking pages — the pulses together (DP, PT, F for femoral, R), then the rest */
+function marginBoxes(list, pre) {
+  const PULSE = ["dp", "pt", "f", "r"], of = {}; list.forEach(function (p) { of[p[0]] = p[1]; });
+  return `<p class="hint">Pulses</p><div class="chips">${PULSE.map(function (k) { return CK(k === "f" ? "F (femoral)" : of[k], pre + k); }).join("")}</div>
+    <p class="hint">Sign-off</p><div class="chips">${list.filter(function (p) { return PULSE.indexOf(p[0]) < 0; }).map(function (p) { return CK(p[1], pre + p[0]); }).join("")}</div>`;
+}
 function checklistText(D, ticked) {
   const c = D.checklist || {};
   return CHECKLIST.filter(function (p) { return !!c[p[0]] === ticked; }).map(function (p) { return p[1]; }).join(", ");
@@ -2586,6 +2611,9 @@ function planText(cag) {
   if (p.rota) adj.push("Rota");
   if (adj.length) out.push("with " + adj.join(" and "));
   if (p.cabg) out.push("CABG");
+  // 14.11: whatever is typed in the Plan box, after the ticks
+  const note = String(p.note || "").trim().replace(/\s*\n+\s*/g, " ");
+  if (note) out.push(note);
   // the two closing lines print on every report, ticked or not
   const tail = ["Continued Medical Management", "Aggressive control of risk factors"];
   return { main: out.join(", "), tail: tail };
@@ -3964,7 +3992,7 @@ function BLANK() {
       rentrop:  { grade: "", toLad: false, toLcx: false, toRca: false, fromLad: false, fromLcx: false, fromRca: false, note: "" },
       grafts:   { limaNormal: false, rimaNormal: false, note: "" },
       finalDx:  { lm: false, lad: false, d1: false, lcx: false, om: false, rca: false, pda: false, plv: false, ramus: false, nonObstructive: false, nacp: false },
-      plan: { mmm: false, ptcaTo: [], ivus: false, rota: false, cabg: false, dcb: false, cmm: false, riskControl: false },
+      plan: { mmm: false, ptcaTo: [], ivus: false, rota: false, cabg: false, dcb: false, cmm: false, riskControl: false, note: "" },
       finalDiagnosisExtra: "",
     },
   };
@@ -6499,8 +6527,33 @@ function fillTarget(t) {
   if (!base.stents.length) base.stents = [blankStent()];
   return base;
 }
+/* 14.11: the paths the scanner flags on the two one-block sheets sometimes leave the block's
+   name out ("stickers[0].mfg" for pdiag.stickers.0.mfg): the flag then pointed at nothing,
+   showed "blank" and could not be corrected. The name is put back. A sticker's manufacturing
+   date and barcode text are used nowhere, so they are not flagged at all. */
+const PD_IDLE = /^pdiag\.stickers\.\d+\.(mfg|codes)$/;
+function ptcaPathOf(p, block) {
+  const n = unsureNorm(p);
+  if (/^(stickers|stents)(\.|$)/.test(n)) return "pdiag." + n;
+  return block && n && n !== block && n.indexOf(block + ".") !== 0 ? block + "." + n : n;
+}
+function ptcaFlagPaths(d) {
+  const block = d.proc || d.name || d.ptcaNo || d.exam ? "" : d.pdiag && !d.util ? "pdiag" : d.util && !d.pdiag ? "util" : "";
+  if (Array.isArray(d.unsure)) d.unsure = d.unsure.map(function (p) { return ptcaPathOf(p, block); }).filter(function (p, i, a) { return p && !PD_IDLE.test(p) && a.indexOf(p) === i; });
+  if (d.where && typeof d.where === "object") {
+    const w = {}; Object.keys(d.where).forEach(function (k) { w[ptcaPathOf(k, block)] = d.where[k]; }); d.where = w;
+  }
+}
+/* the same for a draft or saved case that already carries such flags */
+function ptcaFlagsTidy(P) {
+  if (!P || !Array.isArray(P.unsure)) return;
+  if (!P.unsure.some(function (p) { return /^(stickers|stents)\./.test(p) || PD_IDLE.test(p); })) return;
+  const sp = P.spot && typeof P.spot === "object" ? P.spot : {};
+  P.unsure = P.unsure.map(function (p) { return ptcaPathOf(p, ""); }).filter(function (p, i, a) { return (sp[p] || !PD_IDLE.test(p)) && a.indexOf(p) === i; });
+}
 function normalizePtcaResult(d) {
   if (!d || typeof d !== "object") return d;
+  ptcaFlagPaths(d);
   if (d.blood && typeof d.blood === "object") normalizeTgLdl({ blood: d.blood });
   if (d.blood2 && typeof d.blood2 === "object") normalizeTgLdl({ blood: d.blood2 });
   if (d.proc && typeof d.proc === "object") {
@@ -7009,6 +7062,8 @@ function scanSessionHasContent() {
 }
 function editAllowedNow() {
   if (S.busy || S.pdf.busy) { flash("err", "Wait for the current scan to finish."); return false; }
+  // 14.11: an inbox case left by the menu is already kept as it was left: nothing to ask
+  if (S.batchCase && !S.audit && !(S.pool && S.pool.items.length)) { batchAutoStash(); return true; }
   if (scanSessionHasContent() && !confirm("The sheets on the scan screen will be cleared (reports already downloaded or added to the registry are kept). Open this case for editing?")) return false;
   return true;
 }
@@ -7796,6 +7851,7 @@ function unsureClear(path, how) {
   // the value is written just after the flag is cleared (setPath, setLesion…): take the new one
   setTimeout(function () { gone.forEach(function (p) { const e = r.flagLog && r.flagLog[p]; if (e && e.d !== "ok") { try { e.v = flagValueText(getPath(pre + p)); } catch (x) {} } }); }, 0);
   r.unsure = r.unsure.filter(function (p) { return gone.indexOf(p) < 0; });
+  batchTouch();
 }
 /* what each flagged field held when it was first shown — the "as read" side of the training pair */
 function flagReadNote() {
@@ -7813,7 +7869,9 @@ function flagsOpenBlock() {
   return true;
 }
 function unsureClearAll() { const r = unsureRoot(); if (r) r.unsure = []; render(); }
-const UNSURE_WORDS = { cag: "", lm: "LM", lad: "LAD", d1: "D1", lcx: "LCx", om: "OM", rca: "RCA", pda: "PDA", plv: "PLV", ramus: "Ramus", renalL: "Left renal", renalR: "Right renal",
+const UNSURE_WORDS = { pdiag: "", stickers: "Stent sticker", stents: "Stent drawn", brand: "brand", product: "product name", ref: "REF", lot: "LOT", serial: "serial no. (SN)", dia: "diameter (mm)", len: "length (mm)", expiry: "use-by date", position: "position written", vessel: "vessel",
+  util: "Utilization sheet", ipNo: "AP No. (IP No. PTCA)", cathNo: "Cath No.", technician: "technician", accessSheath: "access / sheath", grid: "",
+  cag: "", lm: "LM", lad: "LAD", d1: "D1", lcx: "LCx", om: "OM", rca: "RCA", pda: "PDA", plv: "PLV", ramus: "Ramus", renalL: "Left renal", renalR: "Right renal",
   lesions: "lesion", percent: "%", chars: "characteristics", segment: "segment", stent: "stent", stentType: "stent type", isr: "ISR %", nih: "NIH", thrombosis: "stent thrombosis", thrombosisPct: "thrombosis %", note: "note",
   grade: "grade", normal: "Normal", involved: "involved", timi: "TIMI", type: "Type", dominance: "dominance", originNormal: "normal origin", anomalousFrom: "anomalous origin",
   rentrop: "Rentrop", toLad: "to LAD", toLcx: "to LCx", toRca: "to RCA", fromLad: "from LAD", fromLcx: "from LCx", fromRca: "from RCA", grafts: "grafts", limaNormal: "LIMA normal", rimaNormal: "RIMA normal",
@@ -8146,7 +8204,38 @@ function batchStash() {
     edit: S.edit ? { source: S.edit.source, localOrig: S.edit.localOrig, sheetOrig: S.edit.sheetOrig, loaded: S.edit.loaded } : null };
   const ids = Object.keys(drafts).sort(function (a, b) { return drafts[b].at - drafts[a].at; });
   ids.slice(25).forEach(function (k) { delete drafts[k]; });
-  try { localStorage.setItem(LS_DRAFTS, JSON.stringify(drafts)); } catch (e) {}
+  // a full phone storage: the oldest drafts make room for this one
+  for (let left = Object.keys(drafts).sort(function (a, b) { return drafts[b].at - drafts[a].at; }); left.length;) {
+    try { localStorage.setItem(LS_DRAFTS, JSON.stringify(drafts)); break; } catch (e) { if (left.length === 1) break; delete drafts[left.pop()]; }
+  }
+}
+/* 14.11: the check is kept as it goes. Leaving by the menu, reloading or closing the page used to
+   drop everything since the case was opened, so settled flags came back; now every change is kept
+   a moment after it is made, and on leaving. Nothing is kept for a case only looked at. */
+function batchAutoStash() {
+  clearTimeout(batchAutoStash.t); batchAutoStash.t = 0;
+  const bc = S.batchCase;
+  if (!bc || !rvOn()) return;
+  if (!batchDrafts()[bc.caseId] && bc.openJson && JSON.stringify(bc.type === "PTCA" ? S.P : S.D) === bc.openJson) return;
+  batchStash();
+}
+function batchTouch() {
+  if (!rvOn()) return;
+  rvS().touched = true;
+  if (S.batchCase) { clearTimeout(batchAutoStash.t); batchAutoStash.t = setTimeout(batchAutoStash, 700); }
+}
+["input", "change", "click"].forEach(function (t) {
+  document.addEventListener(t, function (e) { if (rvOn() && e.target && e.target.closest && e.target.closest("#app .rvwrap,#app .chklist,#app .warn")) batchTouch(); });
+});
+window.addEventListener("pagehide", function () { batchAutoStash(); });
+document.addEventListener("visibilitychange", function () { if (document.hidden) batchAutoStash(); });
+/* leaving the check by the menu: an inbox case is kept as it stands; a saved case opened from
+   View cases has no draft, so unsaved changes are asked about first */
+function rvLeaveOk() {
+  if (!rvOn()) return true;
+  batchAutoStash();
+  if (S.edit && !S.batchCase && rvS().touched && editDirty()) return confirm("Leave without saving your changes to " + S.edit.label + "?");
+  return true;
 }
 function batchDraftOf(caseId) { return batchDrafts()[caseId] || null; }
 /* ---------- when the automatic scans run (kept in the sheet's script, shared) ---------- */
@@ -9946,6 +10035,12 @@ function ptcaDateFill(P, res) {
   }
   P.date = pick.v;
 }
+/* two or more sheets, read one by one, carry the report's full PTCA number */
+function ptcaSheetsAgree(P) {
+  const cur = ptcaNoNorm(P && P.ptcaNo);
+  if (cur.kind !== "full") return false;
+  return (Array.isArray(P.numSrc) ? P.numSrc : []).filter(function (x) { const n = ptcaNoNorm(x.raw); return n.kind === "full" && n.v === cur.v; }).length >= 2;
+}
 function ptcaNumbersFill(P, res) {
   const src = ptcaNumberSources(res);
   if (src.length) P.numSrc = src;
@@ -9962,6 +10057,11 @@ function ptcaNumbersFill(P, res) {
   }
   const cg = cagNoNorm(P.cagNo, yearOfDate(P.cagDate || P.date));
   if (cg.ok && cg.v) P.cagNo = cg.v;
+  // 14.11: a Cath No. or AP No. the scanner was unsure of on the technicians' sheet, but which
+  // another sheet gives just the same, needs no second look
+  const uSrc = src.filter(function (x) { return x.where === "utilization sheet" && !x.swapped; })[0], now = ptcaNoNorm(P.ptcaNo);
+  if (uSrc && now.kind === "full" && ptcaNoNorm(uSrc.raw).v === now.v && ptcaSheetsAgree(P) && Array.isArray(P.unsure))
+    P.unsure = P.unsure.filter(function (p) { return p !== "util.ipNo" && p !== "util.cathNo"; });
   const w = ptcaNumberWarns(P);
   if (w.ptca.length) P.unsure = unsureUnion(P.unsure, ["ptcaNo"]);
   if (w.cag.length) P.unsure = unsureUnion(P.unsure, w.cagDate && w.cag.length === 1 ? ["cagDate"] : w.cagDate ? ["cagNo", "cagDate"] : ["cagNo"]);
@@ -10339,7 +10439,8 @@ function chkCase(root, type, mode) {
         const adhoc = ptca && list === ix.cath && chkCagSerial(root.cagNo) === n;      // an ad hoc PTCA: its CAG's own number
         const taken = adhoc ? null : chkTaken(list, n, root.name, S.edit && S.edit.sheetOrig && S.edit.sheetOrig.id);
         const rg = chkRangeAt(list, day, span, root.name);
-        const out = rg && (n < rg.lo - slack || n > rg.hi + slack);
+        // 14.11: a PTCA number two of the case's sheets agree on was read right; the day's range is no reason to ask again
+        const out = rg && (n < rg.lo - slack || n > rg.hi + slack) && !(path === "ptcaNo" && ptcaSheetsAgree(root));
         if (!taken && !out) return;
         const lo = rg ? rg.lo - slack : 0, hi = rg ? rg.hi + slack : 1e9;
         const cands = chkNumberCands(digits, lo, hi, list, root.name, rg && rg.mid).map(wordOf);
@@ -10791,7 +10892,7 @@ function ptcaDiagramPanel(P) {
   const pb = (g.performedBy || []).filter(has);
   if (pb.length) h += `<div>Performed by: ${esc2(pb.join(", "))}</div>`;
   (g.stickers || []).forEach(function (x, i) {
-    h += `<div style="margin-top:4px">Sticker ${i + 1}: <b>${esc2([x.brand, x.product, pdSizeText(x)].filter(has).join(" "))}</b>${has(x.position) ? " — marked “" + esc2(x.position) + "”" : ""}<br><span class="hint">${esc2([has(x.ref) ? "REF " + x.ref : "", has(x.lot) ? "LOT " + x.lot : "", has(x.serial) ? "SN " + x.serial : "", has(x.expiry) ? "use by " + x.expiry : ""].filter(has).join(" · "))}</span></div>`;
+    h += `<div style="margin-top:4px" data-p="pdiag.stickers.${i}">Sticker ${i + 1}: <b>${esc2([x.brand, x.product, pdSizeText(x)].filter(has).join(" "))}</b>${has(x.position) ? " — marked “" + esc2(x.position) + "”" : ""}<br><span class="hint">${esc2([has(x.ref) ? "REF " + x.ref : "", has(x.lot) ? "LOT " + x.lot : "", has(x.serial) ? "SN " + x.serial : "", has(x.expiry) ? "use by " + x.expiry : ""].filter(has).join(" · "))}</span></div>`;
   });
   (g.stents || []).forEach(function (d) { h += `<div>Stent drawn: ${esc2([d.segment, d.vessel].filter(has).join(" "))}${has(d.note) ? " (" + esc2(d.note) + ")" : ""}</div>`; });
   (g.lesions || []).forEach(function (d) { if (d && (d.vessel || d.percent)) h += `<div>Lesion drawn: ${esc2([d.segment, d.vessel, has(d.percent) ? d.percent + "%" : ""].filter(has).join(" "))}</div>`; });
@@ -11549,31 +11650,53 @@ function rvBoxOf(n) {
   }
   return near;
 }
-/* the part of the page around the box: wide enough to read the line it is on */
-function rvCropBox(b) {
+/* the part of the page around the box: wide enough to read the line it is on.
+   ar (the page's width / height), once known: a tall part is widened so the crop
+   stays short on the screen. 14.11: the crop used to be cut to 240 px by the
+   style sheet while its picture was placed for the full height, so the box sat
+   on the wrong words; the crop's shape is now always exactly the part shown. */
+const RV_CROP_MIN = 2.4;
+function rvCropBox(b, ar) {
   let y0 = b[0] - 45, y1 = b[2] + 45, x0 = b[1] - 80, x1 = b[3] + 80;
   if (x1 - x0 < 420) { const c = (x0 + x1) / 2; x0 = c - 210; x1 = c + 210; }
   if (y1 - y0 < 90) { const c = (y0 + y1) / 2; y0 = c - 45; y1 = c + 45; }
-  if (x0 < 0) { x1 -= x0; x0 = 0; } if (x1 > 1000) { x0 -= x1 - 1000; x1 = 1000; }
   if (y0 < 0) { y1 -= y0; y0 = 0; } if (y1 > 1000) { y0 -= y1 - 1000; y1 = 1000; }
-  return [Math.max(0, y0), Math.max(0, x0), Math.min(1000, y1), Math.min(1000, x1)];
+  y0 = Math.max(0, y0);
+  if (ar > 0) {
+    const need = Math.min(1000, RV_CROP_MIN * (y1 - y0) / ar);
+    if (x1 - x0 < need) { const c = (x0 + x1) / 2; x0 = c - need / 2; x1 = c + need / 2; }
+  }
+  if (x0 < 0) { x1 -= x0; x0 = 0; } if (x1 > 1000) { x0 -= x1 - 1000; x1 = 1000; }
+  return [y0, Math.max(0, x0), Math.min(1000, y1), Math.min(1000, x1)];
+}
+/* where the picture and the box go inside the crop, and the crop's own shape */
+function rvCropStyle(b, ar) {
+  const c = rvCropBox(b, ar), h = c[2] - c[0], w = c[3] - c[1];
+  const pct = function (v) { return (Math.round(v * 1000) / 1000) + "%"; };
+  return { ratio: String(w * ar / h),
+    img: { width: pct(100000 / w), left: pct(-c[1] * 100 / w), top: pct(-c[0] * 100 / h) },
+    box: { left: pct((b[1] - c[1]) * 100 / w), top: pct((b[0] - c[0]) * 100 / h), width: pct((b[3] - b[1]) * 100 / w), height: pct((b[2] - b[0]) * 100 / h) } };
 }
 function rvCropHtml(f) {
   const bx = f.box; if (!bx) return "";
   const im = S.imgs[bx.slot]; if (!im || !im.url) return "";
-  const c = rvCropBox(bx.b), b = bx.b, h = c[2] - c[0], w = c[3] - c[1];
-  const pct = function (v) { return (Math.round(v * 100) / 100) + "%"; };
-  return `<button type="button" class="rvcrop" data-c="${c.join(",")}" onclick="rvShowSheet('${bx.slot}','${f.n}')" aria-label="Show this part on the whole sheet">
-    <img src="${rvUrlOf(im)}" alt="" onload="rvCropFit(this)" style="width:${pct(100000 / w)};left:${pct(-c[1] * 100 / w)};top:${pct(-c[0] * 100 / h)}">
-    <i class="rvbox" style="left:${pct((b[1] - c[1]) * 100 / w)};top:${pct((b[0] - c[0]) * 100 / h)};width:${pct((b[3] - b[1]) * 100 / w)};height:${pct((b[2] - b[0]) * 100 / h)}"></i>
+  const st = im.rvAr ? rvCropStyle(bx.b, im.rvAr) : null;      // the page's shape is known once it has been shown
+  const css = function (o) { return Object.keys(o).map(function (k) { return k + ":" + o[k]; }).join(";"); };
+  return `<button type="button" class="rvcrop${st ? "" : " wait"}" data-b="${bx.b.join(",")}" data-slot="${bx.slot}"${st ? ` style="aspect-ratio:${st.ratio}"` : ""} onclick="rvShowSheet('${bx.slot}','${f.n}')" aria-label="Show this part on the whole sheet">
+    <img src="${rvUrlOf(im)}" alt="" onload="rvCropFit(this)"${st ? ` style="${css(st.img)}"` : ""}>
+    <i class="rvbox"${st ? ` style="${css(st.box)}"` : ""}></i>
     <span class="rvcl">${rvWide() ? "Show on the whole sheet" : "Tap for the whole sheet"}</span></button>`;
 }
-/* the crop's height follows the page's own proportions, known once loaded */
+/* the crop follows the page's own proportions, known once loaded */
 function rvCropFit(img) {
   const p = img.parentNode, W = img.naturalWidth, H = img.naturalHeight;
   if (!p || !W || !H) return;
-  const c = String(p.getAttribute("data-c") || "").split(",").map(Number);
-  p.style.aspectRatio = String(((c[3] - c[1]) * W) / ((c[2] - c[0]) * H));
+  const b = String(p.getAttribute("data-b") || "").split(",").map(Number), im = S.imgs[p.getAttribute("data-slot")];
+  if (im && rvUrlOf(im) === img.getAttribute("src")) im.rvAr = W / H;
+  const st = rvCropStyle(b, W / H), box = p.querySelector(".rvbox");
+  p.style.aspectRatio = st.ratio;
+  Object.assign(img.style, st.img); if (box) Object.assign(box.style, st.box);
+  p.classList.remove("wait");
 }
 /* the whole sheet scrolled so the chosen box is in the middle */
 function rvScrollHl() {
@@ -11605,8 +11728,34 @@ function rvSet(n, v) {
   o[ks[ks.length - 1]] = v;
 }
 function rvTick(n, v) { setPath(rvPath(n), v); rvAfterClear(); }
-function rvOk(n) { unsureClear(rvPath(n), "ok"); rvAfterClear(); }
-function rvAfterClear() { const r = rvS(), L = unsureList().length; if (r.idx >= L) r.idx = Math.max(0, L - 1); render(); }
+/* 14.11: what is typed in a card counts as the check: leaving the box (or Enter) settles the
+   flag as corrected, with no second press. "Looks right" is for a value left as it was read. */
+function rvWasRead(n) { const r = unsureRoot(); return r && r.flagRead && r.flagRead[n] != null ? String(r.flagRead[n]) : ""; }
+function rvChanged(n) { return flagValueText(rvGet(n)) !== rvWasRead(n); }
+function rvOk(n) { if (!isUnsure(n)) return; unsureClear(rvPath(n), rvChanged(n) ? "changed" : "ok"); rvAfterClear(); }
+function rvTyping(el, n) {
+  rvSet(n, el.value);
+  const c = el.closest(".rvc"), b = c && c.querySelector(".rvcb .b.live");
+  if (b) b.textContent = rvChanged(n) ? "Save correction" : "Looks right";
+}
+function rvTyped(n) {
+  const root = unsureRoot();
+  // a moment's wait: a press on this card's own button is taken first
+  setTimeout(function () {
+    if (!rvOn() || unsureRoot() !== root || !isUnsure(n) || !rvChanged(n)) return;
+    const was = rvWasRead(n), now = flagValueText(rvGet(n));
+    unsureClear(rvPath(n), "changed");
+    rvAfterClear();
+    billToast(unsureLabel(n) + ": " + (was || "blank") + " → " + (now || "blank") + ", flag cleared");
+  }, 350);
+}
+function rvAfterClear() {
+  const r = rvS(), L = unsureList().length; if (r.idx >= L) r.idx = Math.max(0, L - 1);
+  // the next box may already have the cursor in it: it keeps it across the redraw
+  const a = document.activeElement, id = a && a.getAttribute && a.getAttribute("data-rvin"), at = id ? [a.selectionStart, a.selectionEnd] : null;
+  render();
+  if (id) document.querySelectorAll("#app [data-rvin]").forEach(function (el) { if (el.getAttribute("data-rvin") === id) { el.focus({ preventScroll: true }); try { el.setSelectionRange(at[0], at[1]); } catch (e) {} } });
+}
 function rvStep(d) { const r = rvS(), L = unsureList().length; if (!L) return; r.idx = ((r.idx || 0) + d + L) % L; render(); }
 
 /* ---- moving about ---- */
@@ -11633,7 +11782,44 @@ function rvGoSlot(slot) {
   el.classList.add("rvping");
   setTimeout(function () { el.classList.remove("rvping"); }, 1500);
 }
+/* 14.11: the other way round — as the form scrolls into the part read from another page, the
+   sheet beside it (above it on a phone) turns to that page. A page picked by hand stays until
+   the form reaches the next page's part. */
+const RV_SECT_SLOT = {
+  CAG: { "Patient": "p1", "Clinical Diagnosis": "p1", "History": "p1", "Pre-procedure checklist (left margin)": "p1", "Risk Factors": "p1", "Examination": "p1", "ECG": "p1", "Echocardiogram": "p1", "Blood Investigation": "p1",
+    "Angiogram": "a1", "Renal arteries": "a3", "Collaterals & grafts": "a3", "Final diagnosis & plan": "a3" },
+  PTCA: { "Patient": "q1", "CAG case (auto-fill)": "q1", "Diagnosis": "q1", "History & risk": "q1", "Approval & sign-off (left margin of page 1)": "q1", "Latest values (foot of page 1)": "q1",
+    "Examination": "q2", "Blood investigation (At CAG · Repeat)": "q2", "ECG": "q2", "Echocardiogram": "q2", "Coronary angiography findings (print in the report)": "q3",
+    "Utilization sheet (technician's hardware grid)": "qu", "Diagram stent sheet": "qd", "Technique (pages 3–4 checklists)": "q3", "Procedure": "q3", "Recommendations": "q4" }
+};
+const RV_VK_SLOT = { lm: "a1", lad: "a1", diagonal: "a1", lcx: "a2", om: "a2", rca: "a2", pda: "a3", plv: "a3", ramus: "a3", renalL: "a3", renalR: "a3" };
+function rvFormSlot() {
+  const pin = rvWide() ? null : document.querySelector("#app .rvpin");
+  let line = pin ? Math.max(0, pin.getBoundingClientRect().bottom) + 60 : window.innerHeight * 0.3;
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) line = window.innerHeight;
+  const map = RV_SECT_SLOT[rvIsPtca() ? "PTCA" : "CAG"];
+  let hit = "";
+  document.querySelectorAll('#app .rvform [data-sect],#app .rvform [data-vk],#app .rvform [data-jump="q4"]').forEach(function (el) {
+    const s = el.hasAttribute("data-sect") ? map[el.getAttribute("data-sect")] : el.hasAttribute("data-vk") ? RV_VK_SLOT[el.getAttribute("data-vk")] : "q4";
+    if (s && (!hit || el.getBoundingClientRect().top <= line)) hit = s;
+  });
+  return hit;
+}
+function rvFollow() {
+  if (!rvOn() || rvMode() !== "full") return;
+  const r = rvS(); if (r.big) return;
+  const s = rvFormSlot(); if (!s || s === r.follow) return;
+  r.follow = s;
+  if (Date.now() < (r.hold || 0)) return;               // the app itself is scrolling to a field or page
+  if (r.slot === s || !S.imgs[s] || !S.imgs[s].url) return;
+  const v = document.querySelector("#app .rvview"); if (!v) return;
+  r.slot = s; r.hl = "";
+  v.innerHTML = rvViewer(false);
+}
+function rvHold(ms) { const r = rvS(); r.hold = Date.now() + (ms || 1500); setTimeout(function () { if (rvOn()) { try { rvS().follow = rvFormSlot(); } catch (e) {} } }, 60); }
+{ let t = 0; window.addEventListener("scroll", function () { if (!t) t = requestAnimationFrame(function () { t = 0; try { rvFollow(); } catch (e) {} }); }, { passive: true }); }
 function rvPick(slot) {
+  rvHold();
   rvS().slot = slot; render();
   // a PC: the form scrolls beside the page; a phone keeps the page in view
   if (rvWide()) setTimeout(function () { rvGoSlot(slot); }, 30);
@@ -11643,6 +11829,7 @@ function rvBig(on) { rvS().big = !!on; render(); }
 /* "Show on sheet" / "View full sheet": a PC turns to Full sheet at that page;
    a phone opens the page full screen over the form */
 function rvShowSheet(slot, n) {
+  rvHold();
   const r = rvS(); if (slot) r.slot = slot;
   r.hl = n || "";
   if (n && rvBoxOf(n)) r.zoom = Math.max(r.zoom || 1, 2);
@@ -11653,6 +11840,7 @@ function rvShowSheet(slot, n) {
 /* "Go to field": the form scrolls to the field (opening its section on a
    phone); a PC in Full sheet also turns the sheet to that page */
 function rvJump(n) {
+  rvHold();
   const r = rvS(), s = rvSlotOf(n);
   if (rvWide() && rvMode() === "full" && s && S.imgs[s]) r.slot = s;
   r.big = false;
@@ -11724,17 +11912,23 @@ function rvViewer(big) {
       <span style="flex:1"></span>
       ${big ? `<button type="button" class="b primary" onclick="rvBig(false)">Close</button>` : `<button type="button" class="b" onclick="rvBig(true)">${rvWide() ? "Full screen" : "Enlarge"}</button>`}
     </div>
-    ${here.length && !big ? `<div class="rvhere"><span>Flagged on this sheet:</span>${here.map(function (f) { return `<button type="button" onclick="rvJump('${f.n}')">${esc2(f.label)}</button>`; }).join("")}</div>` : ""}`;
+    ${(here.length || !rvWide()) && !big ? `<div class="rvhere"><span>${here.length ? "Flagged on this sheet:" : "Nothing flagged on this sheet"}</span>${here.map(function (f) { return `<button type="button" onclick="rvJump('${f.n}')">${esc2(f.label)}</button>`; }).join("")}</div>` : ""}`;
 }
 function rvEditor(f) {
   const v = rvGet(f.n), d = rvDefault(f.n);
   if (typeof v === "boolean" || (v == null && typeof d === "boolean")) {
-    return `<div class="seg"><span class="lbl">Read as</span><div class="segbtns">
+    return `<div class="seg fseg"><span class="lbl">Read as</span><div class="segbtns">
       <button type="button" class="${v ? "on" : ""}" onclick="rvTick('${f.n}',true)">Ticked</button>
       <button type="button" class="${!v ? "on" : ""}" onclick="rvTick('${f.n}',false)">Not ticked</button></div></div>`;
   }
-  if (typeof v === "string" || typeof v === "number" || (v == null && typeof d === "string")) {
-    return `<label class="fld unsure"><span>Read as</span><input value="${esc2(v == null ? "" : v)}" oninput="rvSet('${f.n}',this.value)"></label>`;
+  // a value the scan left out altogether ("stickers.0.lot" of a sticker with no LOT read) can still be typed
+  const up = f.n.lastIndexOf(".") > 0 ? rvGet(f.n.slice(0, f.n.lastIndexOf("."))) : null;
+  const gap = v == null && d === undefined && up && typeof up === "object" && !Array.isArray(up);
+  if (typeof v === "string" || typeof v === "number" || (v == null && typeof d === "string") || gap) {
+    const ch = rvChanged(f.n);
+    return `<label class="fld unsure"><span>${ch ? "Corrected from “" + esc2(rvWasRead(f.n) || "blank") + "”" : "Read as"}</span><input data-rvin="${f.n}" value="${esc2(v == null ? "" : v)}" placeholder="blank: nothing was read here"
+      oninput="rvTyping(this,'${f.n}')" onchange="rvTyped('${f.n}')" onkeydown="if(event.key==='Enter')this.blur()"></label>` +
+      `<p class="hint rvhow">${!has(v) ? "Nothing was read here. Type it if the sheet shows it, or press Looks right to leave it blank." : "Different on the sheet? Type the right value here; the flag then clears by itself."}</p>`;
   }
   return `<div class="rvread">Read as: <b>${esc2(rvValText(v))}</b></div>`;
 }
@@ -11746,7 +11940,7 @@ function rvCard(f, i, L, phone) {
   return `<div class="rvc">${thumb}
     <div class="rvch">${phone ? `<b class="rvof">Check ${i + 1} of ${L}</b>` : ""}<span class="rvlab">${esc2(f.label)}</span><span class="rvsh">${esc2(rvSheetTitle(f.slot))}</span></div>
     ${chkCardHtml(f.n)}${crop}${rvEditor(f)}
-    <div class="rvcb"><button type="button" class="b live" onclick="rvOk('${f.n}')">Looks right</button>
+    <div class="rvcb"><button type="button" class="b live" onclick="rvOk('${f.n}')">${rvChanged(f.n) ? "Save correction" : "Looks right"}</button>
       <button type="button" class="b" onclick="rvJump('${f.n}')">Go to field</button>
       ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div></div>`;
 }
@@ -11757,16 +11951,16 @@ function rvFlagPanel(phone) {
     if (r.idx >= fl.length) r.idx = 0;
     return `<div class="rvone">${rvCard(fl[r.idx], r.idx, fl.length, true)}
       ${fl.length > 1 ? `<div class="rvnav"><button type="button" class="b" onclick="rvStep(-1)">‹ Previous</button><span>${r.idx + 1} of ${fl.length}</span><button type="button" class="b" onclick="rvStep(1)">Next ›</button></div>` : ""}
-      <div class="rvall hint">Each flag needs its own click — <b>Looks right</b> or a corrected value.</div></div>`;
+      <div class="rvall hint">Press <b>Looks right</b> when the value matches the sheet. When you correct a value, its flag clears by itself.</div></div>`;
   }
   return `<div class="rvlist">${fl.map(function (f, i) { return rvCard(f, i, fl.length, false); }).join("")}</div>
-    <div class="rvall hint">Each flag needs its own click — <b>Looks right</b> or a corrected value.</div>`;
+    <div class="rvall hint">Press <b>Looks right</b> when the value matches the sheet. When you correct a value, its flag clears by itself.</div>`;
 }
 /* opens the wrapper and the form's columns; rvClose ends them */
 function rvOpen() {
   const m = rvMode();
-  if (rvWide()) return `<div class="rvwrap pc m-${m}"><aside class="rvside" aria-label="${m === "full" ? "The scanned sheet" : "Flagged values"}">${rvBar()}${m === "full" ? rvViewer(false) : rvFlagPanel(false)}</aside><div class="rvform"><div class="revcols">`;
-  if (m === "full") return `<div class="rvwrap ph m-full"><div class="rvpin">${rvBar()}${rvViewer(false)}</div><div class="rvform"><div class="revcols">`;
+  if (rvWide()) return `<div class="rvwrap pc m-${m}"><aside class="rvside" aria-label="${m === "full" ? "The scanned sheet" : "Flagged values"}">${rvBar()}${m === "full" ? `<div class="rvview">${rvViewer(false)}</div>` : rvFlagPanel(false)}</aside><div class="rvform"><div class="revcols">`;
+  if (m === "full") return `<div class="rvwrap ph m-full"><div class="rvpin">${rvBar()}<div class="rvview">${rvViewer(false)}</div></div><div class="rvform"><div class="revcols">`;
   return `<div class="rvwrap ph m-flag"><div class="rvpin">${rvBar()}</div>${rvFlagPanel(true)}<div class="rvform"><div class="revcols">`;
 }
 function rvClose() {
@@ -11833,7 +12027,7 @@ const CKA = (label, path, val) => {
   return `<button class="ck${on ? " on" : ""}${isUnsure(path) ? " unsure" : ""}" data-p="${unsureNorm(path)}" onclick="toggleIn('${path}','${esc2(val)}')"><i></i>${esc2(label)}</button>`;
 };
 const SEGB = (label, path, opts, fn) =>
-  `<div class="seg${isUnsure(path) ? " unsure" : ""}" data-p="${unsureNorm(path)}"><span class="lbl">${esc2(label)}</span><div class="segbtns">` +
+  `<div class="seg fseg${isUnsure(path) ? " unsure" : ""}" data-p="${unsureNorm(path)}"><span class="lbl">${esc2(label)}</span><div class="segbtns">` +
   opts.map(function (o) {
     return `<button class="${getPath(path) === o.v ? "on" : ""}" ` +
       `onclick="${fn || "setSegStr"}('${path}','${esc2(o.v)}')">${esc2(o.t)}</button>`;
@@ -13120,11 +13314,11 @@ function mcSettingsHtml() {
           return `<li class="${on ? "" : "off"}"><b>${esc2(m.label)}</b><span class="tier ${esc2(m.tier)}">${MC_TIER_WORD[m.tier]}</span><span class="why">${on ? "offered · " : ""}${esc2(why(m))}</span></li>`;
         }).join("") + `</ul></details>` : ""}
     </div>
-    <div class="seg" style="margin-top:16px"><span class="lbl">Model for reading sheets</span>
+    <div class="seg fseg" style="margin-top:16px"><span class="lbl">Model for reading sheets</span>
       <div class="chips">${MODELS.map(function (m) { return chip("model", m); }).join("")}</div></div>
     <p class="hint">The default for every sheet. Each sheet's card also has its own picker, for when one model is out of quota.
       If your model is retired — or you are on the best of its tier and a newer one arrives — the choice moves to the best free model of that tier by itself.</p>
-    <div class="seg" style="margin-top:12px"><span class="lbl">Model for recognising pages</span>
+    <div class="seg fseg" style="margin-top:12px"><span class="lbl">Model for recognising pages</span>
       <div class="chips">${MODELS.map(function (m) { return chip("sortModel", m); }).join("")}</div></div>
     <p class="hint">Reading a printed page number is easy work, so a Flash-Lite model keeps the bigger model's quota for the sheets.</p>
   </div>`;
@@ -13253,7 +13447,7 @@ function viewSettings() {
     </div>
     <p class="hint">Only for the counters shown beside each picker. Google sets different limits per model — check the Gemini API rate-limits page and put the smallest here.</p>
 
-    <div class="seg" style="margin-top:14px"><span class="lbl">Photo size sent for reading</span>
+    <div class="seg fseg" style="margin-top:14px"><span class="lbl">Photo size sent for reading</span>
       <div class="chips">${IMG_SIZES.map(function (z) {
         return `<button class="ck${S.cfg.imgMax === z.px ? " on" : ""}"
           onclick="S.cfg.imgMax=${z.px};saveCfg();render()"><i></i>${z.label}</button>`;
@@ -14702,7 +14896,7 @@ function viewOt() {
             return `<label class="fld"><span>${p[1]}</span><select onchange="otSet(${i},'${p[0]}',this.value)">
               <option value=""${!v ? " selected" : ""}>\u2014</option><option value="Negative"${v && !pos ? " selected" : ""}>Negative</option><option value="Positive"${pos ? " selected" : ""}>Positive</option></select></label>`; }).join("")}
         </div>
-        <div class="seg"><span class="lbl">Sign-off boxes ticked</span><div class="chips">${OT_BOXES.map(function (p) {
+        <div class="seg fseg"><span class="lbl">Sign-off boxes ticked</span><div class="chips">${OT_BOXES.map(function (p) {
           return `<button class="ck${boxTicked(e, p[0]) ? " on" : ""}" onclick="otSet(${i},'box','${p[0]}')"><i></i>${p[1]}</button>`; }).join("")}</div></div>
         <div class="row"><label class="fld" style="flex:1 1 100%"><span>Note</span><input value="${esc2(e.note || "")}" oninput="otSet(${i},'note',this.value)"></label></div>
         <div class="btns"><button class="b danger" onclick="otRemove(${i})">Remove from list</button></div>
@@ -14789,8 +14983,8 @@ function viewReview() {
     (pastText(D.past) ? `<div class="preview"><span>Past history prints as</span><b>${esc2(pastText(D.past))}</b></div>` : ""));
 
   h += SECT("Pre-procedure checklist (left margin)",
-    `<div class="chips">${CHECKLIST.map(function (p) { return CK(p[1], "checklist." + p[0]); }).join("")}</div>
-     <p class="hint">The staff sign-off boxes down the left edge of sheet 1. DP, PT, F and R are checked on the OT list.</p>`);
+    marginBoxes(CHECKLIST, "checklist.") +
+    `<p class="hint">The staff sign-off boxes down the left edge of sheet 1. The pulses also show on the OT list.</p>`);
 
   h += SECT("Risk Factors",
     `<div class="chips">${CK("HTN", "rf.htn")}${CK("DM", "rf.dm")}${CK("Dyslipidaemia", "rf.dyslipidaemia")}${CK("Smoking", "rf.smoking")}${CK("Tobacco", "rf.tobacco")}</div>` +
@@ -14827,7 +15021,8 @@ function viewReview() {
     rwmaPanel(D, "") +
     (rwmaText(D.rwma) ? `<div class="preview"><span>RWMA prints as</span><b>${esc2(rwmaText(D.rwma))}</b></div>` : "") +
     ROW(F("DD grade (I / II / III)", "echo.ddGrade", "1 1 150px") + F("AVPG (mmHg)", "echo.avpg", "1 1 120px")) +
-    (ddAvpgText(D.echo) ? `<div class="preview"><span>Prints as</span><b>${esc2(ddAvpgText(D.echo))}</b></div>` : ""));
+    (ddAvpgText(D.echo) ? `<div class="preview"><span>Prints as</span><b>${esc2(ddAvpgText(D.echo))}</b></div>` : "") +
+    dopplerBox("doppler", D.doppler));
 
   h += SECT("Blood Investigation",
     ROW(F("Hb", "blood.hb", "1 1 90px") + F("TLC", "blood.tlc", "1 1 90px") + F("Platelets", "blood.platelets", "1 1 90px") + F("TC", "blood.tc", "1 1 90px")) +
@@ -14877,16 +15072,16 @@ function viewReview() {
      <div class="chips">${CK("MMM", "cag.plan.mmm")}${CK("IVUS", "cag.plan.ivus")}${CK("Rota", "cag.plan.rota")}${CK("CABG", "cag.plan.cabg")}${CK("DCB (drug coated balloon)", "cag.plan.dcb")}</div>
      <p class="hint">PTCA to</p><div class="chips">` +
     ["LM", "LAD", "D1", "LCX", "OM", "RCA", "Ramus"].map(function (t) { return CKA(t, "cag.plan.ptcaTo", t); }).join("") +
-    `</div><div class="chips">${CK("Continued Medical Management", "cag.plan.cmm")}${CK("Aggressive risk factor control", "cag.plan.riskControl")}</div>
+    `</div><label class="fld planfree${isUnsure("cag.plan.note") ? " unsure" : ""}" data-p="cag.plan.note"><span>Anything else in the plan</span>
+      <textarea rows="3" placeholder="Type anything the boxes do not cover, e.g. staged PTCA to RCA after 4 weeks, FFR of LAD, viability study"
+        oninput="setPath('cag.plan.note',this.value)" onchange="render()">${esc2(D.cag.plan.note || "")}</textarea></label>
+     <div class="chips">${CK("Continued Medical Management", "cag.plan.cmm")}${CK("Aggressive risk factor control", "cag.plan.riskControl")}</div>
+     ${has(planText(D.cag).main) ? `<div class="preview"><span>Plan will print as</span><b>${esc2(planText(D.cag).main)}</b></div>` : ""}
      <p class="hint">The two closing lines print on every report whether or not the boxes are ticked.</p>` +
     `<div class="preview big"><span>Final diagnosis will print as</span>` +
     (finalDiagnosisLines(D).length
       ? finalDiagnosisLines(D).map(function (t) { return `<b>${esc2(t)}</b>`; }).join("")
       : `<b class="dim">\u2014 nothing recorded yet \u2014</b>`) + `</div>`);
-
-  h += SECT("2D Echo & Doppler Finding",
-    `<textarea rows="3" placeholder="Optional \u2014 omitted from the report if blank."
-      oninput="setPath('doppler',this.value)">${esc2(D.doppler)}</textarea>`);
 
   h += rvClose();
   const ed = editingCase(D);
@@ -14910,6 +15105,11 @@ function viewReview() {
    inbox case) sits at the head of the Utilization section and opens full
    screen from there and from the Procedure section; a case opened later from
    the registry has no photo on this phone, only the link of the stored copy. */
+/* 14.11: the echo note sits with the echo on both checking pages (the CAG page had it last of all) */
+function dopplerBox(path, v) {
+  return `<label class="fld${isUnsure(path) ? " unsure" : ""}" data-p="${unsureNorm(path)}"><span>2D echo &amp; colour Doppler finding</span>
+    <textarea rows="3" placeholder="Optional: left out of the report if blank" oninput="setPath('${path}',this.value)">${esc2(v || "")}</textarea></label>`;
+}
 function utilStoredUrl(P) {
   const u = String((((P || {}).util) || {}).imageUrl || "").trim();
   return /^https:\/\//.test(u) ? u : "";
@@ -14922,7 +15122,7 @@ function utilReadHtml(P) {
   const cell = function (v, k) { return (grid[v] || {})[k]; };
   const cols = UTIL_VESSELS.filter(function (v) { return UTIL_ROWS.some(function (r) { return has(cell(v, r[0])); }); });
   const rows = UTIL_ROWS.filter(function (r) { return cols.some(function (v) { return has(cell(v, r[0])); }); });
-  const head = [["Name", u.name], ["IP No.", u.ipNo], ["Cath No.", u.cathNo], ["Date", u.date], ["Technician", u.technician],
+  const head = [["Name", u.name], ["Cath No.", u.cathNo], ["AP No. (IP No. PTCA)", u.ipNo], ["Full PTCA No.", utilFullNo(u)], ["Date", u.date], ["Technician", u.technician],
     ["Operators", [u.op1, u.op2, u.op3].filter(has).join(", ")], ["Access / Sheath", u.accessSheath]]
     .filter(function (p) { return has(p[1]); });
   const tail = [["Cutting balloon", u.cutting], ["Microcatheter (MC)", u.microcatheter], ["Guide extension (GE)", u.guideExtension],
@@ -14953,6 +15153,21 @@ function utilExpandedNote(P) {
   if (!ex.length) return "";
   return `<p class="hint" style="font-size:13px;color:var(--slate)">Put in full by the app (hardware list in Settings): ` +
     ex.map(function (x) { return `<b>${esc2(x)}</b>`; }).join(" \u00b7 ") + `. Check them against the sheet.</p>`;
+}
+/* 14.11: "IP No. PTCA" on the technicians' sheet is the AP number: with the Cath No. it makes
+   the full PTCA number (2498 and 691 → 2498AP691) */
+function utilFullNo(u) {
+  u = u || {};
+  const whole = ptcaNoNorm(u.cathNo); if (whole.kind === "full") return whole.v;
+  const c = String(u.cathNo || "").replace(/\D/g, ""), p = String(u.ipNo || "").replace(/\D/g, "");
+  if (!c || !p) return "";
+  return Number(p) > Number(c) ? p + "AP" + c : c + "AP" + p;
+}
+function utilNumberHtml(P) {
+  const full = utilFullNo(P.util); if (!full) return "";
+  const cur = ptcaNoNorm(P.ptcaNo), same = cur.kind === "full" && cur.v === full;
+  return `<div class="preview"><span>Full PTCA number from this sheet (Cath No. + AP No.)</span><b>${esc2(full)}${same ? " — same as the report" : ""}</b>
+    ${same ? "" : `<div class="btns"><button type="button" class="b" onclick="setPath('P.ptcaNo','${esc2(full)}');render()">Use ${esc2(full)} as the PTCA No.${has(P.ptcaNo) ? " (now " + esc2(P.ptcaNo) + ")" : ""}</button></div>`}</div>`;
 }
 /* the head of the Utilization section on the PTCA review screen */
 function utilSheetPanel(P) {
@@ -15142,14 +15357,14 @@ function bifBlockHtml(t, i) {
   };
   const techs = ["Provisional"].concat(BIF_TWO_STENT);
   let h = `<div class="lesion"><div class="cardhead"><b>Bifurcation</b><button class="b danger" onclick="togBif(${i})">Not a bifurcation</button></div>`;
-  h += `<div class="seg"><span class="lbl">Technique</span><div class="chips">` + techs.map(function (x) {
+  h += `<div class="seg fseg"><span class="lbl">Technique</span><div class="chips">` + techs.map(function (x) {
     return `<button class="ck${t.bifTech === x ? " on" : ""}" onclick="setTgt(${i},'bifTech','${x}');render()"><i></i>${x}</button>`;
   }).join("") + `</div></div>`;
   h += ROW(F2("Side branch", "sb", "1 1 110px", "D1 / OM / PDA") + F2("Side-branch wire (kept in place)", "sbWire", "2 1 200px", "e.g. BMW"));
   h += ROW(F2("Side-branch PrD balloon", "sbPre", "2 1 170px", "the smaller PrD balloon") + F2("atm", "sbPreAtm", "1 1 60px") + F2("sec", "sbPreSec", "1 1 60px"));
   h += ROW(F2("POT balloon (shoulder at the carina)", "pot", "2 1 170px", "the largest balloon") + F2("atm", "potAtm", "1 1 60px") + F2("sec", "potSec", "1 1 60px"));
   if (has(t.pot) && has(t.post) && t.post.trim() === t.pot.trim()) h += `<p class="hint">Same balloon as the postdilation: the stent is done at ${esc2(t.postAtm || "?")} atm and POT at ${esc2(t.potAtm || "?")} atm.</p>`;
-  h += `<div class="seg"><span class="lbl">Converted to two stents</span><div class="chips"><button class="ck${t.bifConverted ? "" : " on"}" onclick="setTgt(${i},'bifConverted','');render()"><i></i>No</button>` +
+  h += `<div class="seg fseg"><span class="lbl">Converted to two stents</span><div class="chips"><button class="ck${t.bifConverted ? "" : " on"}" onclick="setTgt(${i},'bifConverted','');render()"><i></i>No</button>` +
     BIF_TWO_STENT.map(function (x) { return `<button class="ck${t.bifConverted === x ? " on" : ""}" onclick="setTgt(${i},'bifConverted','${x}');render()"><i></i>${x}</button>`; }).join("") + `</div></div>`;
   if (has(t.bifConverted) || has(t.sbStent) || has(t.fkb) || (has(t.bifTech) && t.bifTech !== "Provisional")) {
     h += ROW(F2("Reason (prints as \u201cIn view of \u2026\u201d)", "bifReason", "1 1 100%", "side-branch occlusion / dissection"));
@@ -15170,6 +15385,7 @@ function bifBlockHtml(t, i) {
 
 function viewPtcaReview() {
   if (auditOn() && S.audit.diffs) return auditView();   // 14.12: the comparison has the page to itself
+  try { ptcaFlagsTidy(S.P); } catch (e) {}   // 14.11
   try { flagReadNote(); } catch (e) {}   // 13.68
   const P = S.P;
   let h = "";
@@ -15239,7 +15455,7 @@ function viewPtcaReview() {
 
   const ap = approvalStatusOf(P);
   h += SECT("Approval & sign-off (left margin of page 1)",
-    `<div class="chips">${PCHECK.map(function (p) { return CK(p[1], "P.checklist." + p[0]); }).join("")}</div>` +
+    marginBoxes(PCHECK, "P.checklist.") +
     ROW(F("Amount of approval (₹)", "P.approvalAmount") + F("NC status", "P.ncStatus")) +
     `<div class="preview"><span>Approval reads as</span><b>${esc2(ap.label || "— not marked —")}${has(P.approvalAmount) ? " · ₹ " + esc2(P.approvalAmount) : ""}${has(P.ncStatus) ? " · NC: " + esc2(P.ncStatus) : ""}</b></div>
     <p class="hint">These show on the OT list at the left of the patient's row. DP, PT, F and R are checked there too.</p>`);
@@ -15293,8 +15509,7 @@ function viewPtcaReview() {
     rwmaPanel(P, "P") +
     ROW(F("DD grade (I / II / III)", "P.echo.ddGrade", "1 1 150px") + F("AVPG (mmHg)", "P.echo.avpg", "1 1 120px")) +
     (ddAvpgText(P.echo) ? `<div class="preview"><span>Prints as</span><b>${esc2(ddAvpgText(P.echo))}</b></div>` : "") +
-    `<textarea rows="3" placeholder="2D Echo & Doppler note — optional"
-      oninput="setPath('P.doppler',this.value)">${esc2(P.doppler)}</textarea>`);
+    dopplerBox("P.doppler", P.doppler));
 
   const cagrNote = P.cagr.auto
     ? `<p class="hint" style="color:var(--live)">Filled from the CAG registry — edit freely; fetching again refreshes them.</p>`
@@ -15313,8 +15528,8 @@ function viewPtcaReview() {
     const c = P.util.grid[v] || {};
     return ["guide", "wire", "balloon1", "balloon2", "stent1", "stent2", "stent3"].some(function (k) { return has(c[k]); });
   });
-  let ut = ROW(F("IP No.", "P.util.ipNo", "1 1 100px") + F("Cath No.", "P.util.cathNo", "1 1 120px") +
-      FD("Date", "P.util.date") + F("Technician", "P.util.technician", "1 1 120px")) +
+  let ut = ROW(F("Cath No.", "P.util.cathNo", "1 1 100px") + F("AP No. (IP No. PTCA)", "P.util.ipNo", "1 1 150px") +
+      FD("Date", "P.util.date") + F("Technician", "P.util.technician", "1 1 120px")) + utilNumberHtml(P) +
     ROW(F("First operator", "P.util.op1", "1 1 150px") + F("Second operator", "P.util.op2", "1 1 150px") +
       F("Third operator", "P.util.op3", "1 1 150px") + F("Access / Sheath", "P.util.accessSheath", "1 1 130px")) +
     accessPreview(P.util.accessSheath) +
@@ -15720,12 +15935,146 @@ const NAV_ICON = {
   box: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10",
   sheet: "M6 3h9l4 4v14H6zM14 3v5h5",
   gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
+  moon: "M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z",
+  sun: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",
   ecg: "M3 12h4l2-6 4 12 2-6h6",
   up: "M12 16V4M6 10l6-6 6 6M4 20h16",                              // 13.87: an upload arrow                                     // 13.83: a heartbeat line   // an echo image: the ultrasound sector, apex at the top
 };
+/* ---------- 14.11: dark mode ----------
+   The app's colours are written in some hundreds of rules and in the pages' own style
+   attributes. Rather than a second copy of each, the dark sheet is worked out from the
+   rules themselves the first time dark is switched on: light backgrounds become dark,
+   dark text light, the hue kept; filled buttons with white text stay. New pages and new
+   colours are covered without anything to add. The scanned sheets are not touched.
+   The choice is kept on this device. */
+const THEME_LS = "cag2.theme";
+function themeDark() { return document.documentElement.classList.contains("dark"); }
+/* --ink, --wine … are used for text and as button colours: the button use gets its own value */
+const DK_VARS = { "--ink": "#e6e8ec", "--slate": "#c9cdd5", "--steel": "#a4abb8", "--dim": "#9aa1ae", "--hair": "#3b414c", "--panel": "#20242b", "--paper": "#16181d",
+  "--wine": "#f0909c", "--wineSoft": "#3a2025", "--live": "#5cc79b", "--vt": "#1e242d",
+  /* the audit comparison (14.12): agreeing values green, the rest yellow */
+  "--audSameBg": "#173227", "--audSameLine": "#2f6b50", "--audSameInk": "#8fdcb8", "--audDiffBg": "#3a3018", "--audDiffLine": "#8a6d1f", "--audDiffInk": "#f0d58a" };
+const DK_FILL = { "--ink": "#465063", "--slate": "#3a4252", "--steel": "#5b6474", "--wine": "#a02c3e", "--live": "#1c7a55" };
+function dkHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function dkColour(r, g, b, a, role) {
+  const c = dkHsl(r, g, b), h = c[0]; let s = c[1], l = c[2];
+  const alpha = a == null ? 1 : a;
+  if (role === "shadow") { if (l > 0.6) l = 0.2; else return null; }
+  else if (role === "text") { if (l >= 0.62) return null; l = Math.max(0.7, 0.93 - l * 0.55); s = Math.min(s, 0.75); }
+  else if (role === "border") {
+    if (l > 0.62) { l = 0.24 + (1 - l) * 0.5; s = Math.min(s, 0.45); }
+    else if (l < 0.42) { l = s < 0.15 ? 0.6 : 0.55; s = Math.min(s, 0.6); }
+    else return null;
+  } else {                                                   // a background
+    if (l > 0.66) { if (alpha < 0.4) return null; l = 0.115 + (1 - l) * 0.95; s = Math.min(s, 0.32); }
+    else if (l < 0.18 && alpha === 1) l = 0.3;
+    else return null;
+  }
+  return "hsl" + (alpha < 1 ? "a" : "") + "(" + Math.round(h) + "," + Math.round(s * 100) + "%," + Math.round(l * 1000) / 10 + "%" + (alpha < 1 ? "," + alpha : "") + ")";
+}
+const DK_RE = /#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|rgba?\(([^)]+)\)|\bwhite\b|\bblack\b|var\((--[\w-]+)(\s*,[^()]*)?\)/gi;
+function dkValue(v, role) {
+  if (/url\(/i.test(v)) return v;
+  return v.replace(DK_RE, function (m, hex, rgb, vr, fb) {
+    if (vr) return role === "bg" && DK_FILL[vr] ? DK_FILL[vr] : fb && !DK_VARS[vr] ? "var(" + vr + fb.replace(DK_RE, function (x) { return dkValue(x, role); }) + ")" : m;
+    let r, g, b, a = null;
+    if (hex) {
+      if (hex.length < 6) hex = hex.replace(/./g, "$&$&");
+      r = parseInt(hex.slice(0, 2), 16); g = parseInt(hex.slice(2, 4), 16); b = parseInt(hex.slice(4, 6), 16);
+      if (hex.length === 8) a = parseInt(hex.slice(6), 16) / 255;
+    } else if (rgb) {
+      const p = rgb.split(/[\s,\/]+/).filter(Boolean).map(parseFloat); r = p[0]; g = p[1]; b = p[2]; if (p.length > 3) a = p[3];
+      if (![r, g, b].every(isFinite)) return m;
+    } else r = g = b = /white/i.test(m) ? 255 : 0;
+    return dkColour(r, g, b, a, role) || m;
+  });
+}
+function dkRole(prop) {
+  if (/^--/.test(prop)) return /^--(kt|vt)$/.test(prop) ? "bg" : /^--(kc|vb)$/.test(prop) ? "border" : "";
+  if (/shadow/.test(prop)) return "shadow";
+  if (/^background(-color|-image)?$/.test(prop)) return "bg";
+  if (/^(border|outline)/.test(prop) && !/radius|width|style|spacing|collapse/.test(prop)) return "border";
+  return /^(color|fill|stroke|caret-color|text-decoration-color)$/.test(prop) ? "text" : "";
+}
+/* one block of declarations in its dark form (only what changes) */
+function dkDecls(st) {
+  const out = [], done = {};
+  const put = function (prop) {
+    const role = dkRole(prop); if (!role || done[prop]) return; done[prop] = 1;
+    const v = st.getPropertyValue(prop); if (!v) return;
+    const n = dkValue(v, role);
+    if (n !== v) out.push(prop + ":" + n + (st.getPropertyPriority(prop) ? " !important" : ""));
+  };
+  // the short forms first: with a var() inside, the long forms read as empty
+  ["background", "border", "border-top", "border-right", "border-bottom", "border-left", "border-color", "outline"].forEach(put);
+  for (let i = 0; i < st.length; i++) put(st[i]);
+  return out;
+}
+function dkRules(list) {
+  let css = "";
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (r.type === 1) {
+      if (r.selectorText === ":root") continue;
+      const d = dkDecls(r.style); if (!d.length) continue;
+      css += r.selectorText.split(/,(?![^(]*\))/).map(function (x) { x = x.trim(); return /^html\b/.test(x) ? x.replace(/^html/, "html.dark") : "html.dark " + x; }).join(",") + "{" + d.join(";") + "}\n";
+    } else if (r.type === 4 && !/print/.test(r.media.mediaText)) {
+      const inner = dkRules(r.cssRules); if (inner) css += "@media " + r.media.mediaText + "{" + inner + "}\n";
+    }
+  }
+  return css;
+}
+function dkSheet() {
+  if (document.getElementById("darkcss")) return;
+  let css = "html.dark{color-scheme:dark;background:#16181d;" + Object.keys(DK_VARS).map(function (k) { return k + ":" + DK_VARS[k]; }).join(";") + "}\n";
+  Array.prototype.forEach.call(document.styleSheets, function (sh) { try { css += dkRules(sh.cssRules); } catch (e) {} });
+  // plain form boxes take the browser's own dark; a scanned sheet, its boxes and the drawings stay on white
+  css += "html.dark ::placeholder{color:#8b93a1}html.dark .ck.on i:after{border-color:#fff}html.dark .seg.fseg{border:0}html.dark #cam .shutter{border-color:#fff}html.dark .rvhl{background:rgba(255,196,0,.12)}html.dark img[src^='data:image/svg'],html.dark .diagthumb,html.dark .rvimg img{background:#fff}\n";
+  const el = document.createElement("style"); el.id = "darkcss"; el.textContent = css; document.head.appendChild(el);
+}
+/* colours written on the elements themselves, as each page is drawn */
+function dkInline(root) {
+  const one = function (el) {
+    const t = el.getAttribute("style"); if (!t || el._dk === t) return;
+    if (/#[0-9a-f]{3}|rgb|white|black|var\(/i.test(t)) dkDecls(el.style).forEach(function (d) {
+      const i = d.indexOf(":"); el.style.setProperty(d.slice(0, i), d.slice(i + 1).replace(" !important", ""), / !important$/.test(d) ? "important" : "");
+    });
+    el._dk = el.getAttribute("style");
+  };
+  if (root.nodeType !== 1) return;
+  if (root.hasAttribute("style")) one(root);
+  root.querySelectorAll("[style]").forEach(one);
+}
+let DK_OBS = null;
+function themeApply() {
+  const on = themeDark(), mt = document.querySelector('meta[name="theme-color"]');
+  if (mt) mt.setAttribute("content", on ? "#16181d" : "#1a1a1a");
+  if (DK_OBS) { DK_OBS.disconnect(); DK_OBS = null; }
+  if (!on) return;
+  dkSheet(); dkInline(document.body);
+  if (window.MutationObserver) {
+    DK_OBS = new MutationObserver(function (L) { L.forEach(function (m) { m.addedNodes.forEach(dkInline); }); });
+    DK_OBS.observe(document.body, { childList: true, subtree: true });
+  }
+}
+function themeToggle() {
+  const on = !themeDark();
+  document.documentElement.classList.toggle("dark", on);
+  try { localStorage.setItem(THEME_LS, on ? "dark" : "light"); } catch (e) {}
+  themeApply();
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+window.addEventListener("DOMContentLoaded", themeApply);
 function navSvg(k, size) {
   return `<svg width="${size || 20}" height="${size || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k]}"/></svg>`;
 }
@@ -15750,6 +16099,7 @@ function navItems() {
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
+  out.push({ k: themeDark() ? "sun" : "moon", t: themeDark() ? "Light mode" : "Dark mode", s: "Theme", go: "themeToggle()" });      // 14.11
   out.push({ k: "gear", t: "Settings", s: "Settings", on: step === "settings" || step === "logs", go: "navGo('settings')" });
   return out;
 }
@@ -15778,6 +16128,7 @@ async function ecgAuto(force) {
 }
 function navGo(where) {
   S.navMore = false;
+  if (!rvLeaveOk()) { navPaint(); return; }
   if (where === "batch") openBatch();
   else if (where === "registry") openRegistry();
   else if (where === "ot") openOt();
@@ -16087,11 +16438,11 @@ async function openBatchCase(caseId) {
   // pages panel and the retry buttons even when a draft or registry copy is used)
   got.concat(extra).forEach(function (s) {
     try {
-      const raw = JSON.parse(JSON.stringify(results[s])), where = raw && raw.where, ks = s === "d" ? "d1" : s;
+      const raw = JSON.parse(JSON.stringify(results[s])), ks = s === "d" ? "d1" : s;
       if (s === "d") S.res.d1 = normalizeDiagramResult(raw);
       else if (ptca) S.res[s] = normalizePtcaResult(raw);
       else S.res[s] = normalizeOperators(normalizeTgLdl(normalizeLesions(raw)));
-      if (where && S.res[ks] && !S.res[ks].where) S.res[ks].where = where;
+      if (raw && raw.where && S.res[ks] && !S.res[ks].where) S.res[ks].where = raw.where;   // read after normalising: 14.11 puts its paths right
     } catch (e) { S.errs[s === "d" ? "d1" : s] = "stored reading unusable: " + (e.message || e); }
   });
   S.readBy = {}; S.readThink = {}; S.readPath = {};
@@ -16133,6 +16484,7 @@ async function openBatchCase(caseId) {
   }
   try { window.scrollTo(0, 0); } catch (e) {}
   const bc = S.batchCase;
+  bc.openJson = JSON.stringify(ptca ? S.P : S.D);          // 14.11: to tell a case checked from one only looked at
   const slotOf = function (m) { return m.slot === "d" ? "d1" : (need.concat(ptca ? ["qu", "qd"] : []).indexOf(m.slot) >= 0 ? m.slot : ""); };
   const still = function () { return S.batchCase === bc && bc.token === token; };
   // every file at once; shown in their order as each arrives
@@ -16238,7 +16590,7 @@ function batchToggleBig(i) { S.batchCase.big = S.batchCase.big === i ? "" : i; r
      Scan accuracy page. */
 const SPOT_N = 2;
 const SPOT_PREFER = /^(name|age|sex|cagNo|ptcaNo|cathNo|ipdOpdNo|ipdNo|opdNo|date|cagDate|dx\.dxDate|blood\.|echo\.|ecg\.hr|exam\.|cag\.[a-z]+\.lesions\.\d+\.(percent|segment)|proc\.|plan)/;
-const SPOT_SKIP = /(^|\.)(note|notes|text|summary|finding|cagFinding|impression|advice|remarks?)$/i;
+const SPOT_SKIP = /(^|\.)(mfg|codes|note|notes|text|summary|finding|cagFinding|impression|advice|remarks?)$/i;
 const NAME_BAD = /^(typing|test|tester|resident|user|doctor|dr\.?|abc|xyz|na|none|me|x+|a+)$/i;
 function spotOn(root) { return !!(root && root.spot && typeof root.spot === "object"); }
 function isSpot(n) { const r = unsureRoot(); return spotOn(r) && !!r.spot[n] && !(r.flagLog && r.flagLog[n]); }
@@ -21221,7 +21573,7 @@ function render() {
   // 14.04: the counters are this phone's own requests, so they show only while a case is read on this phone
   // (not on the inbox's cases, which the sheet reads through the half-price queue, nor on the other pages)
   const phoneScan = S.step === "capture" || ((S.step === "review" || S.step === "ptcaReview") && !S.batchCase);
-  const ticker = !phoneScan ? "" : `<div class="noprint" style="background:var(--slate);color:var(--paper);padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+  const ticker = !phoneScan ? "" : `<div class="noprint" style="background:var(--slate);color:#fff;padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-radius:6px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
      <span style="font-weight:600;letter-spacing:0.03em">THIS PHONE'S GEMINI REQUESTS</span>
      <span style="display:flex;gap:4px 14px;flex-wrap:wrap">${ids.map(tick).join("")}</span>
   </div>`;
@@ -21229,7 +21581,7 @@ function render() {
   app.className = "st-" + S.step;
   navPaint();
   const rvKept = rvKeep();
-  app.innerHTML = `<header><h1>CAG \u00b7 PTCA Proforma Scanner</h1>
+  app.innerHTML = `<header><button type="button" class="b thm noprint" onclick="themeToggle()" aria-label="${themeDark() ? "Light mode" : "Dark mode"}" title="${themeDark() ? "Light mode" : "Dark mode"}">${navSvg(themeDark() ? "sun" : "moon", 18)}</button><h1>CAG \u00b7 PTCA Proforma Scanner</h1>
     <p>Department of Cardiology \u00b7 LTMGH, Sion</p></header>
     ${ticker}
     <div id="crashbox" class="warn err" style="display:none;white-space:pre-wrap"></div>${banners}${body}`;
@@ -21274,7 +21626,7 @@ window.addEventListener("error", function (ev) {
 });
 
 /* expose for inline handlers */
-Object.assign(window,{editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
+Object.assign(window,{themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
 diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
 setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
