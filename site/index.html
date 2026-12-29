@@ -136,10 +136,37 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 /* ---- sheet 5, the coronary diagram: cross-check panel and per-vessel hints ---- */
 .warn.blue{background:#eef4fd;border-color:#9cc0ee;color:#1b4f9c}
 .rvc.spotc{border-color:#7b5cc4;background:#f6f2fe}
-.audiffs{display:grid;gap:6px;margin:8px 0}
-.audiff{border:1px solid #e0b64a;background:#fffaf0;border-radius:8px;padding:8px 10px}
-.audiff.done{border-color:#c9cdd6;background:#f7f8fa}
-.audiff .b{white-space:normal;text-align:left}
+/* 14.12: the audit's comparison — agreeing values green, differing ones yellow; a value opens its page */
+:root{--audSameBg:#e6f6ec;--audSameLine:#7fc49b;--audSameInk:#14532d;--audDiffBg:#fff6d6;--audDiffLine:#e0b64a;--audDiffInk:#5c4508}
+.audwrap{margin-top:8px}
+.audkey{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;margin:8px 0}
+.audkey i{display:inline-block;width:13px;height:13px;border-radius:3px;border:1px solid;vertical-align:-2px;margin-right:5px}
+.audkey .s{background:var(--audSameBg);border-color:var(--audSameLine)}.audkey .d{background:var(--audDiffBg);border-color:var(--audDiffLine)}
+.audgrp{margin:0 0 18px}
+.audgrp h4{margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.audgrp h4 span{font-weight:500;font-size:12px;color:var(--steel)}
+.audiffs{display:grid;gap:6px;margin:0 0 8px}
+.audiff{border:1px solid var(--audDiffLine);border-left-width:5px;background:var(--audDiffBg);color:var(--audDiffInk);border-radius:8px;padding:8px 10px;scroll-margin:80px}
+.audone{font-weight:600;font-size:12px;margin-left:8px}
+.audrow{display:flex;gap:6px;align-items:stretch;margin-top:6px}
+.audval{flex:1 1 auto;min-width:0;min-height:40px;text-align:left;white-space:normal;overflow-wrap:anywhere;font:500 13.5px/1.35 inherit;font-family:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--hair);border-radius:7px;padding:7px 10px;cursor:zoom-in}
+.audval small{display:block;font-size:12px;color:var(--steel)}
+.audval.on,.audsame button.on{outline:2.5px solid var(--wine);outline-offset:1px}
+.audpic .rvtabs,.audpic .rvtools{flex:0 0 auto}
+.audrow .b{flex:0 0 auto;width:132px;padding:7px 8px}
+.audrow .b.on{background:var(--live);border-color:var(--live);color:#fff}
+.audsame{display:flex;flex-wrap:wrap;gap:5px}
+.audsame button{max-width:100%;text-align:left;overflow-wrap:anywhere;min-height:32px;font:500 12.5px/1.35 inherit;font-family:inherit;color:var(--audSameInk);background:var(--audSameBg);border:1px solid var(--audSameLine);border-radius:7px;padding:5px 9px;cursor:zoom-in}
+.audbar{position:sticky;bottom:0;z-index:15;background:var(--paper);border-top:1px solid var(--hair);padding:8px 0;margin:0}
+.audpic{display:flex;flex-direction:column;min-width:0}
+.audcap{font-size:13px;margin:6px 0 0;overflow-wrap:anywhere}
+.audpic.over{position:fixed;inset:0;z-index:60;background:var(--paper);padding:10px 12px}
+.audpic.over .rvimg{flex:1 1 auto;min-height:0}
+@media (min-width:1000px){
+  .audwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,46%);gap:24px;align-items:start}
+  .audpic{position:sticky;top:10px;height:calc(100vh - 20px)}
+  .audpic .rvimg{flex:1 1 0;min-height:220px}
+}
 .diagnote{color:#0070C0;font-size:12px;margin:6px 0 0}
 /* ---- editing a saved case ---- */
 .warn.edit{background:#eef4fd;border:1px solid #1f5fc2;color:#173f7a}
@@ -14352,7 +14379,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.11", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.12", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -14906,6 +14933,7 @@ function otPickHtml() {
 }
 
 function viewReview() {
+  if (auditOn() && S.audit.diffs) return auditView();   // 14.12: the comparison has the page to itself
   try { flagReadNote(); } catch (e) {}   // 13.68
   const D = S.D;
   let h = "";
@@ -15356,6 +15384,7 @@ function bifBlockHtml(t, i) {
 }
 
 function viewPtcaReview() {
+  if (auditOn() && S.audit.diffs) return auditView();   // 14.12: the comparison has the page to itself
   try { ptcaFlagsTidy(S.P); } catch (e) {}   // 14.11
   try { flagReadNote(); } catch (e) {}   // 13.68
   const P = S.P;
@@ -16573,6 +16602,7 @@ function spotAdd(root) {
     (root.unsure || []).forEach(function (p) { taken[p] = 1; });
     const chk = root.chk && typeof root.chk === "object" ? root.chk : {};
     const all = Object.keys(leaves).map(function (k) { return unsureNorm(k); }).filter(function (p) {
+      if (!spotSlot(p)) return false;     // 14.12: only what a page itself holds, never a value the app filled in (12 atm, the AK No. copied from the utilization sheet)
       if (taken[p] || chk[p] || SPOT_SKIP.test(p)) return false;
       let v; try { v = getPath((root === S.P ? "P." : "") + p); } catch (e) { return false; }
       return (typeof v === "string" || typeof v === "number") && String(v).trim() !== "" && String(v).length <= 40;
@@ -16586,7 +16616,13 @@ function spotAdd(root) {
     pick.forEach(function (p) { root.spot[p] = 1; root.unsure.splice(Math.floor(Math.random() * (root.unsure.length + 1)), 0, p); });
   } catch (e) { /* a spot check is never worth breaking the review for */ }
 }
+/* 14.12: the page whose own reading holds this value, "" when none does */
+function spotSlot(n) {
+  const hit = rvSlotList().filter(function (s) { const r = S.res[s.slot]; return r && Object.keys(accLeaves(r, "", {})).some(function (k) { return unsureNorm(k) === n; }); })[0];
+  return hit ? hit.slot : "";
+}
 function spotCard(f, i, L, phone) {
+  f = Object.assign({}, f, { slot: spotSlot(f.n) || f.slot, label: auditLabel(f.n) });
   const t = (S.spotTry = S.spotTry || {})[f.n] || {};
   const crop = rvCropHtml(f), im = S.imgs[f.slot], hasImg = !!(im && im.url);
   let body;
@@ -16596,7 +16632,7 @@ function spotCard(f, i, L, phone) {
         <button type="button" class="b" onclick="spotSettle('${f.n}','scan')">The scan was right</button>
         <button type="button" class="b" onclick="spotRetype('${f.n}')">Type again</button></div>`;
   } else {
-    body = `<label class="fld"><span>Type what the sheet says (the scan's reading is hidden)</span><input id="spotIn" autocomplete="off" style="border:1px solid #7b5cc4;border-radius:6px;padding:8px;background:#fff" value="${esc2(t.typed || "")}" onkeydown="if(event.key==='Enter'){spotCheck('${f.n}')}"></label>
+    body = `<label class="fld"><span>Type what is written for <b>${esc2(f.label)}</b> on the page \u201c${esc2(rvSheetTitle(f.slot))}\u201d (the scan's reading is hidden)</span><input id="spotIn" data-spot="${f.n}" autocomplete="off" style="border:1px solid #7b5cc4;border-radius:6px;padding:8px;background:#fff" value="${esc2(t.typed || "")}" onkeydown="if(event.key==='Enter'){spotCheck('${f.n}')}"></label>
       <div class="rvcb"><button type="button" class="b live" onclick="spotCheck('${f.n}')">Check</button>
         ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div>`;
   }
@@ -16610,15 +16646,17 @@ function spotSame(a, b) {
   const nx = Number(String(a).replace(/[^\d.]/g, "")), ny = Number(String(b).replace(/[^\d.]/g, ""));
   return /\d/.test(String(a)) && /^[\d\s.%\/-]+$/.test(String(a)) && /^[\d\s.%\/-]+$/.test(String(b)) && nx === ny;
 }
+/* 14.12: this card's own box: a PC lists both spot checks at once, and the first box used to be read for either */
+function spotEl(n) { return document.querySelector('#app input[data-spot="' + n + '"]'); }
 function spotCheck(n) {
-  const el = document.getElementById("spotIn"), typed = el ? String(el.value || "").trim() : "";
+  const el = spotEl(n), typed = el ? String(el.value || "").trim() : "";
   const T = S.spotTry = S.spotTry || {};
   if (!typed) { flash("err", "Type the value as the sheet shows it (or the word blank if the sheet has nothing there)."); render(); return; }
   const scan = getPath(rvPath(n));
   if (spotSame(typed, scan) || (/^blank$/i.test(typed) && !has(scan))) { delete T[n]; unsureClear(rvPath(n), "spot-ok"); flash("ok", "Spot check matched."); rvAfterClear(); return; }
   T[n] = { typed: typed, bad: true }; render();
 }
-function spotRetype(n) { const T = S.spotTry || {}; T[n] = { typed: "", bad: false }; render(); setTimeout(function () { const el = document.getElementById("spotIn"); if (el) el.focus(); }, 0); }
+function spotRetype(n) { const T = S.spotTry || {}; T[n] = { typed: "", bad: false }; render(); setTimeout(function () { const el = spotEl(n); if (el) el.focus(); }, 0); }
 function spotSettle(n, who) {
   const T = S.spotTry || {}, t = T[n] || {}, p = rvPath(n);
   if (who === "fix") {
@@ -16680,7 +16718,7 @@ async function auditStart(id) {
   } catch (e) { U.opening = ""; S.audit = null; flash("err", "Could not open the audit: " + (e.message || e)); render(); }
 }
 function auditCancel() { S.audit = null; S.batchCase = null; navGo("accuracy"); }
-const AUDIT_IGNORE = /^(savedBy|by|at|app|version|edited|editedBy|spot)(\.|$)/;
+const AUDIT_IGNORE = /^(savedBy|by|at|app|version|edited|editedBy|spot|ptype|cagr\.auto)(\.|$)/;   // 14.12: ptype and cagr.auto are the app's own notes, not values
 /* the doctor's check against the resident's, once every flag is settled */
 function auditCompare() {
   const A = S.audit; if (!A) return;
@@ -16688,9 +16726,113 @@ function auditCompare() {
   const keys = {}; Object.keys(mine).concat(Object.keys(res)).forEach(function (k) { if (!AUDIT_IGNORE.test(k)) keys[k] = 1; });
   const ks = Object.keys(keys).sort();
   A.fields = ks.length;
-  A.diffs = ks.filter(function (k) { const x = res[k] || "", y = mine[k] || ""; return x !== y && accFmt(x) !== accFmt(y); })
-    .map(function (k) { return { path: k, label: unsureLabel(unsureNorm(k)) || k, resident: res[k] || "", audit: mine[k] || "", who: "" }; });
+  const slotOf = auditSlots(), root = A.type === "PTCA" ? S.P : S.D;
+  A.same = []; A.diffs = [];
+  ks.forEach(function (k) {
+    const x = res[k] || "", y = mine[k] || "";
+    const d = { path: k, label: auditLabel(k), slot: slotOf(k), resident: x, audit: y, who: "", showR: auditShown(A.res, k, x), showA: auditShown(root, k, y) };
+    if (x === y || accFmt(x) === accFmt(y)) A.same.push(d); else A.diffs.push(d);
+  });
+  A.pic = { slot: "", key: "", zoom: 1, open: false };
   render(); try { window.scrollTo(0, 0); } catch (e) {}
+}
+/* 14.12: the value as it was written (the comparison itself is in lower case) */
+function auditShown(root, k, norm) {
+  if (!norm) return "";
+  let v; try { v = unsureNorm(k).split(".").reduce(function (o, x) { return o == null ? o : o[x]; }, root); } catch (e) {}
+  return typeof v === "string" || typeof v === "number" ? String(v).trim() : norm;
+}
+const AUDIT_WORDS = { cagDate: "CAG date", cagFinding: "CAG finding", proceduralRisk: "Procedural risk", cvs: "CVS", rs: "RS", post: "postdilation balloon", postAtm: "postdilation atm", postSec: "postdilation seconds",
+  pre: "predilation balloon", preAtm: "predilation atm", preSec: "predilation seconds", pot: "POT balloon", potAtm: "POT atm", potSec: "POT seconds", blood2: "Repeat bloods", diagram: "Diagram", util: "Utilization sheet", tech: "Technique",
+  performedBy: "performed by", akNo: "AK No.", fluoroTime: "fluoro time", heparin: "heparin", act: "ACT", peripheralPulses: "peripheral pulses", allensTest: "Allen's test", blGroup: "blood group",
+  grid: "", guide: "guiding catheter", wire: "guide wire", balloon1: "balloon 1", balloon2: "balloon 2", stent1: "stent 1", stent2: "stent 2", stent3: "stent 3",
+  bifSwitched: "provisional switched to true bifurcation", bifTechniques: "bifurcation technique", bifVessels: "bifurcation vessels", thrombusMx: "thrombus management", supervisedBy: "supervised by", recommendationsExtra: "Recommendations" };
+function auditLabel(k) {
+  return unsureLabel(k).split(" \u203a ").map(function (w) {
+    const m = /^(\S+)( \d+)?$/.exec(w);
+    return m && AUDIT_WORDS.hasOwnProperty(m[1]) ? AUDIT_WORDS[m[1]] + (m[2] || "") : w;
+  }).filter(Boolean).join(" \u203a ") || k;
+}
+/* 14.12: the page each value is on: the page whose reading holds the value, else that field, else
+   the nearest part of the form; a field no page read goes by where the form prints it */
+function auditSlots() {
+  const L = accSlotsOf(S.audit.type).map(function (sl) {
+    const o = { slot: sl, got: {}, all: {}, p2: {}, top: {} };
+    try {
+      Object.keys(accLeaves(S.res[sl], "", {})).forEach(function (k) { o.got[k] = 1; });
+      accPaths(S.res[sl], "", []).forEach(function (k) { o.all[k] = 1; o.p2[auditPre(k, 2)] = 1; o.top[auditPre(k, 1)] = 1; });
+    } catch (e) {}
+    return o;
+  });
+  return function (k) {
+    const n = unsureNorm(k), t = [function (o) { return o.got[k]; }, function (o) { return o.all[k]; }, function (o) { return o.p2[auditPre(k, 2)]; }, function (o) { return o.top[auditPre(k, 1)]; }];
+    for (let i = 0; i < t.length; i++) { const hit = L.filter(t[i])[0]; if (hit) return hit.slot; }
+    if (S.audit.type === "PTCA") {
+      if (/^tech\.(bif|thrombus|calcium)|^recommendations|^proc\.complications/.test(n)) return "q4";
+      if (/^(tech|cagr)\./.test(n)) return "q3";
+    } else if (/^diagram\./.test(n)) return "d1";
+    return rvSlotOf(n);
+  };
+}
+function auditPre(k, n) { return k.split(/[.[]/).slice(0, n).join("."); }
+/* a value was clicked: its page opens beside the list (a phone: over it), with the spot marked where the scan gave one */
+function auditSee(kind, i) {
+  const A = S.audit, d = A && A[kind] && A[kind][i]; if (!d) return;
+  const bx = rvBoxOf(unsureNorm(d.path)), slot = bx ? bx.slot : d.slot;
+  A.pic = { slot: slot, key: d.path, zoom: bx ? 2 : 1, open: true };
+  render();
+  setTimeout(function () {
+    const im = document.querySelector("#app .audpic .rvimg img"); if (!im) return;
+    if (bx) { if (im.complete) rvScrollHl(); else im.onload = rvScrollHl; }
+  }, 60);
+}
+function auditPic(o) { const A = S.audit; if (!A || !A.pic) return; Object.assign(A.pic, o); render(); }
+function auditZoom(z) { const A = S.audit; if (A && A.pic) auditPic({ zoom: z ? Math.max(1, Math.min(4, A.pic.zoom + z)) : 1 }); }
+function auditNext() {
+  const el = document.querySelector("#app .audiff:not(.done)"); if (!el) return;
+  try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { el.scrollIntoView(); }
+}
+window.addEventListener("keydown", function (e) { if (e.key === "Escape" && !rvWide() && auditOn() && S.audit.pic && S.audit.pic.open) auditPic({ open: false }); });
+function auditPicHtml() {
+  const A = S.audit, p = A.pic, sh = rvSheets(), wide = rvWide();
+  if (!wide && !p.open) return "";
+  const cur = p.slot ? sh.filter(function (x) { return x.slot === p.slot; })[0] : sh[0];
+  const d = p.key ? A.diffs.concat(A.same).filter(function (x) { return x.path === p.key; })[0] : null;
+  const bx = d && cur ? rvBoxOf(unsureNorm(d.path)) : null, b = bx && bx.slot === cur.slot ? bx.b : null;
+  const close = wide ? "" : `<button type="button" class="b primary" onclick="auditPic({open:false})">Close</button>`;
+  const cap = d ? `<p class="audcap"><b>${esc2(d.label)}</b>: ${d.who || A.diffs.indexOf(d) >= 0 ? `resident <b>${esc2(d.showR || "(blank)")}</b>, mine <b>${esc2(d.showA || "(blank)")}</b>` : `both <b>${esc2(d.showA)}</b>`}</p>` : `<p class="audcap hint">Click a value to open its page here.</p>`;
+  let body;
+  if (!cur) body = `<div class="rvnone">${S.batchCase && S.batchCase.loading ? "The pages are still being fetched." : `<b>${esc2(p.slot ? rvSheetTitle(p.slot) || "This page" : "No page")}</b> is not among this case's photos.`}</div>${wide ? "" : `<div class="rvtools">${close}</div>`}`;
+  else body = `<div class="rvimg" data-slot="${cur.slot}"><div class="rvpic" style="width:${p.zoom * 100}%"><img src="${rvUrlOf(cur.src)}" alt="${esc2(cur.title)}">${b ? `<span class="rvhl on" style="top:${b[0] / 10}%;left:${b[1] / 10}%;height:${(b[2] - b[0]) / 10}%;width:${(b[3] - b[1]) / 10}%"></span>` : ""}</div></div>
+    <div class="rvtools"><button type="button" class="b" onclick="auditZoom(-0.5)" ${p.zoom <= 1 ? "disabled" : ""} aria-label="Zoom out">\u2212</button><span>${Math.round(p.zoom * 100)}%</span>
+      <button type="button" class="b" onclick="auditZoom(0.5)" ${p.zoom >= 4 ? "disabled" : ""} aria-label="Zoom in">+</button><button type="button" class="b" onclick="auditZoom(0)" ${p.zoom === 1 ? "disabled" : ""}>Fit</button><span style="flex:1"></span>${close}</div>`;
+  return `<aside class="audpic${wide ? "" : " over"}" ${wide ? "" : 'role="dialog" aria-modal="true"'} aria-label="Report photo">
+    <div class="rvtabs">${sh.map(function (x) { return `<button type="button" class="${cur && x.slot === cur.slot ? "on" : ""}" onclick="auditPic({slot:'${x.slot}',key:'',zoom:1})">${esc2(x.title)}</button>`; }).join("")}</div>${cap}${body}</aside>`;
+}
+/* the comparison, page by page: what differs (yellow, to be settled) above what agrees (green) */
+function auditView() {
+  const A = S.audit, left = A.diffs.filter(function (d) { return !d.who; }).length, pk = A.pic.key;
+  const ix = {}, slots = rvSlotList().map(function (s) { return s.slot; });
+  slots.forEach(function (s) { ix[s] = { d: [], s: [] }; });
+  A.diffs.forEach(function (d, i) { (ix[d.slot] || ix[slots[0]]).d.push(i); });
+  A.same.forEach(function (d, i) { (ix[d.slot] || ix[slots[0]]).s.push(i); });
+  const val = function (d, i, who, v) {
+    const me = who === "audit";
+    return `<div class="audrow"><button type="button" class="audval${pk === d.path ? " on" : ""}" onclick="auditSee('diffs',${i})" title="Open its page"><small>${me ? "Mine" : "Resident"}</small>${esc2(v || "(blank)")}</button>
+      <button type="button" class="b${d.who === who ? " on" : ""}" aria-pressed="${d.who === who}" onclick="auditPick(${i},'${who}')">${d.who === who ? "\u2713 " : ""}${me ? "Mine right" : "Resident right"}</button></div>`;
+  };
+  const groups = slots.filter(function (s) { return ix[s].d.length || (!A.only && ix[s].s.length); }).map(function (s) {
+    const g = ix[s];
+    return `<div class="audgrp"><h4>${esc2(rvSheetTitle(s))} <span>${g.d.length ? g.d.length + " differ" + (g.d.length === 1 ? "s" : "") + ", " : ""}${g.s.length} agree</span></h4>
+      ${g.d.length ? `<div class="audiffs">${g.d.map(function (i) { const d = A.diffs[i]; return `<div class="audiff${d.who ? " done" : ""}"><span class="rvlab">${esc2(d.label)}</span>${d.who ? `<span class="audone">\u2713 settled</span>` : ""}${val(d, i, "resident", d.showR)}${val(d, i, "audit", d.showA)}</div>`; }).join("")}</div>` : ""}
+      ${A.only ? "" : `<div class="audsame">${g.s.map(function (i) { const d = A.same[i]; return `<button type="button" class="${pk === d.path ? "on" : ""}" onclick="auditSee('same',${i})" title="Open its page">${esc2(d.label)}: <b>${esc2(d.showA || d.showR)}</b></button>`; }).join("")}</div>`}</div>`;
+  }).join("");
+  return `<div class="warn amber"><b>Audit</b> of ${esc2(A.type)} ${esc2(A.no || A.caseId)}, checked by ${esc2(A.resident || "a resident")}. ${A.diffs.length ? `${A.diffs.length} of ${A.fields} values differ. For each, say which one the sheet supports.` : `Your check and the resident's agree on all ${A.fields} values.`}</div>
+    <div class="audkey"><span><i class="s"></i>${A.same.length} agree</span><span><i class="d"></i>${A.diffs.length} differ</span><span class="hint">Click any value to open its page.</span>
+      ${A.diffs.length ? `<button type="button" class="b" aria-pressed="${!!A.only}" onclick="S.audit.only=!S.audit.only;render()">${A.only ? "Show the agreeing values too" : "Show only what differs"}</button>` : ""}</div>
+    <div class="audwrap"><div>${groups}
+      <div class="btns audbar">${left ? `<button class="b primary" onclick="auditNext()">Next of ${left} still to decide</button>` : `<button class="b primary" onclick="auditFinish()" ${A.saving ? "disabled" : ""}>${A.saving ? "Saving\u2026" : "Record the audit"}</button>`}<button class="b" onclick="S.audit.diffs=null;render()">Back to the case</button></div></div>
+      ${auditPicHtml()}</div>`;
 }
 function auditPick(i, who) { const d = S.audit && S.audit.diffs && S.audit.diffs[i]; if (d) { d.who = who; render(); } }
 async function auditFinish() {
@@ -16699,7 +16841,7 @@ async function auditFinish() {
   const missed = A.diffs.filter(function (d) { return d.who === "audit"; }).length, right = A.diffs.length - missed;
   A.saving = true; render();
   try {
-    const r = await sheetApi("auditSave", { id: A.id, by: String(S.cfg.userName || "").trim(), fields: A.fields, missed: missed, residentRight: right, diffs: A.diffs }, 40000);
+    const r = await sheetApi("auditSave", { id: A.id, by: String(S.cfg.userName || "").trim(), fields: A.fields, missed: missed, residentRight: right, diffs: A.diffs.map(function (d) { return { path: d.path, label: d.label, resident: d.resident, audit: d.audit, who: d.who }; }) }, 40000);
     S.audit = null; S.batchCase = null; if (S.aud) S.aud.at = 0;
     flash("ok", r.said || "Audit recorded."); navGo("accuracy");
   } catch (e) { A.saving = false; flash("err", "Could not record the audit: " + (e.message || e)); render(); }
@@ -16710,22 +16852,7 @@ function auditBanner() {
   if (!A.diffs) {
     h += ` Check this case yourself from the sheets, as if it were new. The resident's answers stay hidden until you press <b>Compare with the resident</b>. Nothing here is saved to the registry.
       <div class="btns" style="margin-top:8px"><button class="b p" onclick="${A.type === "PTCA" ? "downloadPtcaDocx()" : "downloadDocx()"}">Compare with the resident</button><button class="b" onclick="auditCancel()">Leave the audit</button></div></div>`;
-    return h;
   }
-  if (!A.diffs.length) {
-    h += ` Your check and the resident's agree on all ${A.fields} values.
-      <div class="btns" style="margin-top:8px"><button class="b p" onclick="auditFinish()" ${A.saving ? "disabled" : ""}>${A.saving ? "Saving…" : "Record the audit"}</button><button class="b" onclick="S.audit.diffs=null;render()">Back to the case</button></div></div>`;
-    return h;
-  }
-  const left = A.diffs.filter(function (d) { return !d.who; }).length;
-  h += ` ${A.diffs.length} of ${A.fields} values differ. For each, say which one the sheet supports.</div>
-    <div class="audiffs">${A.diffs.map(function (d, i) {
-      return `<div class="audiff${d.who ? " done" : ""}"><div class="rvlab">${esc2(d.label)}</div>
-        <div class="btns" style="margin:4px 0 0">
-          <button type="button" class="b${d.who === "resident" ? " on" : ""}" onclick="auditPick(${i},'resident')">Resident: <b>${esc2(d.resident || "(blank)")}</b></button>
-          <button type="button" class="b${d.who === "audit" ? " on" : ""}" onclick="auditPick(${i},'audit')">Mine: <b>${esc2(d.audit || "(blank)")}</b></button></div></div>`;
-    }).join("")}</div>
-    <div class="btns"><button class="b p" onclick="auditFinish()" ${left || A.saving ? "disabled" : ""}>${A.saving ? "Saving…" : left ? left + " still to decide" : "Record the audit"}</button><button class="b" onclick="S.audit.diffs=null;render()">Back to the case</button></div>`;
   return h;
 }
 /* on the Scan accuracy page: the audits waiting, the last ones done, and each person's record */
