@@ -16250,6 +16250,7 @@ function spotAdd(root) {
     (root.unsure || []).forEach(function (p) { taken[p] = 1; });
     const chk = root.chk && typeof root.chk === "object" ? root.chk : {};
     const all = Object.keys(leaves).map(function (k) { return unsureNorm(k); }).filter(function (p) {
+      if (!spotSlot(p)) return false;     // 14.12: only what a page itself holds, never a value the app filled in (12 atm, the AK No. copied from the utilization sheet)
       if (taken[p] || chk[p] || SPOT_SKIP.test(p)) return false;
       let v; try { v = getPath((root === S.P ? "P." : "") + p); } catch (e) { return false; }
       return (typeof v === "string" || typeof v === "number") && String(v).trim() !== "" && String(v).length <= 40;
@@ -16263,7 +16264,13 @@ function spotAdd(root) {
     pick.forEach(function (p) { root.spot[p] = 1; root.unsure.splice(Math.floor(Math.random() * (root.unsure.length + 1)), 0, p); });
   } catch (e) { /* a spot check is never worth breaking the review for */ }
 }
+/* 14.12: the page whose own reading holds this value, "" when none does */
+function spotSlot(n) {
+  const hit = rvSlotList().filter(function (s) { const r = S.res[s.slot]; return r && Object.keys(accLeaves(r, "", {})).some(function (k) { return unsureNorm(k) === n; }); })[0];
+  return hit ? hit.slot : "";
+}
 function spotCard(f, i, L, phone) {
+  f = Object.assign({}, f, { slot: spotSlot(f.n) || f.slot, label: auditLabel(f.n) });
   const t = (S.spotTry = S.spotTry || {})[f.n] || {};
   const crop = rvCropHtml(f), im = S.imgs[f.slot], hasImg = !!(im && im.url);
   let body;
@@ -16273,7 +16280,7 @@ function spotCard(f, i, L, phone) {
         <button type="button" class="b" onclick="spotSettle('${f.n}','scan')">The scan was right</button>
         <button type="button" class="b" onclick="spotRetype('${f.n}')">Type again</button></div>`;
   } else {
-    body = `<label class="fld"><span>Type what the sheet says (the scan's reading is hidden)</span><input id="spotIn" data-spot="${f.n}" autocomplete="off" style="border:1px solid #7b5cc4;border-radius:6px;padding:8px;background:#fff" value="${esc2(t.typed || "")}" onkeydown="if(event.key==='Enter'){spotCheck('${f.n}')}"></label>
+    body = `<label class="fld"><span>Type what is written for <b>${esc2(f.label)}</b> on the page \u201c${esc2(rvSheetTitle(f.slot))}\u201d (the scan's reading is hidden)</span><input id="spotIn" data-spot="${f.n}" autocomplete="off" style="border:1px solid #7b5cc4;border-radius:6px;padding:8px;background:#fff" value="${esc2(t.typed || "")}" onkeydown="if(event.key==='Enter'){spotCheck('${f.n}')}"></label>
       <div class="rvcb"><button type="button" class="b live" onclick="spotCheck('${f.n}')">Check</button>
         ${hasImg ? `<button type="button" class="b" onclick="rvShowSheet('${f.slot}','${f.n}')">${phone ? "View full sheet" : "Show on sheet"}</button>` : ""}</div>`;
   }
