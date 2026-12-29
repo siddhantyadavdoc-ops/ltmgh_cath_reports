@@ -1,0 +1,27 @@
+LTMGH Word watcher (for the typing PCs)
+
+What it does
+  Watches Downloads, Desktop, Documents and any folder you add. When a cath lab
+  report has been corrected and saved in Word, and Word is closed again, a copy
+  goes to the registry a few minutes later. The file on the PC is not touched.
+
+What it does not send
+  Other documents, reports nobody saved again after downloading, and files older
+  than the day it was set up (set-up asks if you want some days before it too).
+
+Set up, once on each PC and for each Windows login used for typing
+  1. Copy this folder to the PC. If it came as a zip, right-click, Extract All.
+  2. Double-click "Set up.cmd".
+  3. Type the registry address and the edit key (both from the app's Settings),
+     a name for the PC, and any other folder the reports are kept in.
+  It then starts with Windows by itself. No administrator password is needed.
+  The key is stored encrypted for this Windows login.
+
+After that
+  The app, open anywhere with the edit key, reads the files that came in. Clear
+  corrections go into the registry by themselves. Stent, name and number changes
+  and anything doubtful wait under "Corrected Word files" on the Registry page.
+  Every file is listed in the "Word files" tab of the registry sheet.
+
+To see what was sent: %LOCALAPPDATA%\LTMGH Word watcher\log.txt
+To stop it: double-click "Remove.cmd".

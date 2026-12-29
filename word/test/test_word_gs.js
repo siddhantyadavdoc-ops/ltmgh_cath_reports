@@ -26,4 +26,15 @@ let L = label(); ok(L.scanned.blood.hb === "12" && L.typist.blood.hb === "12.5" 
 post("accLog", { id: acc, type: "CAG", no: "9010/2030", n: 10, w: 1, a: 0, changes: "", by: "Typist One", train: { final: { blood: { hb: "11.5" } }, scanned: {}, pages: [] } }); L = label(); ok(L.word && L.word.length === 1 && L.typist, "…also when the case is saved again", L);
 r = post("accList", { days: 30 }); const w = r.rows.find((x) => /word/i.test(x.route)); ok(w && w.w === 1 && /\[typed by Typist One\]/.test(w.changes) && /\[not placed: 1\]/.test(w.changes) && /registry/.test(w.route), "one row on the Scan accuracy tab, outside the scan's percentages", w);
 ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: "wordLog", key: "wrong" }) } }).getContent()).ok === false, "needs the edit key");
+// files from the typing PCs
+const sha = "a".repeat(40), b64 = Buffer.from("PK\x03\x04 made-up").toString("base64"), rowsW = () => X.wordRows_().rows;
+r = post("wordKnown", { pc: "PC 1", shas: [sha] }); ok(r.ok && r.need.length === 1, "not there yet", r);
+ok(post("wordInbox", { pc: "PC 1", sha, name: "=HYPERLINK(1).docx", b64, savedBy: "Dr K", savedAt: "2030-02-05 10:00" }).stored === true, "stored"); ok(post("wordInbox", { pc: "PC 2", sha, name: "b.docx", b64 }).known === true, "the same file from another PC is stored once");
+ok(rowsW().length === 1 && rowsW()[0].name.indexOf("=") !== 0 && post("wordKnown", { shas: [sha] }).need.length === 0, "one row, no formula", rowsW());
+ok(post("wordInbox", { sha: "b".repeat(40), name: "x.docx", b64: Buffer.from("hello").toString("base64") }).ok === false, "only Word files");
+r = post("wordClaim", { max: 5 }); ok(r.files.length === 1 && r.pcs[0].pc === "PC 1", "claimed", r); ok(post("wordClaim", { max: 5 }).files.length === 0, "not given to two devices");
+ok(post("wordFile", { sha }).b64 === b64, "the file comes back unchanged");
+post("wordMark", { sha, status: "needs a person", note: "stent", by: "app" }); ok(post("wordPend", {}).files.length === 1 && post("wordClaim", { max: 0 }).wait === 1, "held for a person");
+post("wordMark", { sha, status: "done", by: "Dr" }); ok(post("wordPend", {}).files.length === 0, "done");
+["wordKnown", "wordInbox", "wordClaim", "wordPend", "wordFile", "wordMark"].forEach((a) => ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: a, key: "wrong", sha, status: "done", b64 }) } }).getContent()).ok === false, a + " needs the edit key"));
 console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

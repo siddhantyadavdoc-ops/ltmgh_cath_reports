@@ -142,8 +142,59 @@ function pageHelpers() {
     const w = LOG.filter((x) => x.action === "wordLog"), a = LOG.filter((x) => x.action === "append");
     return { st: W.map((x) => x.state), no: T.rows[0].o.cagNo, hb: T.rows[0].o.blood.hb, size: T.rows[2].o.proc.targets[0].stents[0].size, text: [!!T.rows[0].text, /slow flow/.test(T.rows[2].text)], by: [T.rows[0].saved, T.rows[0].by], util: JSON.stringify(a[1].invUse) === JSON.stringify(invUseOf(T.ptca())), log: w.map((x) => [x.accId, x.typist, x.left.length, x.w]), gemini: LOG.filter((x) => /gemini|scan/i.test(x.action)).length };
   });
-  eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [false, true], by: ["Typist One", "Dr Resident Test"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
+  eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [true, true], by: ["Typist One", "Dr Resident Test"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
   r = await p.evaluate(async () => { wcClear(); S.word.items = []; const o = T.rows[2].o; await T.give([[T.build("PTCA", o), "again.docx"]]); return [S.word.items[0].state, wcEmpty(S.word.items[0])]; }); eq(r, ["ready", true], "the corrected case, read again, has nothing new");
+
+  console.log("== the button inside the opened report");
+  r = await p.evaluate(async () => {
+    S.word.items = []; S.shared.cases = T.rows.map((x) => normCase({ id: x.id, ptype: x.ptype, name: x.o.name, cagNo: x.o.cagNo, ptcaNo: x.o.ptcaNo || "", date: x.o.date, ipd: x.o.ipdNo })); S.shared.canEdit = true; T.last = {};
+    const open = async (row) => { S.edit = null; await editSharedCase(row.id); };
+    await open(T.rows[0]); const btn = !!document.getElementById("wcRepFile"), D = S.D;
+    const give = async (u, n) => wcRepAdd({ files: [new File([u], n)], value: "" });
+    await give(T.build("CAG", T.rows[1].o), "other.docx"); const other = S.word.items.map((x) => [x.state, x.err]);
+    const u = await T.edit(T.build("CAG", T.rows[0].o), [["11.5", "10.5"]]);
+    await give(u, "fix.docx"); const it = S.word.items[0]; if (!it.r) throw new Error(it.err); const st = [it.state, wcCan(it), it.r.changes.map((c) => c.path), document.body.innerHTML.includes("Save to registry")];
+    await wcSave(it.id); const after = [it.state, S.D.blood.hb, T.rows[0].o.blood.hb, wcRepDirty(), S.edit.obj === S.D, !!T.rows[0].text];
+    S.D.blood.hb = "9"; await give(u, "x.docx"); const dirty = S.word.items.length === 1 && S.word.items[0] === it;
+    return { btn, other: other[0][0] === "bad" && /belongs to RAMESH/.test(other[0][1]), st, after, dirty };
+  });
+  eq(r, { btn: true, other: true, st: ["ready", true, ["blood.hb"], true], after: ["saved", "10.5", "10.5", false, true, true], dirty: true }, "another patient's file refused, the open report follows, typed changes are not lost");
+
+  r = await p.evaluate(async () => {                       // an inbox report: no edit banner, the screen is newer than the sheet
+    S.edit = null; S.step = "review"; S.D = T.cag(); S.D.blood.hb = "8"; const u = T.build("CAG", T.rows[0].o); await wcRepAdd({ files: [new File([u], "i.docx")], value: "" }); return S.word.items[0].err;
+  });
+  ok(/Save this report first/.test(r), "an inbox report typed on but not saved is not replaced", r);
+  console.log("== the same file corrected twice, and copies");
+  r = await p.evaluate(async () => {
+    const o = T.cag(), u0 = T.build("CAG", o), u1 = await T.edit(u0, [["12.5", "11.5"]]), u2 = await T.edit(u0, [["12.5", "10.5"], ["82/min", "88/min"]]);
+    const f = (u) => wcReadFile(u, "x.docx"), show = (q) => [q.changes.map((c) => c.path + "=" + c.now + (c.back ? " back" : "")).sort(), q.left.length];
+    const r1 = wcCompare(await f(u1), "CAG", o), t1 = (await f(u1)).text;
+    const second = wcCompare(await f(u2), "CAG", r1.obj, t1), undone = wcCompare(await f(u0), "CAG", r1.obj, t1);
+    const app = JSON.parse(JSON.stringify(r1.obj)); app.blood.hb = "13.0";        // corrected in the app since
+    return [show(second), show(undone), show(wcCompare(await f(u0), "CAG", app, t1)), show(wcCompare(await f(u1), "CAG", r1.obj, t1))];
+  });
+  eq(r, [[["blood.hb=10.5", "exam.pulse=88"], 0], [["blood.hb=12.5 back"], 0], [[], 0], [[], 0]], "a second round builds on the first; going back needs a person; an app correction is kept");
+
+  console.log("== files the typing PCs sent");
+  r = await p.evaluate(async () => {
+    S.edit = null; S.word.items = []; S.step = "registry"; T.last = {}; T.rows[0].o = T.cag(); T.rows[2].o = T.ptca(); T.rows.forEach((x) => { x.text = ""; x.at = x.by = ""; });
+    const D = T.rows[0].o, P = T.rows[2].o, core = (u, by) => readZipBytes(u).then((l) => makeZip(l.concat([{ name: "docProps/core.xml", data: new TextEncoder().encode('<cp:coreProperties><cp:lastModifiedBy>' + by + '</cp:lastModifiedBy><dcterms:modified xsi:type="x">2030-02-05T05:00:00Z</dcterms:modified></cp:coreProperties>') }])));
+    const files = { a: await core(await T.edit(T.build("CAG", D), [["12.5", "11.5"]]), "Dr Kiran R"), b: await T.edit(T.build("PTCA", P), [["2.75x24", "3.0x24", "all"]]), c: await T.edit(T.build("CAG", D), [["12.5", "11.0"]], { noStamp: true }), d: T.build("CAG", T.rows[1].o) };
+    const st = { a: "waiting", b: "waiting", c: "waiting", d: "waiting" }, old = window.fetch; T.marks = {}; LOG.length = 0;
+    window.fetch = async (u, q) => { const m = JSON.parse(q.body); let a = null;
+      if (m.action === "wordClaim") { const l = Object.keys(st).filter((k) => st[k] === "waiting").slice(0, m.max); l.forEach((k) => { st[k] = "being read"; }); a = { files: l.map((k) => ({ sha: k, name: k + ".docx", pc: "Typing PC 1" })), wait: Object.values(st).filter((x) => x === "needs a person").length, pcs: [{ pc: "Typing PC 1", min: 3 }] }; }
+      if (m.action === "wordFile") a = { b64: bytesToB64(files[m.sha]) };
+      if (m.action === "wordMark") { st[m.sha] = m.status; T.marks[m.sha] = m; a = {}; }
+      if (m.action === "wordPend") a = { files: Object.keys(st).filter((k) => st[k] === "needs a person").map((k) => ({ sha: k, name: k + ".docx", pc: "Typing PC 1", note: "" })) };
+      return a ? { text: async () => JSON.stringify(Object.assign({ ok: true, v: 16 }, a)) } : old(u, q); };
+    S.cfg.userName = ""; await wcAuto(true);
+    const auto = [Object.assign({}, st), T.rows[0].o.blood.hb, T.rows[0].by, T.rows[2].o.proc.targets[0].stents[0].size, T.marks.b.note, T.marks.c.note, !!T.rows[1].text, T.rows[1].by || "", S.word.wait];
+    S.cfg.userName = "Dr Resident Test"; await wcReview(); const items = S.word.items.map((x) => x.q + ":" + x.state).sort();
+    const b = S.word.items.find((x) => x.q === "b"); wcSure(b.id); await wcSave(b.id); const c = S.word.items.find((x) => x.q === "c"); await wcIgnore(c.id);
+    window.fetch = old; return { auto, items, end: [st.b, st.c, T.rows[2].o.proc.targets[0].stents[0].size, T.rows[2].by], gemini: LOG.filter((x) => /batch|gemini/i.test(x.action)).length };
+  });
+  eq(r.auto, [{ a: "done", b: "needs a person", c: "needs a person", d: "done" }, "11.5", "Dr Kiran R (Typing PC 1)", "2.75x24", "Stent details changed", "downloaded before version 14.14", true, "", 2], "clear corrections saved, stents and old files held, an unchanged file's text kept");
+  eq([r.items, r.end, r.gemini], [["b:ready", "c:ready"], ["done", "ignored", "3.0x24", "Dr Resident Test (Typing PC 1)"], 0], "a person finishes the rest");
   eq(errs, [], "no script errors");
   if (process.env.OUT) for (const t of ["CAG", "PTCA"]) fs.writeFileSync(path.join(process.env.OUT, t + ".docx"), Buffer.from(await p.evaluate((t) => Array.from(T.build(t, t === "PTCA" ? T.ptca() : T.cag())), t)));
   await b.close(); console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

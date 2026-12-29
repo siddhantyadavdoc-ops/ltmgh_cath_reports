@@ -169,7 +169,7 @@ textarea{width:100%;border:1px solid var(--hair);border-radius:6px;padding:10px;
 }
 .diagnote{color:#0070C0;font-size:12px;margin:6px 0 0}
 /* ---- editing a saved case ---- */
-.wcl{margin:6px 0;padding-left:18px;font-size:14px}.wcl li{margin:3px 0;overflow-wrap:anywhere}.wcl label,.wcsure{display:flex;gap:8px;align-items:flex-start}.wcl s{color:var(--wine)}.wcsure{margin:8px 0}.wcitem .who{min-width:0;flex:1 1 420px}.pick.wcitem .wcl span,.pick.wcitem .wcl b,.pick.wcitem .wcl i,.pick.wcitem .wcl s,.pick.wcitem .warn b{display:inline;font-size:inherit;color:inherit}.pick.wcitem .wcl s{color:var(--wine)}.pick.wcitem .who .tag{color:#fff}.pick.wcitem .wcl:has(input){list-style:none;padding-left:0}.pick.wcitem .err{color:var(--wine)}
+.wcrep{margin:0 0 12px}.wcl{margin:6px 0;padding-left:18px;font-size:14px}.wcl li{margin:3px 0;overflow-wrap:anywhere}.wcl label,.wcsure{display:flex;gap:8px;align-items:flex-start}.wcl s{color:var(--wine)}.wcsure{margin:8px 0}.wcitem .who{min-width:0;flex:1 1 420px}.pick.wcitem .wcl span,.pick.wcitem .wcl b,.pick.wcitem .wcl i,.pick.wcitem .wcl s,.pick.wcitem .warn b{display:inline;font-size:inherit;color:inherit}.pick.wcitem .wcl s{color:var(--wine)}.pick.wcitem .who .tag{color:#fff}.pick.wcitem .wcl:has(input){list-style:none;padding-left:0}.pick.wcitem .err{color:var(--wine)}
 .warn.edit{background:#eef4fd;border:1px solid #1f5fc2;color:#173f7a}
 .warn.edit p{margin:6px 0 0}
 .warn.edit .saved{color:var(--live);font-weight:700}
@@ -6987,7 +6987,7 @@ async function downloadSharedDocx(id) {
     if (!j.found) throw new Error("this case is no longer in the sheet — refresh the list and try again");
     const partial = saveRegistryReport(j.ptype || c.ptype, j);
     afterRegistryReport(partial, c.name || c.cagNo || c.ptcaNo);
-    if (c.wordText) flash("err", "A resident's Word file for this case has wording this report does not. Issue the resident's file, or open \u201cWord text\u201d beside the case.");
+    if (c.wordLeft) flash("err", "A resident's Word file for this case has wording this report does not. Issue the resident's file, or open \u201cWord text\u201d beside the case.");
   } catch (e) {
     const msg = String((e && e.message) || e);
     flash("err", /unknown action/i.test(msg)
@@ -14340,7 +14340,7 @@ function regListHtml() {
   return shown.slice(0, 60).map(function (c) {
     return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")} <span class="tag" style="background:${c.ptype === "PTCA" ? "#1f5fc2" : "#1c7a55"}">${c.ptype}</span>${/planned/i.test(c.caseStatus || "") ? ` <span class="tag" style="background:#8a6a12">PLANNED</span>` : ""}</b>
       <span>${c.ptype === "PTCA" && c.ptcaNo ? "PTCA " + esc2(c.ptcaNo) + " \u00b7 " : ""}CAG ${esc2(c.cagNo || "\u2014")} \u00b7 IPD ${esc2(c.ipd || "\u2014")}${c.opd ? " \u00b7 OPD " + esc2(c.opd) : ""} \u00b7 ${esc2(c.date || c.savedAt || "")}${c.age ? " \u00b7 " + esc2(c.age) + (c.sex ? "/" + esc2(c.sex) : "") : ""}</span>
-      <span>${esc2([c.dx, c.vessel].filter(Boolean).join(" \u00b7 ") || "\u2014")}</span>${c.wordAt ? `<span class="wcby">Corrected in Word by ${esc2(c.wordBy || "a resident")}${c.wordText ? ", with text the fields do not hold" : ""}</span>` : ""}</div>
+      <span>${esc2([c.dx, c.vessel].filter(Boolean).join(" \u00b7 ") || "\u2014")}</span>${c.wordAt ? `<span class="wcby">Corrected in Word by ${esc2(c.wordBy || "a resident")}${c.wordLeft ? ", with changes the fields do not hold" : ""}</span>` : ""}</div>
       <div class="btns" style="margin:0">
         <button class="b live" onclick="downloadSharedDocx('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regDl === c.id ? "Fetching\u2026" : "Word report"}</button>
         ${sh.canEdit ? `<button class="b" onclick="editSharedCase('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening\u2026" : "Edit"}</button>` : ""}
@@ -14364,7 +14364,7 @@ function regListHtml() {
      changed from a Word file.
    No Gemini: everything runs in the browser.
    ============================================================ */
-const WC_NS = "urn:ltmgh:cath-report", WC_TEXT_COL = "Word report text", WC_AT_COL = "Word corrected", WC_BY_COL = "Word corrected by", WC_TEXT_MAX = 49000;
+const WC_NS = "urn:ltmgh:cath-report", WC_TEXT_COL = "Word report text", WC_AT_COL = "Word corrected", WC_BY_COL = "Word corrected by", WC_SAVED_COL = "Word file saved", WC_LEFT_COL = "Word changes without a field", WC_TEXT_MAX = 49000;
 const WC_WNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 /* ---------- a report's text, paragraph by paragraph ---------- */
@@ -14462,6 +14462,9 @@ async function wcReadFile(u8, fname) {
   const doc = get(/^word\/document\.xml$/)[0];
   if (!doc) throw new Error("this is not a Word (.docx) file");
   const r = wcFileAtoms(doc), o = { file: fname, atoms: r.atoms, text: r.text, stamp: null, resaved: get(/^docProps\/(core|app)\.xml$/).length > 0 };
+  // when and under which Windows / Word name the file was last saved
+  const core = get(/^docProps\/core\.xml$/)[0] || "", tag = function (t) { const m = new RegExp("<" + t + "(?: [^>]*)?>([^<]*)<").exec(core); return m ? m[1].replace(/&amp;/g, "&").trim() : ""; };
+  o.savedAt = (function (t) { const d = new Date(t); return t && !isNaN(d) ? wcStampNow(d) : ""; })(tag("dcterms:modified")); o.savedBy = tag("cp:lastModifiedBy");
   get(/^customXml\/item\d+\.xml$/).forEach(function (x) {
     if (o.stamp || x.indexOf(WC_NS) < 0) return;
     const d = new DOMParser().parseFromString(x, "application/xml").documentElement;
@@ -14709,10 +14712,18 @@ function wcFlat(o) { const r = {}; wcLeaves(o, [], []).forEach(function (L) { r[
 function wcShow(v) { return v === true ? "ticked" : v === false ? "not ticked" : has(v) ? String(v) : "(empty)"; }
 
 /* the resident's file against the case as the registry has it now */
-function wcCompare(f, type, obj) {
+/* before: the text kept from the last Word file read for this case. A resident who
+   corrects the same file twice is compared with what the first round put in. */
+function wcCompare(f, type, obj, before) {
+  const seen = {}; String(before || "").split(/[\n\t]/).forEach(function (t) { t = wcNorm(t); if (t) seen[t] = 1; });
   const leaves = wcLeaves(obj, [], []), cur = wcRender(type, obj);
   const base = f.stamp && f.stamp.atoms.length ? f.stamp.atoms : cur;
   const edits = wcAlign(base, f.atoms).filter(function (x) { return x[0] < 0 || x[1] < 0 || base[x[0]].t !== f.atoms[x[1]].t; });
+  // a value an earlier Word file put in, which this file prints as it was at first: undone by the resident, or
+  // another copy that never had it. Nobody but a person can tell, so it is offered and never taken by itself.
+  const undo = {}; if (before && base !== cur) wcAlign(base, cur).forEach(function (y) { if (y[0] >= 0 && y[1] >= 0 && base[y[0]].t !== cur[y[1]].t && cur[y[1]].t && seen[cur[y[1]].t]) undo[y[0]] = 1; });
+  wcAlign(base, f.atoms).forEach(function (x) { if (x[0] >= 0 && x[1] >= 0 && undo[x[0]] && base[x[0]].t === f.atoms[x[1]].t) edits.push(x); });
+  const words = function (t) { return t.split(/\s+/); }, back = {};
   const res = { obj: obj, changes: [], left: [], notes: [], edits: edits.length };
   if (!edits.length) return res;
   const b2c = {}; (base === cur ? cur.map(function (_, i) { return [i, i]; }) : wcAlign(base, cur)).forEach(function (x) { if (x[0] >= 0) b2c[x[0]] = x[1]; });
@@ -14732,8 +14743,8 @@ function wcCompare(f, type, obj) {
       return;
     }
     const ci = b2c[x[0]];
-    if (ci == null || ci < 0 || cur[ci].t !== was) {
-      if (ci != null && ci >= 0 && cur[ci].t === now) return;  // the registry already says so
+    if (ci != null && ci >= 0 && cur[ci].t === now) return;    // the registry already says so
+    if (ci == null || ci < 0 || (cur[ci].t !== was && !(cur[ci].t && seen[cur[ci].t]))) {
       leftOf(was, now, "the registry was changed after this file was downloaded"); return;
     }
     const at = pr.atoms.length === cur.length ? ci : (wcAlign(cur, pr.atoms).filter(function (y) { return y[0] === ci; })[0] || [0, -1])[1];
@@ -14744,6 +14755,7 @@ function wcCompare(f, type, obj) {
     const a = wcFlat(X), b = wcFlat(r), ks = Object.keys(b).filter(function (k) { return a[k] !== b[k]; });
     if (ks.some(function (k) { return set[k]; })) { leftOf(was, now, "the file gives two different values for the same field"); return; }
     ks.forEach(function (k) { set[k] = 1; });
+    if (undo[x[0]]) { const w0 = words(was), wc = words(cur[ci].t); if (words(now).some(function (w) { return w0.indexOf(w) >= 0 && wc.indexOf(w) < 0; })) ks.forEach(function (k) { back[k] = 1; }); }
     X = r; pr = probe(X);
   });
   const fin = wcFlat(X), atomsX = pr.atoms, e2 = {};
@@ -14751,7 +14763,7 @@ function wcCompare(f, type, obj) {
   Object.keys(fin).forEach(function (k) {
     if (fin[k] === cur0[k]) return;
     const L = leaves.filter(function (y) { return y.path === k; })[0];
-    res.changes.push({ path: k, p: L.p, was: cur0[k], now: fin[k], on: true, label: wcLabel(k), stent: /stent|deb(Balloon|Atm|Sec|Site)/i.test(k), id: /^(cagNo|ptcaNo|ipdNo|opdNo|ipdOpdNo|name|date)$/.test(k),
+    res.changes.push({ path: k, p: L.p, was: cur0[k], now: fin[k], on: true, back: !!back[k], label: wcLabel(k), stent: /stent|deb(Balloon|Atm|Sec|Site)/i.test(k), id: /^(cagNo|ptcaNo|ipdNo|opdNo|ipdOpdNo|name|date)$/.test(k),
       note: L.kind === "text" && !has(cur0[k]) && /(^|\.)(note|others|finalDiagnosisExtra|doppler|recommendationsExtra)$/.test(k) });
   });
   // places the file still prints the old value: the resident changed one copy only, or a line the app works out itself
@@ -14802,10 +14814,10 @@ async function wcAdd(input) {
       if (it.found.pick) await wcLoad(it, it.found.pick); else it.state = "pick";
     } catch (e) { it.state = "bad"; it.err = String(e && e.message || e); }
   }
-  // two files of one case: neither is taken by itself
-  W.items.forEach(function (it) { if (it.c && it.state !== "saved" && W.items.some(function (o) { return o !== it && o.c && o.c.id === it.c.id && o.state !== "saved"; })) it.twin = true; });
-  W.busy = ""; render();
+  wcTwins(); W.busy = ""; render();
 }
+/* two files of one case: neither is taken by itself */
+function wcTwins() { const l = wcState().items.filter(function (x) { return x.c && x.state !== "saved" && !x.rep; }); l.forEach(function (it) { it.twin = l.some(function (o) { return o !== it && o.c.id === it.c.id; }); }); }
 async function wcFetch(c) {
   const j = await sheetApi("fetchCase", { id: c.id, type: c.ptype, cagNo: c.cagNo, ptcaNo: c.ptcaNo, name: c.name }, 40000);
   if (!j.found) throw new Error("this case is no longer in the registry");
@@ -14818,9 +14830,10 @@ async function wcLoad(it, c) {
     const j = await wcFetch(c), k = caseFromRegistryData(c.ptype, j);
     it.json = j.caseJson; it.fields = {}; (j.fields || []).forEach(function (x) { it.fields[x[0]] = String(x[1]); });
     it.was = c.ptype === "PTCA" ? k.P : k.D;
-    it.r = wcCompare(it.f, c.ptype, it.was);
+    it.r = wcCompare(it.f, c.ptype, it.was, it.fields[WC_TEXT_COL]);
     // the same text is there already: this file has been read before
-    it.stored = it.r.left.length > 0 && !it.r.changes.length && String(it.fields[WC_TEXT_COL] || "") === wcVerbatim(it);
+    it.stored = !it.r.changes.length && String(it.fields[WC_TEXT_COL] || "") === wcVerbatim(it);
+    it.old = !!(it.f.savedAt && it.fields[WC_SAVED_COL] && it.f.savedAt < String(it.fields[WC_SAVED_COL]).slice(0, 16));
     it.state = "ready";
   } catch (e) { it.state = "bad"; it.err = String(e && e.message || e); }
 }
@@ -14831,15 +14844,13 @@ async function wcPick(id, caseId) {
 }
 function wcTick(id, i) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.r.changes[i].on = !it.r.changes[i].on; render(); } }
 function wcSure(id) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.sure = !it.sure; render(); } }
-function wcDrop(id) { const W = wcState(); W.items = W.items.filter(function (x) { return x.id !== id; }); W.items.forEach(function (it) { it.twin = !!it.c && W.items.some(function (o) { return o !== it && o.c && o.c.id === it.c.id && o.state !== "saved" && it.state !== "saved"; }); }); render(); }
-function wcClear() { const W = wcState(); W.items = W.items.filter(function (x) { return x.state !== "saved" && !(x.state === "ready" && wcEmpty(x)); }); render(); }
+function wcDrop(id) { const W = wcState(); W.items = W.items.filter(function (x) { return x.id !== id; }); wcTwins(); render(); }
+function wcClear() { const W = wcState(); W.items = W.items.filter(function (x) { return x.state !== "saved" && !(x.state === "ready" && x.stored); }); render(); }
 function wcEmpty(it) { return it.stored || (!it.r.changes.length && !it.r.left.length); }
 /* a resident read the report and changed nothing: worth recording, as the values are then known to be right */
 function wcMark(id) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.mark = true; wcSave(id).then(function (ok) { if (!ok) it.mark = false; }); } }
 function wcFinal(it) { let o = it.was; it.r.changes.forEach(function (c) { if (c.on) o = wcWith(o, c.p, c.now); }); return JSON.parse(JSON.stringify(o)); }
 function wcVerbatim(it) { return String(it.f.text || "").slice(0, WC_TEXT_MAX); }
-/* the whole text is kept when something could not be placed, or was only placed as a free note */
-function wcKeepText(it) { return it.r.left.length > 0 || it.r.changes.some(function (c) { return c.note && c.on; }); }
 /* another case already has the number this file changes to */
 function wcClash(it) {
   const o = wcFinal(it), P = it.c.ptype === "PTCA";
@@ -14851,6 +14862,9 @@ function wcClash(it) {
 /* what a person must settle before this one is saved */
 function wcNeeds(it) {
   const n = [], on = it.r.changes.filter(function (c) { return c.on; }), cl = wcClash(it);
+  if (it.unlike) n.push({ tick: "The number or name in the file does not agree with this report. I have checked it is the same patient." });
+  if (it.old) n.push({ tick: "A newer Word file of this case was read before. This older one is right." });
+  if (on.some(function (c) { return c.back; })) n.push({ tick: "This file goes back to an older value than the last Word file of this case. The value listed here is right." });
   if (it.twin) n.push("Two of these files are for this case. Remove the older one.");
   if (cl) n.push((it.c.ptype === "PTCA" ? "PTCA " + cl.ptcaNo : "CAG " + cl.cagNo) + " already belongs to " + (cl.name || "another case") + ". Untick the number, or correct the other case first.");
   if (on.some(function (c) { return c.stent; })) n.push({ tick: "Stent details changed. I have checked them against the sticker." });
@@ -14858,34 +14872,40 @@ function wcNeeds(it) {
   else if (it.r.notes.length) n.push({ tick: "Some lines of the file still say the old value. The new value is right." });
   return n;
 }
-function wcCan(it) { return it.state === "ready" && (it.mark || !wcEmpty(it)) && wcNeeds(it).every(function (x) { return typeof x !== "string" && it.sure; }); }
-async function wcSave(id, quiet) {
+function wcCan(it) { return it.state === "ready" && (it.mark || !it.stored) && wcNeeds(it).every(function (x) { return typeof x !== "string" && it.sure; }); }
+async function wcSave(id, quiet, auto) {
   const it = wcState().items.filter(function (x) { return x.id === id; })[0];
   if (!it || !wcCan(it) || it.state === "saving") return false;
-  if (!nameOk()) { S.nameAsk = true; flash("err", "Put your own name in Settings first: every correction is recorded under the name of the resident who made it."); return false; }
-  it.state = "saving"; render();
+  if (!auto && !nameOk()) { S.nameAsk = true; flash("err", "Put your own name in Settings first: every correction is recorded under the name of the resident who made it."); return false; }
+  it.state = "saving"; if (!auto) render();
   try {
     const j = await wcFetch(it.c);
-    if (j.caseJson !== it.json) { await wcLoad(it, it.c); it.sure = false; it.err = "The registry changed while this was open. Look at it again."; render(); return false; }
-    const fin = wcFinal(it), P = it.c.ptype === "PTCA", rec = P ? ptcaRecord(fin) : caseRecord(fin), by = String(S.cfg.userName).trim(), typist = it.fields["Saved by"] || "";
+    if (j.caseJson !== it.json) { await wcLoad(it, it.c); it.sure = false; it.err = "The registry changed while this was open. Look at it again."; if (!auto) render(); return false; }
+    const fin = wcFinal(it), P = it.c.ptype === "PTCA", rec = P ? ptcaRecord(fin) : caseRecord(fin), by = it.q ? wcWho(it, auto ? "" : String(S.cfg.userName || "").trim()) : String(S.cfg.userName).trim(), typist = it.fields["Saved by"] || "";
     setRecField(rec, "Saved by", typist || by);                // who typed it stays; the resident has a column of their own
-    setRecField(rec, WC_AT_COL, wcStampNow());
-    setRecField(rec, WC_BY_COL, by);
-    if (wcKeepText(it) || it.fields[WC_TEXT_COL]) setRecField(rec, WC_TEXT_COL, wcKeepText(it) ? wcVerbatim(it) : "");
+    if (it.r.edits || it.mark) { setRecField(rec, WC_AT_COL, wcStampNow()); setRecField(rec, WC_BY_COL, by); }
+    setRecField(rec, WC_SAVED_COL, it.f.savedAt || "");
+    setRecField(rec, WC_LEFT_COL, it.r.left.map(function (l) { return l.now ? (l.was ? l.was + " \u2192 " + l.now : "Added: " + l.now) : "Removed: " + l.was; }).join("\n").slice(0, WC_TEXT_MAX));
+    setRecField(rec, WC_TEXT_COL, wcVerbatim(it));             // every file read back is kept whole, word for word
     const c = it.c;
     await sheetApi("append", Object.assign(appendPayload(rec), { orig: { type: c.ptype, cagNo: c.cagNo, ptcaNo: c.ptcaNo, name: c.name, year: idYear(c.id), id: c.id } }), 60000);
-    it.state = "saved"; it.savedText = wcKeepText(it);
+    it.state = "saved";
     // this device's own copy of the case follows
     try { const at = S.reg.cases.findIndex(function (x) { return sameCase(x, { type: c.ptype, cagNo: c.cagNo, ptcaNo: c.ptcaNo, name: c.name }); }); if (at >= 0) { S.reg.cases[at] = rec; saveReg(); } } catch (e) {}
+    if (it.r.edits || it.mark) {
     const d = accDiff({ type: c.ptype, base: it.was, slots: [], rb: {}, th: {}, pa: {} }, fin);
     sheetApi("wordLog", { accId: String(fin._accId || ""), type: c.ptype, no: String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), by: by, typist: typist, n: d.n, w: d.w, a: d.a, perSect: d.sect, changes: d.changes.join("\n"),
-      left: it.r.left.slice(0, 60), text: wcKeepText(it) ? wcVerbatim(it) : "", final: fin, app: APP_VERSION }, 60000)
+      left: it.r.left.slice(0, 60), text: wcVerbatim(it), final: fin, app: APP_VERSION }, 60000)
       .then(function () { if (S.acc) S.acc.at = 0; }).catch(function (e) { addLog("Notice", "Word corrections", "The case was saved, but the correction could not be logged for training", String(e && e.message || e)); });
+    }
+    if (it.q) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: (c.ptype + " " + (P ? fin.ptcaNo || fin.cagNo : fin.cagNo)).trim(), note: it.r.changes.filter(function (x) { return x.on; }).length + " values changed, " + it.r.left.length + " kept as text", by: auto ? "app" : S.cfg.userName || "" }).catch(function () {});
+    if (it.rep) wcRepDone(it, fin);
     if (!quiet) { await loadShared(true); flash("ok", "Registry updated for " + (fin.name || c.name) + "."); }
     return true;
   } catch (e) { it.state = "ready"; it.err = "Not saved: " + String(e && e.message || e); if (!quiet) render(); return false; }
 }
-function wcStampNow() { const d = new Date(), z = function (n) { return String(n).padStart(2, "0"); }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes()); }
+function wcWho(it, who) { return [it.f.savedBy || who, it.pc ? "(" + it.pc + ")" : ""].filter(Boolean).join(" ") || "typing PC"; }
+function wcStampNow(at) { const d = at || new Date(), z = function (n) { return String(n).padStart(2, "0"); }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes()); }
 /* every file that needs nothing from a person, one after another (a row can move when another is saved, so the list is read again each time) */
 async function wcSaveAll() {
   const W = wcState(), todo = W.items.filter(wcCan); let n = 0;
@@ -14907,23 +14927,23 @@ function wcRefind(it) {
 }
 function wcItemHtml(it) {
   const c = it.c, head = `<b>${esc2(c ? c.name || "(no name)" : it.file)}${c ? ` <span class="tag" style="background:${c.ptype === "PTCA" ? "#1f5fc2" : "#1c7a55"}">${c.ptype}</span>` : ""}</b>
-    <span>${c ? esc2((c.ptype === "PTCA" ? "PTCA " + c.ptcaNo : "CAG " + c.cagNo) + " · " + (c.date || "") + " · " + it.file) : ""}</span>`;
-  const drop = `<button class="b" onclick="wcDrop(${it.id})">Remove from list</button>`;
+    <span>${c ? esc2((c.ptype === "PTCA" ? "PTCA " + c.ptcaNo : "CAG " + c.cagNo) + " · " + (c.date || "") + " · " + it.file + (it.pc ? " · from " + it.pc : "")) : ""}</span>`;
+  const drop = it.q ? `<button class="b" onclick="wcIgnore(${it.id})">Ignore this file</button>` : `<button class="b" onclick="wcDrop(${it.id})">Remove from list</button>`;
   const wrap = function (body, btns) { return `<div class="pick wcitem"><div class="who">${head}${it.err ? `<span class="err">${esc2(it.err.charAt(0).toUpperCase() + it.err.slice(1))}</span>` : ""}${body}</div><div class="btns" style="margin:0">${btns}</div></div>`; };
   if (it.state === "reading" || it.state === "saving") return wrap(`<span>${it.state === "saving" ? "Saving…" : "Reading…"}</span>`, "");
   if (it.state === "bad") return wrap("", drop);
-  if (it.state === "saved") return wrap(`<span class="live">Registry updated${it.savedText ? ", with the full Word text" : ""}</span>`, drop);
+  if (it.state === "saved") return wrap(`<span class="live">Registry updated</span>`, drop);
   if (it.state === "pick") {
     const l = it.found.list;
     return wrap(`<span>${l.length ? "Which case is this? The number or name in the file does not agree with one case." : "No case in the registry matches this file."} The file says: ${esc2([it.f.now.name, it.f.now.cagNo || it.f.now.ptcaNo, it.f.now.ids, it.f.now.date].filter(Boolean).join(" · "))}</span>
       <div class="btns">${l.map(function (x) { return `<button class="b" onclick="wcPick(${it.id},'${esc2(x.c.id)}')">${esc2(x.c.name || "(no name)")} · ${esc2(x.c.ptype === "PTCA" ? x.c.ptcaNo : x.c.cagNo)} · ${esc2(x.c.date)} <i>(${esc2(x.why)})</i></button>`; }).join("")}</div>`, drop);
   }
-  if (wcEmpty(it)) return wrap(`<span>${it.stored ? "This file has been read before. Nothing new." : "Nothing in this file differs from the registry."}</span>`,
-    (it.fields[WC_AT_COL] || it.twin ? "" : `<button class="b" onclick="wcMark(${it.id})" ${wcState().busy ? "disabled" : ""}>I checked it, no changes needed</button>`) + drop);
+  if (wcEmpty(it)) return wrap(`<span>${it.stored ? "This file has been read before. Nothing new." : "Nothing in this file differs from the registry."}</span>${wcNeeds(it).map(function (x) { return typeof x === "string" ? `<span class="err">${esc2(x)}</span>` : `<label class="wcsure"><input type="checkbox" ${it.sure ? "checked" : ""} onchange="wcSure(${it.id})"> <b>${esc2(x.tick)}</b></label>`; }).join("")}`,
+    (it.fields[WC_AT_COL] || it.twin ? "" : `<button class="b" onclick="wcMark(${it.id})" ${wcState().busy ? "disabled" : ""}>I checked it, no changes needed</button>`) + (wcCan(it) ? `<button class="b" onclick="wcSave(${it.id})" ${wcState().busy ? "disabled" : ""}>Save its text</button>` : "") + drop);
   const r = it.r, needs = wcNeeds(it);
   const linked = c.ptype === "CAG" && r.changes.some(function (x) { return x.path === "cagNo" && x.on; }) ? (S.shared.cases || []).filter(function (x) { return x.ptype === "PTCA" && cagNoSame(x.cagNo, c.cagNo); }) : [];
   let b = r.changes.length ? `<ul class="wcl">${r.changes.map(function (x, i) { return `<li><label><input type="checkbox" ${x.on ? "checked" : ""} onchange="wcTick(${it.id},${i})"> <span>${esc2(x.label)}: <s>${esc2(wcShow(x.was))}</s> → <b>${esc2(wcShow(x.now))}</b>${x.note ? " <i>(kept as a note)</i>" : ""}</span></label></li>`; }).join("")}</ul>` : "";
-  if (r.left.length) b += `<div class="warn amber"><b>${r.left.length} change${r.left.length === 1 ? "" : "s"} could not be matched to a field.</b> The file's full text will be saved with the case.
+  if (r.left.length) b += `<div class="warn amber"><b>${r.left.length} change${r.left.length === 1 ? "" : "s"} could not be matched to a field.</b> Kept in the registry as written, with the file's full text.
     <ul class="wcl">${r.left.slice(0, 12).map(function (x) { return `<li>${x.was ? `<s>${esc2(x.now ? wcBits(x.was, x.now)[0] : x.was.slice(0, 300))}</s> → ` : ""}<b>${esc2(x.was && x.now ? wcBits(x.was, x.now)[1] : x.now.slice(0, 300) || "(removed)")}</b> <i>(${esc2(x.why)})</i></li>`; }).join("")}${r.left.length > 12 ? `<li>and ${r.left.length - 12} more</li>` : ""}</ul></div>`;
   if (r.notes.length) b += `<div class="warn"><b>The file still says, elsewhere:</b><ul class="wcl">${r.notes.slice(0, 6).map(function (x) { const d = wcBits(x.file, x.now); return `<li>${esc2(d[0])} <i>(the app will print: ${esc2(d[1])})</i></li>`; }).join("")}</ul></div>`;
   if (linked.length) b += `<div class="warn">The old CAG number is also on PTCA ${esc2(linked.map(function (x) { return x.ptcaNo || x.name; }).join(", "))}. Correct it there too.</div>`;
@@ -14940,7 +14960,128 @@ function wcCard() {
       <button class="b" onclick="document.getElementById('wcFolder').click()" ${W.busy ? "disabled" : ""}>Choose a whole folder</button>
       ${can > 1 ? `<button class="b live" onclick="wcSaveAll()" ${W.busy ? "disabled" : ""}>Save the ${can} that are ready</button>` : ""}
       ${done ? `<button class="b" onclick="wcClear()" ${W.busy ? "disabled" : ""}>Clear finished</button>` : ""}${W.busy ? `<span class="hint">${esc2(W.busy)}</span>` : ""}</div>
-    ${W.items.map(wcItemHtml).join("")}</div>`;
+    ${W.wait ? `<div class="warn blue">${W.wait} file${W.wait === 1 ? "" : "s"} from the typing PCs need${W.wait === 1 ? "s" : ""} a person to look. <button class="b" onclick="wcReview()" ${W.busy ? "disabled" : ""}>Show</button></div>` : ""}
+    ${(W.pcs || []).map(function (p) { return `<p class="hint">${esc2(p.pc)}: ${p.min < 150 ? "watching" : p.min < 2880 ? "last heard from " + Math.round(p.min / 60) + " hours ago" : `<b style="color:var(--wine)">not heard from for ${Math.round(p.min / 1440)} days</b>`}</p>`; }).join("")}
+    ${W.items.filter(function (x) { return !x.rep; }).map(wcItemHtml).join("")}</div>`;
+}
+
+/* ---------- a corrected file added from inside the opened report ---------- */
+function wcRepCase() {
+  const P = S.step === "ptcaReview", o = P ? S.P : S.D, ed = editingCase(o); if (!o) return null;
+  const id = ed && ed.sheetOrig ? ed.sheetOrig : { cagNo: o.cagNo, ptcaNo: o.ptcaNo, name: o.name };
+  return (S.shared.cases || []).filter(function (c) {
+    if (c.ptype !== (P ? "PTCA" : "CAG")) return false;
+    return P && has(id.ptcaNo) ? c.ptcaNo === String(id.ptcaNo).trim() : has(id.cagNo) ? (P ? c.cagNo === String(id.cagNo).trim() && !c.ptcaNo : cagNoSame(c.cagNo, id.cagNo)) : c.name === id.name;
+  }).filter(function (c) { return has(id.cagNo) && !P || P && has(id.ptcaNo) ? wcNameLike(c.name, id.name) || !has(c.name) : true; })[0] || null;
+}
+function wcRepHtml() {
+  if (!S.cfg.sheetUrl || !S.cfg.editKey || (S.shared.cases && !S.shared.canEdit) || auditOn()) return "";
+  const W = wcState(), c = wcRepCase(), it = W.items.filter(function (x) { return x.rep && (!x.c || !c || x.c.id === c.id); });
+  return `<div class="wcrep"><input type="file" id="wcRepFile" accept=".docx,.doc" hidden onchange="wcRepAdd(this)">
+    <div class="btns"><button class="b" onclick="document.getElementById('wcRepFile').click()" ${W.busy ? "disabled" : ""}>Upload corrected Word file</button>${W.busy ? `<span class="hint">${esc2(W.busy)}</span>` : ""}</div>${it.map(wcItemHtml).join("")}</div>`;
+}
+/* typed but not saved; keys starting with _ are the app's own marks */
+function wcRepDirty() {
+  const ed = S.edit, k = function (o) { return JSON.stringify(o, function (n, v) { return n.charAt(0) === "_" ? undefined : v; }); };
+  return !!(ed && ed.obj && k(ed.obj) !== k(JSON.parse(ed.base)));
+}
+async function wcRepAdd(input) {
+  const file = (input.files || [])[0], W = wcState(); input.value = "";
+  if (!file || W.busy) return;
+  const obj = S.step === "ptcaReview" ? S.P : S.D;
+  if (wcRepDirty()) { flash("err", "You have typed changes here that are not saved. Save them first, then add the Word file."); return; }
+  W.items = W.items.filter(function (x) { return !x.rep; }); W.busy = "Reading the file…"; render();
+  const it = { id: ++W.seq, file: file.name, state: "reading", rep: obj };
+  try {
+    await loadShared(true);
+    const c = wcRepCase();
+    if (!c) throw new Error("this report is not in the registry yet: download its Word report once, which saves it");
+    it.f = await wcReadFile(new Uint8Array(await file.arrayBuffer()), file.name);
+    if (it.f.type !== c.ptype) throw new Error("this is a " + it.f.type + " report, and the open one is a " + c.ptype);
+    const f = wcFind(it.f, S.shared.cases);
+    if (f.pick && f.pick.id !== c.id) throw new Error("this file belongs to " + (f.pick.name || "another case") + " (" + (c.ptype === "PTCA" ? f.pick.ptcaNo : f.pick.cagNo) + "), not to the open report");
+    await wcLoad(it, c); it.unlike = !f.pick;
+    if (it.state === "ready" && JSON.stringify(wcRender(c.ptype, obj)) !== JSON.stringify(wcRender(c.ptype, it.was))) throw new Error("what is on the screen differs from the registry. Save this report first (or open it again), then add the Word file");
+  } catch (e) { it.state = "bad"; it.err = String(e && e.message || e); }
+  W.items.push(it); W.busy = ""; render();
+}
+/* the open report now shows the case as it was just saved */
+function wcRepDone(it, fin) {
+  const P = it.c.ptype === "PTCA"; if ((P ? S.P : S.D) !== it.rep) return;
+  const o = caseFromRegistryData(it.c.ptype, { caseJson: JSON.stringify(fin) }), n = P ? o.P : o.D, ed = S.edit && S.edit.obj === it.rep ? S.edit : null;
+  if (P) S.P = n; else S.D = n;
+  it.rep = n;
+  if (ed) { ed.obj = n; ed.base = JSON.stringify(n); ed.loaded = JSON.stringify(fin); const y = idYear(it.c.id); ed.sheetOrig = { type: it.c.ptype, cagNo: String(n.cagNo || ""), ptcaNo: String(n.ptcaNo || ""), name: String(n.name || ""), year: y, id: it.c.id }; ed.localOrig = Object.assign({}, ed.sheetOrig); ed.label = editLabel(n, it.c.ptype); }
+  try { batchStash(); } catch (e) {}
+}
+
+/* ---------- files sent by the typing PCs (word/watcher) ----------
+   The PC's program only sends files to the sheet. Whichever app is open with the
+   edit key reads them here, a few at a time, and saves by itself only what needs
+   no person: a file made by 14.14 or later, surely matched, with no stent, name
+   or number change and nothing in it that disagrees with itself. */
+const WCAUTO = { at: 0, busy: false };
+function wcAutoWhy(it) {
+  if (it.state === "pick") return "not surely matched to one case";
+  if (it.state !== "ready") return it.err || "could not be read";
+  if (!it.f.stamp) return "downloaded before version 14.14";
+  const n = wcNeeds(it); return n.length ? (typeof n[0] === "string" ? n[0] : n[0].tick.split(". ")[0]) : "";
+}
+async function wcGet1(q) {
+  const it = { id: ++wcState().seq, file: q.name, q: q.sha, pc: q.pc, state: "reading" };
+  try {
+    const j = await sheetApi("wordFile", { sha: q.sha }, 60000);
+    it.f = await wcReadFile(b64ToBytes(j.b64), q.name); it.found = wcFind(it.f, S.shared.cases);
+    if (it.found.pick) await wcLoad(it, it.found.pick); else it.state = "pick";
+  } catch (e) { it.state = "bad"; it.err = String(e && e.message || e); }
+  return it;
+}
+async function wcList() { const j = await sheetApi("list"); S.shared.cases = (j.cases || []).map(normCase); sortLatest(S.shared.cases); S.shared.canEdit = !!j.canEdit; S.shared.at = Date.now(); }
+async function wcAuto(force) {
+  const W = wcState();
+  if (WCAUTO.busy || W.busy || !S.cfg.sheetUrl || !S.cfg.editKey || sheetUrlProblem(S.cfg.sheetUrl) || S.busy || S.edit || S.step === "review" || S.step === "ptcaReview") return;
+  if (!force && Date.now() - WCAUTO.at < 4.5 * 60000) return;
+  WCAUTO.busy = true; WCAUTO.at = Date.now();
+  try {
+    const j = await sheetApi("wordClaim", { max: 5 }, 40000);
+    W.pcs = j.pcs || [];
+    for (let i = 0; i < (j.files || []).length; i++) {
+      await wcList();
+      const it = await wcGet1(j.files[i]), same = it.state === "ready" && it.stored;
+      const why = same ? "" : wcAutoWhy(it);
+      if (same) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: it.c.ptype + " " + (it.c.ptcaNo || it.c.cagNo), note: "read before, nothing new", by: "app" });
+      else if (why || S.edit) await sheetApi("wordMark", { sha: it.q, status: why ? "needs a person" : "waiting", note: why, caseNo: it.c ? it.c.ptype + " " + (it.c.ptcaNo || it.c.cagNo) : "", by: "app" });
+      else {
+        it.mark = false;
+        if (!(await wcSave1(it))) await sheetApi("wordMark", { sha: it.q, status: "needs a person", note: it.err || "could not be saved", by: "app" });
+      }
+    }
+    const k = (j.files || []).length ? await sheetApi("wordClaim", { max: 0 }) : j;
+    const was = W.wait; W.wait = k.wait || 0;
+    if (S.step === "registry" && (was !== W.wait || (j.files || []).length)) render();
+  } catch (e) { if (!/unknown action/i.test(String(e && e.message))) WCAUTO.err = String(e && e.message || e); }
+  WCAUTO.busy = false;
+}
+/* the ordinary save, for a file that is not on the screen */
+async function wcSave1(it) { const W = wcState(); W.items.push(it); try { return await wcSave(it.id, true, true); } finally { W.items = W.items.filter(function (x) { return x !== it; }); } }
+async function wcReview() {
+  const W = wcState(); if (W.busy) return;
+  W.busy = "Loading…"; render();
+  try {
+    const j = await sheetApi("wordPend", {}, 40000); await wcList();
+    for (let i = 0; i < j.files.length; i++) {
+      if (W.items.some(function (x) { return x.q === j.files[i].sha; })) continue;
+      W.busy = "Reading " + (i + 1) + " of " + j.files.length + "…"; render();
+      const it = await wcGet1(j.files[i]); it.why = j.files[i].note; W.items.push(it);
+    }
+    W.wait = 0; wcTwins();
+  } catch (e) { flash("err", "The files could not be loaded: " + (e.message || e)); }
+  W.busy = ""; render();
+}
+async function wcIgnore(id) {
+  const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (!it) return;
+  if (it.state !== "saved") { try { await sheetApi("wordMark", { sha: it.q, status: "ignored", by: S.cfg.userName || "" }); } catch (e) { flash("err", "Not done: " + (e.message || e)); return; } }
+  wcDrop(id);
 }
 /* Scan accuracy: what residents still had to correct in Word after the typist saved the case */
 function wcAccHtml(per) {
@@ -15093,7 +15234,7 @@ function normCase(c) {
     approval: apIdOf(c.approval) || (c.ptype === "PTCA" ? apIdOf(c.ckTicked) : ""),
     amount: String(c.amount || ""), nc: String(c.nc || ""), ptcaTo: String(c.ptcaTo || ""),
     diagram: String(c.diagram || ""), util: String(c.util || ""),
-    wordAt: String(c.wordAt || ""), wordBy: String(c.wordBy || ""), wordText: c.wordText === true, savedBy: String(c.savedBy || "") };
+    wordAt: String(c.wordAt || ""), wordBy: String(c.wordBy || ""), wordText: c.wordText === true, wordLeft: c.wordLeft === true, savedBy: String(c.savedBy || "") };
 }
 /* Local cases in the same shape, so the OT list works with no sheet at all. */
 function localCases() {
@@ -15572,7 +15713,7 @@ function viewReview() {
         <button class="b" onclick="S.step='capture';render()" ${S.busy ? "disabled" : ""}>Back to sheets</button></div>
     </div>`;
   }
-  h += editBanner();
+  h += editBanner() + wcRepHtml();
   h += batchPanel();
   h += `<div class="warn">Check every value against the sheet before issuing. Handwriting recognition can misread digits.</div>`;
   h += cagNumberPanel(D);
@@ -16029,7 +16170,7 @@ function viewPtcaReview() {
         <button class="b" onclick="S.step='capture';render()" ${S.busy ? "disabled" : ""}>Back to sheets</button></div>
     </div>`;
   }
-  h += editBanner();
+  h += editBanner() + wcRepHtml();
   h += batchPanel();
   h += `<div class="warn">PTCA & stenting report. Check every value against the sheet before issuing — handwriting recognition can misread digits.</div>`;
   h += ptcaNumberPanel(P);
@@ -22233,6 +22374,7 @@ window.addEventListener("DOMContentLoaded", function () {
   setTimeout(function () { loadRosters(false).then(function (ok) { if (ok && S.step === "settings") render(); }); }, 1200);
   setTimeout(function () { learnLoad(false); }, 2200);          // 13.69: the corrections learned
   setTimeout(function () { ecgAuto(true); }, 3000);              // 13.83
+  setTimeout(function () { wcAuto(true); }, 6000); setInterval(function () { wcAuto(false); }, 5 * 60000);   // 14.14
   setInterval(mcMaybeRefresh, 5 * 60000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { mcMaybeRefresh(); loadRosters(false); ecgAuto(false); } });
 });
@@ -22249,7 +22391,7 @@ window.addEventListener("error", function (ev) {
 });
 
 /* expose for inline handlers */
-Object.assign(window,{wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
+Object.assign(window,{wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcRepAdd,wcReview,wcIgnore,wcAuto,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
 diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
 setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,

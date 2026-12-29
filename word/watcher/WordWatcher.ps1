@@ -1,0 +1,155 @@
+# LTMGH cath reports: sends corrected Word reports from a typing PC to the registry.
+# Windows PowerShell 5.1, no installation or administrator rights. See READ ME.txt.
+#   -Setup      ask for the address, the key and the folders, then start with Windows
+#   -Remove     stop, and no longer start with Windows
+#   -Once       one pass over the folders, then end (for testing)
+# Only cath lab reports that were saved again in Word after download are sent.
+# Any other document is opened on this PC only, to see that it is not a report.
+param([switch]$Setup, [switch]$Remove, [switch]$Once, [string]$Home2 = "")
+$ErrorActionPreference = "Stop"
+$Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Word watcher" }
+$CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "seen.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
+$Utf8 = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName System.IO.Compression
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+function Log([string]$t) {
+  try {
+    if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 1MB) { Move-Item -LiteralPath $LogFile -Destination ($LogFile + ".old") -Force }
+    [IO.File]::AppendAllText($LogFile, (Get-Date -Format "yyyy-MM-dd HH:mm:ss") + "  " + $t + "`r`n", $Utf8)
+  } catch {}
+  if ($Once -or $Setup) { Write-Host $t }
+}
+function SaveText([string]$file, [string]$text) {
+  $tmp = $file + ".new"; [IO.File]::WriteAllText($tmp, $text, $Utf8); Move-Item -LiteralPath $tmp -Destination $file -Force
+}
+function PlainKey($enc) {
+  $s = ConvertTo-SecureString $enc
+  return (New-Object System.Net.NetworkCredential("", $s)).Password
+}
+function Call($cfg, [string]$action, $more) {
+  $b = @{ action = $action; key = $cfg.plain; pc = $cfg.pc }
+  foreach ($k in $more.Keys) { $b[$k] = $more[$k] }
+  $r = Invoke-WebRequest -Uri $cfg.url -Method Post -Body $Utf8.GetBytes((ConvertTo-Json $b -Depth 4 -Compress)) -ContentType "text/plain; charset=utf-8" -UseBasicParsing -TimeoutSec 90
+  $t = $r.Content; if ($t -is [byte[]]) { $t = $Utf8.GetString($t) }
+  try { return (ConvertFrom-Json $t) } catch { throw "the registry did not answer properly (is the address right?)" }
+}
+# what the file is: $null when it is not a corrected report; "open" when it cannot be read yet
+function ReadReport([string]$path) {
+  try { $fs = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)) } catch { return "open" }
+  try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); $bytes = $ms.ToArray() } finally { $fs.Dispose() }
+  try {
+    $zip = New-Object IO.Compression.ZipArchive((New-Object IO.MemoryStream(,$bytes)), [IO.Compression.ZipArchiveMode]::Read)
+    $get = { param($n) $e = $zip.GetEntry($n); if (-not $e) { return $null }; $sr = New-Object IO.StreamReader($e.Open(), $Utf8); try { return $sr.ReadToEnd() } finally { $sr.Dispose() } }
+    $core = & $get "docProps/core.xml"
+    if (-not $core) { return $null }                       # as downloaded: never saved in Word
+    $doc = & $get "word/document.xml"
+    if (-not $doc) { return $null }
+    $text = [regex]::Replace($doc, "<[^>]+>", "")
+    if ($text -notmatch "CORONARY ANGIOGRAPHY REPORT" -and $text -notmatch "PTCA (&amp;|&) STENTING REPORT") { return $null }
+    $by = ""; $at = ""
+    if ($core -match "<cp:lastModifiedBy[^>]*>([^<]*)<") { $by = [Net.WebUtility]::HtmlDecode($Matches[1]) }
+    if ($core -match "<dcterms:modified[^>]*>([^<]*)<") { try { $at = ([datetimeoffset]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)).ToLocalTime().ToString("yyyy-MM-dd HH:mm", [Globalization.CultureInfo]::InvariantCulture) } catch {} }
+    $sha = [Security.Cryptography.SHA1]::Create(); $h = ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace "-", "").ToLower()
+    return @{ bytes = $bytes; by = $by; at = $at; sha = $h }
+  } catch { return $null } finally { if ($zip) { $zip.Dispose() } }
+}
+function LoadCfg() {
+  if (-not (Test-Path -LiteralPath $CfgFile)) { throw "not set up yet: double-click 'Set up.cmd'" }
+  $c = ConvertFrom-Json ([IO.File]::ReadAllText($CfgFile, $Utf8))
+  return @{ url = $c.url; plain = (PlainKey $c.key); pc = $c.pc; folders = @($c.folders); since = [datetime]::ParseExact($c.since, "yyyy-MM-dd HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture); quiet = [double]$c.quietMinutes }
+}
+function LoadState() {
+  $h = @{}
+  try { if (Test-Path -LiteralPath $StateFile) { (ConvertFrom-Json ([IO.File]::ReadAllText($StateFile, $Utf8))).PSObject.Properties | ForEach-Object { $h[$_.Name] = [string]$_.Value } } } catch { Log "The list of files already seen could not be read; files are checked again." }
+  return $h
+}
+$script:beat = [datetime]::MinValue
+function Pass($cfg, $seen) {
+  $sent = 0; $dirty = $false; $live = @{}; $now = Get-Date
+  foreach ($folder in $cfg.folders) {
+    if (-not (Test-Path -LiteralPath $folder)) { continue }
+    foreach ($f in @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter "*.docx" -ErrorAction SilentlyContinue)) {
+      if ($f.Name.StartsWith('~$') -or $f.LastWriteTime -lt $cfg.since -or $f.Length -gt 8MB) { continue }
+      if ($f.Attributes -band [IO.FileAttributes]::Offline) { continue }
+      if (($now - $f.LastWriteTime).TotalMinutes -lt $cfg.quiet) { continue }      # still being worked on
+      $lockName = if ($f.Name.Length -gt 12) { $f.Name.Substring(2) } else { $f.Name }
+      $open = $false
+      foreach ($n in @(('~$' + $lockName), ('~$' + $f.Name))) { $lk = Get-Item -LiteralPath (Join-Path $f.DirectoryName $n) -Force -ErrorAction SilentlyContinue; if ($lk -and ($now - $lk.LastWriteTime).TotalHours -lt 12) { $open = $true } }
+      if ($open) { continue }                                                    # open in Word
+      $key = $f.FullName; $mark = "" + $f.LastWriteTimeUtc.Ticks + "|" + $f.Length; $live[$key] = 1
+      $was = [string]$seen[$key]; $bad = 0
+      if ($was -eq $mark) { continue }
+      if ($was.StartsWith($mark + "|refused|")) { $bad = [int]$was.Substring(($mark + "|refused|").Length); if ($bad -ge 5) { continue } }
+      $r = ReadReport $key
+      if ($r -is [string]) { continue }
+      if ($r) {
+        $a = Call $cfg "wordKnown" @{ shas = @($r.sha) }
+        if (-not $a.ok) { throw $a.error }
+        $script:beat = $now
+        if (@($a.need) -contains $r.sha) {
+          $a = Call $cfg "wordInbox" @{ sha = $r.sha; name = $f.Name; savedAt = $r.at; savedBy = $r.by; b64 = [Convert]::ToBase64String($r.bytes) }
+          if ($a.busy) { throw $a.error }
+          if (-not $a.ok) { $seen[$key] = $mark + "|refused|" + ($bad + 1); $dirty = $true; Log ("Refused: " + $f.Name + ": " + $a.error); continue }
+          $sent++; Log ("Sent: " + $f.Name)
+        }
+      }
+      $seen[$key] = $mark; $dirty = $true
+      SaveText $StateFile (ConvertTo-Json $seen -Compress)
+    }
+  }
+  if ($dirty) { SaveText $StateFile (ConvertTo-Json $seen -Compress) }
+  if (($now - $script:beat).TotalMinutes -ge 60) { $a = Call $cfg "wordKnown" @{ shas = @() }; if (-not $a.ok) { throw $a.error }; $script:beat = $now }
+  return $sent
+}
+function StopOld() {
+  try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id -ErrorAction Stop; if ($p.ProcessName -match "powershell|pwsh") { Stop-Process -Id $id -Force } } catch {}
+  Remove-Item -LiteralPath $PidFile -ErrorAction SilentlyContinue
+}
+
+if ($Remove) {
+  StopOld
+  Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Word watcher.lnk") -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $CfgFile -ErrorAction SilentlyContinue        # the key goes with it
+  Write-Host "Stopped. It will not start again with Windows, and the key is removed from this PC."
+  exit 0
+}
+if ($Setup) {
+  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+  Write-Host "LTMGH Word watcher`n"
+  $url = (Read-Host "Registry address (the web-app URL from the app's Settings)").Trim()
+  if ($url -notmatch "^https://script\.google\.com/.+/exec$") { Write-Host "That is not the address: it starts with https://script.google.com and ends with /exec"; exit 1 }
+  $key = Read-Host "Edit key" -AsSecureString
+  $pc = (Read-Host "Name of this PC, for example Typing PC 1 [$env:COMPUTERNAME]").Trim(); if (-not $pc) { $pc = $env:COMPUTERNAME }
+  $def = @([Environment]::GetFolderPath("UserProfile") + "\Downloads", [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("MyDocuments"))
+  Write-Host "`nFolders watched (with the folders inside them):"; $def | ForEach-Object { Write-Host "  $_" }
+  $more = (Read-Host "Other folders, for example D:\Reports (separate with ; or leave empty)").Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+  foreach ($m in $more) { if (-not (Test-Path -LiteralPath $m)) { Write-Host "  Not found, left out: $m" } }
+  $days = 0; [void][int]::TryParse((Read-Host "Also send reports corrected in the last how many days? [0]"), [ref]$days)
+  $cfg = @{ url = $url; key = (ConvertFrom-SecureString $key); pc = $pc; folders = @(@($def) + @($more) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique); since = (Get-Date).AddDays(-[Math]::Abs($days)).ToString("yyyy-MM-dd HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture); quietMinutes = 5 }
+  $test = @{ url = $url; plain = (New-Object System.Net.NetworkCredential("", $key)).Password; pc = $pc }
+  try { $a = Call $test "wordKnown" @{ shas = @() }; if (-not $a.ok) { throw $a.error } } catch { Write-Host "`nNot set up. The registry said: $($_.Exception.Message)"; exit 1 }
+  StopOld
+  SaveText $CfgFile (ConvertTo-Json $cfg)
+  $me = Join-Path $Dir "WordWatcher.ps1"
+  if ($PSCommandPath -ne $me) { Copy-Item -LiteralPath $PSCommandPath -Destination $me -Force }
+  $args2 = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$me`""
+  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Word watcher.lnk"))
+  $lnk.TargetPath = "powershell.exe"; $lnk.Arguments = $args2; $lnk.WindowStyle = 7; $lnk.Save()
+  Start-Process powershell.exe -ArgumentList $args2 -WindowStyle Hidden
+  Write-Host "`nReady. Corrected reports are sent a few minutes after they are saved and closed in Word.`nWhat was sent is listed in $LogFile"
+  exit 0
+}
+try { $cfg = LoadCfg } catch { Log $_.Exception.Message; exit 1 }
+$seen = LoadState
+if ($Once) { try { $n = Pass $cfg $seen; Log "$n sent" ; exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
+$mutex = New-Object Threading.Mutex($false, "Local\LTMGHWordWatcher")
+try { if (-not $mutex.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
+[IO.File]::WriteAllText($PidFile, "$PID"); Log "Started"
+$last = ""
+while ($true) {
+  $wait = 120
+  try { [void](Pass $cfg $seen); if ($last) { Log "Working again"; $last = "" } }
+  catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 300 }
+  Start-Sleep -Seconds $wait
+}

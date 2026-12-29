@@ -13,6 +13,8 @@ Each new ECG goes to Drive ("ECG scans/<day>/pdf", "ECG data/<day>") and one row
 Patient-identifiable data: Drive folders stay private to the department; hospital approval first.
 
 ## Corrected Word files (14.14)
-Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
+Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). The same button is inside every opened report. Every file read back keeps its whole text in the case's row (`Word report text`); wording no field holds is also listed in `Word changes without a field`. `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
 A change goes into a field only when printing the report again with it gives the resident's own sentence; otherwise the file's text is kept in the row's "Word report text". No Gemini.
 Tests (made-up cases): `NODE_PATH=$(npm root -g) node word/test/test_word.js` (needs playwright) and `node word/test/test_word_gs.js`.
+
+`word/watcher/` is the program for the typing PCs (Windows PowerShell 5.1, nothing to install; `READ ME.txt` there). It sends reports saved again in Word to the sheet's "Word files" tab and the private Drive folder "Corrected Word files". Any app open with the edit key reads them (`wcAuto`), saves the clear ones and holds the rest for a person: stents, names, numbers, files from before 14.14, a value going back, an uncertain match. Tests: `word/test/` (`test_watcher.js` needs PowerShell 7, `PWSH=`).

@@ -440,7 +440,7 @@ function handle(e) {
     // a batch run can hold the lock for up to 5 minutes; a phone saving a
     // case waits a little, then is told to try again rather than hanging
     if (!lock.tryLock(25000)) return out({ ok: false, error: "The sheet is busy (the batch scanner is reading a case) — try again in a minute.", busy: true });
-    if (action !== "whoami" && action !== "costList" && action !== "accList") dataGenBump_();   // 13.65: the cached reads are made again
+    if (action !== "whoami" && !/^word[A-Z]/.test(action) && action !== "costList" && action !== "accList") dataGenBump_();   // 13.65: the cached reads are made again
     var canEdit = editAllowed(req.key);
     var needEdit = { append: 1, remove: 1, otSave: 1, batchPrompts: 1, batchRetry: 1, batchRetryAll: 1, batchMark: 1, batchRunNow: 1, rosterSave: 1, batchDraft: 1, batchHousekeepSet: 1, batchScheduleSet: 1, techKeySet: 1, billKeySet: 1 };
     if (needEdit[action] && !canEdit) return out({ ok: false, error: "This device is view-only. Add the edit key in Settings to make changes.", canEdit: false });
@@ -451,10 +451,16 @@ function handle(e) {
     if (needTech[action] && !techAllowed(req.tkey)) return out({ ok: false, error: techRefused_(), canTech: false });
     // 13.50 — costs: a phone's scans are logged with either key; the list and the prices need the edit key
     if (action === "costLog" && !canEdit && !techAllowed(req.tkey)) return out({ ok: false, error: "no key to log costs" });
-    if ((action === "accLog" || action === "wordLog") && !canEdit) return out({ ok: false, error: "no edit key to log the scan accuracy" });
+    if ((action === "accLog" || /^word[A-Z]/.test(action)) && !canEdit) return out({ ok: false, error: "no edit key to log the scan accuracy" });
     if ((action === "costList" || action === "costPricesSet" || action === "thinkSet" || action === "accList" || action === "trainFolderSet" || action === "trainMirrorSet" || action === "auditList" || action === "auditGet" || action === "auditSave" || action === "auditRateSet") && !canEdit) return out({ ok: false, error: "This device is view-only. Add the edit key in Settings to see the costs.", canEdit: false });
     switch (action) {
       case "costLog": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, costLog_(req)));
+      case "wordKnown": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordKnown_(req)));
+      case "wordInbox": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordInbox_(req)));
+      case "wordClaim": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordClaim_(req)));
+      case "wordPend": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordPend_()));
+      case "wordFile": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordFile_(req)));
+      case "wordMark": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordMark_(req)));
       case "wordLog": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, wordLog_(req)));
       case "accLog": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, accLog_(req)));
       case "invScanApply": return out(Object.assign({ ok: true, v: SCRIPT_VERSION }, invScanApply_(req)));
@@ -660,6 +666,8 @@ function appendCase(req) {
   var added = false;
   wanted.forEach(function (h) { if (have.indexOf(h) < 0) { have.push(h); added = true; } });
   if (added) { ensureCols(sh, have.length); sh.getRange(1, 1, 1, have.length).setValues([have]); }
+  // 14.14: a whole report in one cell must not make its row a page high
+  if (headers.indexOf("Word report text") >= 0) { try { sh.getRange(1, have.indexOf("Word report text") + 1, sh.getMaxRows(), 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); } catch (eW) {} }
 
   var row = have.map(function (h) { var i = headers.indexOf(h); return i >= 0 ? values[i] : ""; });
   row[have.indexOf("Saved at")] = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
@@ -958,7 +966,7 @@ function listCases() {
         diagram: g(r, DIAGRAM_COL),
         ecg: g(r, "ECG view"),            // 13.84: link written by ECG.gs
         util: g(r, UTIL_COL),
-        wordAt: g(r, "Word corrected"), wordBy: g(r, "Word corrected by"), wordText: g(r, "Word report text") !== "",   // 14.14
+        wordAt: g(r, "Word corrected"), wordBy: g(r, "Word corrected by"), wordText: g(r, "Word report text") !== "", wordLeft: g(r, "Word changes without a field") !== "",   // 14.14
       });
     });
   });
