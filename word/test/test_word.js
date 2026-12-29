@@ -1,0 +1,150 @@
+/* Corrected Word files (14.14) in the real page, on made-up cases:
+     NODE_PATH=$(npm root -g) node word/test/test_word.js            (needs playwright)
+   Prints, for every value a report shows, whether editing it in Word is read back into its field. */
+"use strict";
+const path = require("path"), fs = require("fs");
+const { chromium } = require("playwright");
+let pass = 0, fail = 0;
+const ok = (c, w, x) => { if (c) pass++; else { fail++; console.log("  ✗ " + w + (x !== undefined ? " → " + JSON.stringify(x).slice(0, 900) : "")); } };
+const eq = (a, b, w) => ok(JSON.stringify(a) === JSON.stringify(b), w, { got: a, want: b });
+
+function pageHelpers() {
+  window.T = {};
+  const set = (o, x) => { for (const k in x) { if (x[k] && typeof x[k] === "object" && !Array.isArray(x[k])) { o[k] = o[k] || {}; set(o[k], x[k]); } else o[k] = x[k]; } return o; };
+  const L = (s, pc) => Object.assign(blankLesion(), { segment: s, percent: pc });
+  T.cag = () => {
+    const D = set(BLANK(), { name: "ASHA TESTCASE", cagNo: "9001/2030", date: "01/02/30", age: "58", sex: "F", ipdNo: "70001", dx: { awmi: true, dxDate: "28/01/30", thrombolysed: "yes", agent: "TNK" }, rf: { htn: true, dm: true }, chestPainSince: "4 days",
+      exam: { pulse: "82", bp: "130/80", peripheralPulses: "yes", allensTest: "+" }, ecg: { hr: "82", stElev: true, stElevLeads: "V1-V4" }, echo: { la: "34", aorta: "28", pasp: "30", ivsdd: "11", pwdd: "10", lvidd: "48", lvids: "33", lvef: "40" }, rwma: { aAlAs: true },
+      blood: { hb: "12.5", tlc: "8900", platelets: "250", bun: "14", srCreat: "0.9", srNaK: "138/4.1", hiv: "NR", hbsag: "NR", hcv: "NR", rbsFbs: "140" } });
+    D.cag.lad.lesions = [L("Proximal", "90"), L("Mid", "70")]; D.cag.lad.type = "III"; D.cag.lad.timi = "2"; D.cag.lad.involved = true; D.cag.rca.dominance = "Right"; D.cag.rca.lesions = [L("Mid", "50")]; D.cag.lcx.lesions = [L("Distal", "40")];
+    D.cag.performedBy = ["Dr. A Test", ""]; D.cag.plan.ptcaTo = ["LAD"]; D._accId = "b:20300201-0001_test"; return JSON.parse(JSON.stringify(D));
+  };
+  T.ptca = () => {
+    const P = set(PBLANK(), { name: "ASHA TESTCASE", ptcaNo: "9001AP999", cagNo: "9001/2030", date: "03/02/30", age: "58", sex: "F", ipdNo: "70001", cagDate: "01/02/30", cagFinding: "SVD - LAD", dx: { awmi: true, dxDate: "28/01/30" }, rf: { htn: true }, exam: { pulse: "82", bp: "130/80" },
+      echo: { la: "34", aorta: "28", ivsdd: "11", pwdd: "10", lvidd: "48", lvids: "33", lvef: "40" }, blood: { hb: "12.5", tlc: "8900", platelets: "250", bun: "14", srCreat: "0.9", srNaK: "138/4.1", hiv: "NR", hbsag: "NR", hcv: "NR", date: "01/02/30" },
+      proc: { side: "Right", route: "Radial", sheath: "6", heparin: "5000", fluoroTime: "12", akNo: "AK1" } });
+    const t = blankTarget(); Object.assign(t, { site: "Mid LAD", guide: "JL 3.5", wire: "Runthrough", pre: "2.0x10 Mini Trek", preAtm: "12", preSec: "10", post: "3.0x8 NC Trek", postAtm: "16", postSec: "10" });
+    t.stents = [Object.assign(blankStent(), { size: "2.75x24", name: "Xience", site: "Mid LAD", atm: "11", sec: "15" })]; P.proc.targets = [t]; P.proc.performedBy = ["Dr. A Test", ""]; P.cagr.lad = "Mid 90% stenosis."; ptcaAfterMerge(P); return JSON.parse(JSON.stringify(P));
+  };
+  T.build = (type, o) => type === "PTCA" ? buildPtcaDocx(o) : buildDocx(o);
+  /* edits: [[old text, new text, "all" | nth]] on the visible paragraphs; opts.word: written the way Word writes it */
+  T.edit = async (u8, edits, opts) => {
+    opts = opts || {};
+    const files = await readZipBytes(u8), W = WC_WNS;
+    const f = files.find((x) => x.name === "word/document.xml"), dom = new DOMParser().parseFromString(new TextDecoder().decode(f.data), "application/xml");
+    const ps = [...dom.getElementsByTagNameNS(W, "p")];
+    const txt = (p) => [...p.getElementsByTagNameNS(W, "t")].map((t) => t.textContent).join("");
+    let missed = 0;
+    edits.forEach(([a, b, which]) => {
+      let n = 0;
+      ps.forEach((p) => {
+        if (!txt(p).includes(a)) return; if (which !== "all" && n++ !== (which || 0)) return; if (which === "all") n++;
+        const ts = [...p.getElementsByTagNameNS(W, "t")], now = txt(p).replace(a, () => b);
+        ts.forEach((t, i) => { t.textContent = i ? "" : now; });
+        if (opts.word && now.length > 4) {              // split runs, a spelling mark, a tracked deletion
+          const r = ts[0].parentNode, r2 = r.cloneNode(true), h = now.length >> 1;
+          ts[0].textContent = now.slice(0, h); r2.getElementsByTagNameNS(W, "t")[0].textContent = now.slice(h); r.after(r2); r.after(dom.createElementNS(W, "w:proofErr"));
+          const del = dom.createElementNS(W, "w:del"), dr = dom.createElementNS(W, "w:r"), dt = dom.createElementNS(W, "w:delText"); dt.textContent = a; dr.append(dt); del.append(dr); r2.after(del);
+        }
+      });
+      if (!n) missed++;
+    });
+    (opts.add || []).forEach(([after, t]) => { const p = ps.find((x) => txt(x).includes(after)), q = p.cloneNode(true); [...q.getElementsByTagNameNS(W, "t")].forEach((x, i) => { x.textContent = i ? "" : t; }); p.after(q); });
+    if (missed) throw new Error("text to edit not found");
+    f.data = new TextEncoder().encode(new XMLSerializer().serializeToString(dom));
+    return makeZip(opts.noStamp ? files.filter((x) => !/^customXml/.test(x.name)) : files);
+  };
+  T.cmp = async (type, was, u8, reg) => { const f = await wcReadFile(u8, "x.docx"), r = wcCompare(f, type, reg || was); return { ch: Object.fromEntries(r.changes.map((c) => [c.path, [c.was, c.now]])), left: r.left, notes: r.notes.length, noteFill: r.changes.filter((c) => c.note).map((c) => c.path), text: f.text }; };
+}
+
+(async () => {
+  const exe = ["/opt/pw-browsers/chromium/chrome-linux/chrome"].find((x) => fs.existsSync(x));
+  const b = await chromium.launch(exe ? { executablePath: exe } : {}), p = await b.newPage({ viewport: { width: 1200, height: 900 } });
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.goto("file://" + path.join(__dirname, "../../site/index.html"), { waitUntil: "domcontentloaded" }); await p.waitForTimeout(1200);
+  await p.evaluate(pageHelpers);
+  const run = (type, edits, opts) => p.evaluate(async ([type, edits, opts]) => { const o = type === "PTCA" ? T.ptca() : T.cag(); return T.cmp(type, o, await T.edit(T.build(type, o), edits, opts)); }, [type, edits, opts || {}]);
+
+  console.log("== nothing changed");
+  for (const t of ["CAG", "PTCA"]) for (const o of [{}, { noStamp: true }]) { const r = await run(t, [], o); eq([r.ch, r.left, r.notes], [{}, [], 0], t + " unchanged " + JSON.stringify(o)); }
+
+  console.log("== every printed value, edited everywhere it is printed");
+  const sweep = await p.evaluate(async () => {
+    const out = {};
+    for (const type of ["CAG", "PTCA"]) {
+      const o = type === "PTCA" ? T.ptca() : T.cag(), leaves = wcLeaves(o, [], []), res = { n: 0, ok: 0, text: 0, wrong: [], left: [], ms: 0 };
+      for (const L of leaves) {
+        const v = wcGet(o, L.p); if (L.kind !== "enum" && !(L.kind === "bool" ? v : has(v))) continue;
+        if (L.kind === "enum" && !has(v)) continue;
+        let nv; if (L.kind === "bool") nv = false; else if (L.kind === "enum") nv = L.en.find((x) => x !== v && has(x)); else if (/segment$/.test(L.path)) nv = v === "Mid" ? "Distal" : "Mid"; else if (/supervisedBy$/.test(L.path)) nv = "Dr. B Test (Professor)"; else nv = /\d/.test(v) ? v.replace(/\d(?=\D*$)/, (c) => String((+c + 3) % 10)) : v + "s";
+        const want = wcWith(o, L.p, nv), a = wcRender(type, o), c = wcRender(type, want);
+        if (JSON.stringify(a) === JSON.stringify(c)) continue;               // not on the report
+        const f = { atoms: c, stamp: { atoms: a } }, t0 = performance.now(), r = wcCompare(f, type, o); res.ms = Math.max(res.ms, performance.now() - t0); res.n++;
+        const same = JSON.stringify(wcFlat(r.obj)) === JSON.stringify(wcFlat(want));
+        if (same && !r.left.length) res.ok++; else if (r.left.length) { res.text++; res.left.push(L.path); } else res.wrong.push([L.path, r.changes.map((x) => x.path + "=" + x.now)]);
+      }
+      out[type] = res;
+    }
+    return out;
+  });
+  for (const t of ["CAG", "PTCA"]) { const r = sweep[t]; console.log("  " + t + ": " + r.ok + " of " + r.n + " read into the right field, " + r.text + " kept as text, " + r.wrong.length + " put in another field; slowest file " + Math.round(r.ms) + " ms"); if (r.left.length) console.log("    text: " + r.left.join(", ")); if (r.wrong.length) console.log("    other: " + JSON.stringify(r.wrong)); }
+
+  console.log("== particular corrections");
+  let r = await run("CAG", [["12.5", "11.5"], ["82/min", "88/min"]], { word: true });
+  ok(r.ch["blood.hb"] && r.ch["blood.hb"][1] === "11.5" && r.left.length === 0, "a cell and a sentence, written the way Word writes them", r);
+  r = await run("CAG", [["9001/2030", "9010/2030", "all"], ["IP 70001", "IP 70002"]]); eq([r.ch.cagNo, r.ch.ipdNo, r.left], [["9001/2030", "9010/2030"], ["70001", "70002"], []], "CAG and IPD number changed");
+  r = await run("PTCA", [["9001AP999", "9001AP998", "all"]]); eq([r.ch.ptcaNo, r.left], [["9001AP999", "9001AP998"], []], "PTCA number changed");
+  r = await run("PTCA", [["2.75x24", "3.0x24", 0]]); ok(r.ch["proc.targets.0.stents.0.size"] && r.ch["proc.targets.0.stents.0.size"][1] === "3.0x24" && r.notes > 0, "a stent size changed in one place only is flagged", r);
+  r = await run("PTCA", [["2.75x24", "3.0x24", 0], ["2.75x24", "3.5x24", 1]]); ok(r.left.some((x) => /two different/.test(x.why)), "two different stent sizes: a person decides", [r.ch, r.left]);
+  r = await run("PTCA", [["Patient asymptomatic and stable", "Patient had transient hypotension, managed with fluids, then stable"]]); ok(Object.keys(r.ch).length === 0 && r.left.length === 1, "a rewritten sentence is kept as text", [r.ch, r.left]);
+  ok(/transient hypotension/.test(r.text) && /ASHA TESTCASE/.test(r.text) && /Runthrough/.test(r.text), "the text holds the whole report");
+  r = await run("CAG", [], { add: [["Aggressive control", "Advised CABG after heart team discussion"]] }); ok(r.left.length === 1 || r.noteFill.length === 1, "a new paragraph is not lost", [r.ch, r.left]);
+  r = await run("CAG", [["12.5", "11.5"]], { noStamp: true }); eq([r.ch["blood.hb"], r.left], [["12.5", "11.5"], []], "a file from before 14.14");
+  r = await p.evaluate(async () => { const o = T.cag(), u = await T.edit(T.build("CAG", o), [["12.5", "11.5"]]); const reg = T.cag(); reg.blood.hb = "10.1"; reg.exam.pulse = "90"; return T.cmp("CAG", o, u, reg); });
+  ok(!r.ch["blood.hb"] && r.left.length === 1 && !r.ch["exam.pulse"], "the registry changed meanwhile: nothing newer is overwritten", [r.ch, r.left]);
+  r = await p.evaluate(async () => { const out = {}; for (const t of ["CAG", "PTCA"]) { const f = await wcReadFile(T.build(t, t === "PTCA" ? T.ptca() : T.cag()), "x.docx"); const u = T.build(t, t === "PTCA" ? T.ptca() : T.cag()); out[t] = { chars: f.text.length, docx: u.length }; } return out; });
+  console.log("  size of the full text: " + JSON.stringify(r));
+
+  console.log("== whose file is it");
+  r = await p.evaluate(async () => {
+    const c = (id, name, no, x) => normCase(Object.assign({ id: id, ptype: "CAG", name: name, cagNo: no, date: "01/02/30", ipd: "70001" }, x || {}));
+    const u = await T.edit(T.build("CAG", T.cag()), [["9001/2030", "9010/2030", "all"], ["IP 70001", "IP 70009"]]);
+    const f = await wcReadFile(u, "x.docx"), g = await wcReadFile(await T.edit(u, [], { noStamp: true }), "ASHA_TESTCASE_9001_2030.docx"), h = await wcReadFile(await T.edit(u, [], { noStamp: true }), "report.docx");
+    const list = [c("CAG 2030!2", "ASHA TESTCASE", "9001/2030"), c("CAG 2030!3", "RAMESH OTHER", "9010/2030", { ipd: "70009" })];
+    const w = (x, l) => { const y = wcFind(x, l || list); return y.pick ? y.pick.id : "ask:" + y.list.length; };
+    return [w(f), w(g), w(h), w(f, [c("CAG 2030!9", "SOMEBODY ELSE", "9001/2030", { ipd: "1", date: "05/05/30" })])];
+  });
+  eq(r, ["CAG 2030!2", "CAG 2030!2", "ask:2", "ask:1"], "found by its own number, its file name, else a person picks");
+
+  console.log("== the screen, from file to registry");
+  await p.evaluate(() => {
+    window.LOG = []; S.cfg.sheetUrl = "https://script.google.com/macros/s/x/exec"; S.cfg.editKey = "k"; S.cfg.userName = "Dr Resident Test";
+    const D = T.cag(), P = T.ptca();
+    T.rows = [{ id: "CAG 2030!2", ptype: "CAG", o: D }, { id: "CAG 2030!3", ptype: "CAG", o: Object.assign(T.cag(), { name: "RAMESH OTHER", cagNo: "9010/2030", ipdNo: "71111" }) }, { id: "PTCA 2030!2", ptype: "PTCA", o: P }];
+    const row = (x) => ({ id: x.id, ptype: x.ptype, name: x.o.name, cagNo: x.o.cagNo, ptcaNo: x.o.ptcaNo || "", date: x.o.date, ipd: x.o.ipdNo, wordAt: x.at || "", wordBy: x.by || "", wordText: !!x.text });
+    window.fetch = async (u, q) => { const m = JSON.parse(q.body); LOG.push(m); let a = { ok: true, canEdit: true, v: 16 };
+      if (m.action === "list") a.cases = T.rows.map(row);
+      if (m.action === "fetchCase") { const x = T.rows.find((y) => y.id === m.id); Object.assign(a, { found: true, ptype: x.ptype, caseJson: JSON.stringify(x.o), fields: [["Saved by", "Typist One"]], lesions: [] }); }
+      if (m.action === "append") { const x = T.rows.find((y) => y.id === m.orig.id), g = (h) => m.values[m.headers.indexOf(h)]; x.o = JSON.parse(m.caseJson); x.at = g("Word corrected"); x.by = g("Word corrected by"); x.text = g("Word report text"); x.saved = g("Saved by"); }
+      return { text: async () => JSON.stringify(a) }; };
+    S.step = "registry"; render();
+    T.give = (list) => wcAdd({ files: list.map(([u, n]) => new File([u], n)), value: "" });
+  });
+  r = await p.evaluate(async () => {
+    const D = T.rows[0].o, P = T.rows[2].o;
+    await T.give([[await T.edit(T.build("CAG", D), [["9001/2030", "9010/2030", "all"], ["12.5", "11.5"]]), "a.docx"], [await T.edit(T.build("PTCA", P), [["2.75x24", "3.0x24", "all"], ["Patient asymptomatic and stable", "Patient had slow flow, treated, then stable"]]), "b.docx"], [new Uint8Array([1, 2, 3]), "c.docx"]]);
+    const W = S.word.items; return [W.map((x) => x.state), W.slice(0, 2).map(wcCan), wcNeeds(W[0]).map((x) => typeof x === "string" ? "block" : "tick"), W[1].r.changes.map((c) => c.path), W[1].r.left.length];
+  });
+  eq(r, [["ready", "ready", "bad"], [false, false], ["block", "tick"], ["proc.targets.0.stents.0.size"], 1], "a taken number blocks, stents wait for a tick, a broken file is named");
+  if (process.env.SHOT) await p.locator("#wordcard").screenshot({ path: process.env.SHOT });
+  r = await p.evaluate(async () => {
+    const W = S.word.items, i = W[0].r.changes.findIndex((c) => c.path === "cagNo"); wcTick(W[0].id, i); const free = wcCan(W[0]); if (!free) wcSure(W[0].id); wcSure(W[1].id); LOG.length = 0; await wcSaveAll(); await new Promise((q) => setTimeout(q, 50));
+    const w = LOG.filter((x) => x.action === "wordLog"), a = LOG.filter((x) => x.action === "append");
+    return { st: W.map((x) => x.state), no: T.rows[0].o.cagNo, hb: T.rows[0].o.blood.hb, size: T.rows[2].o.proc.targets[0].stents[0].size, text: [!!T.rows[0].text, /slow flow/.test(T.rows[2].text)], by: [T.rows[0].saved, T.rows[0].by], util: JSON.stringify(a[1].invUse) === JSON.stringify(invUseOf(T.ptca())), log: w.map((x) => [x.accId, x.typist, x.left.length, x.w]), gemini: LOG.filter((x) => /gemini|scan/i.test(x.action)).length };
+  });
+  eq(r, { st: ["saved", "saved", "bad"], no: "9001/2030", hb: "11.5", size: "3.0x24", text: [false, true], by: ["Typist One", "Dr Resident Test"], util: true, log: [["b:20300201-0001_test", "Typist One", 0, 1], ["", "Typist One", 1, 1]], gemini: 0 }, "saved: fields, text only where needed, typist and resident both kept, stock list the same");
+  r = await p.evaluate(async () => { wcClear(); S.word.items = []; const o = T.rows[2].o; await T.give([[T.build("PTCA", o), "again.docx"]]); return [S.word.items[0].state, wcEmpty(S.word.items[0])]; }); eq(r, ["ready", true], "the corrected case, read again, has nothing new");
+  eq(errs, [], "no script errors");
+  if (process.env.OUT) for (const t of ["CAG", "PTCA"]) fs.writeFileSync(path.join(process.env.OUT, t + ".docx"), Buffer.from(await p.evaluate((t) => Array.from(T.build(t, t === "PTCA" ? T.ptca() : T.cag())), t)));
+  await b.close(); console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
