@@ -205,19 +205,46 @@ function pageHelpers() {
     const again = wcCompare(f1, "PTCA", P1, f1.text), body = (await rd(T.build("PTCA", P1))), same = wcCompare(body, "PTCA", P1, f1.text);
     // the marked report, corrected once more: on the starred value itself
     const u2 = await T.edit(T.build("PTCA", P1), [["3.0x24", "3.5x24", "all"], ["slow flow, treated", "no reflow, treated"]]), f2 = await rd(u2), [P2, q2] = apply(P1, f2, f1.text, "2030-02-06 09:00");
-    const m = wcMarks(P2), flat = (t, o) => wcDocXml(t, o).replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, ""), txt = flat("PTCA", P2), rec = ptcaRecord(P2); wcRow(rec, P2);
-    P2.proc.targets[0].stents[0].size = "2.5x24"; const m3 = wcMarks(P2); S.cfg.wordStars = false; const plain = flat("PTCA", P2); S.cfg.wordStars = true;
+    const m = wcMarks(P2), flat = (t, o) => wcXml(t, o).replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, ""), txt = flat("PTCA", P2), rec = ptcaRecord(P2); wcRow(rec, P2);
+    P2.proc.targets[0].stents[0].size = "2.5x24"; const m3 = wcMarks(P2); 
     const D = T.cag(); D._word = { log: [{ at: "2030-02-05 11:20", by: "Dr A", saved: "", f: [{ p: "blood.hb", was: "13", now: "12.5" }, { p: "exam.pulse", was: "80", now: "82" }], t: [{ was: "", now: "Review in 2 weeks", after: wcRender("CAG", T.cag()).find((a) => /Aggressive control/.test(a.t)).t }] }] };
     const addT = flat("CAG", D); const marks = wcCellMarks(caseRecord(D)).map((x) => x.h);
     S.edit = null; S.batchCase = null; S.D = D; S.step = "review"; S.word.items = []; render();
     return { n1: [q1.changes.length, q1.left.length], again: [again.changes.length, again.left.length], same: [same.edits], n2: [q2.changes.map((c) => c.was + ">" + c.now), q2.left.length],
-      m: [m.f.map((x) => x.was + ">" + x.now), m.t.length, /asymptomatic/.test(m.t[0].was) && /no reflow/.test(m.t[0].now)], doc: [/3\.5x24\*/.test(txt), /then\* stable/.test(txt), /typed: 2\.75x24/.test(txt), /Dr A, 6 Feb 2030, 09:00/.test(txt)], col: rec.fields.filter((x) => /typed →|wording/.test(x[0])).map((x) => x[1].length > 20),
-      later: m3.f.length, plain: /\*/.test(plain) || !/no reflow/.test(plain), added: /Review in 2 weeks\*/.test(addT), marks, dom: [document.querySelectorAll(".wcwas").length, !!document.querySelector(".wchist")] };
+      m: [m.f.map((x) => x.was + ">" + x.now), m.t.length, /asymptomatic/.test(m.t[0].was) && /no reflow/.test(m.t[0].now)], clean: [/3\.5x24/.test(txt), /no reflow/.test(txt), /\*|typed:|Changed in Word/.test(txt)], col: rec.fields.filter((x) => /typed →|wording/.test(x[0])).map((x) => x[1].length > 20),
+      later: m3.f.length, added: /Review in 2 weeks\n/.test(addT), marks, dom: [document.querySelectorAll(".srcb.word").length, !!document.querySelector(".wchist")] };
   });
   const col = await p.evaluate(() => { S.cfg.userName = "Dr X"; const P = T.ptca(); P._word = { log: [{ at: "2030-02-05 11:20", by: "Dr A", saved: "", f: [{ p: "proc.targets.0.stents.0.size", was: "2.5x24", now: "2.75x24", ck: 1 }], t: [] }] }; S.P = P; S.step = "ptcaReview"; const c = () => { const q = appendPayload(ptcaRecord(P)); return /check against the sticker/.test(q.values[q.headers.indexOf(WC_CH_COL)]); }; const a = c(); wcStentOk(); return [a, c(), wcMarks(P).f.length]; });
   eq(col, [true, false, 1], "the sticker reminder goes when a person has checked it, the change stays marked");
   console.log("  " + JSON.stringify(r.marks));
-  delete r.marks; eq(r, { n1: [1, r.n1[1]], again: [0, 0], same: [0], n2: [["3.0x24>3.5x24"], 1], m: [["2.75x24>3.5x24"], r.n1[1], true], doc: [true, true, true, true], col: [true, true], later: 0, plain: false, added: true, dom: [2, true] }, "typed value kept through two rounds, stars and list printed, read back clean, dropped when the app changes the value");
+  delete r.marks; eq(r, { n1: [1, r.n1[1]], again: [0, 0], same: [0], n2: [["3.0x24>3.5x24"], 1], m: [["2.75x24>3.5x24"], r.n1[1], true], clean: [true, true, false], col: [true, true], later: 0, added: true, dom: [2, true] }, "typed value kept through two rounds, the printed report clean, dropped when the app changes the value");
+
+  console.log("== the name in bold, the typist's changes, the tab");
+  r = await p.evaluate(async () => {
+    const bold = async (type, line, part, tag) => { const l = await readZipBytes(T.build(type, type === "PTCA" ? T.ptca() : T.cag())), f = l.find((x) => x.name === "word/document.xml"); let t = new TextDecoder().decode(f.data), n = 0;
+      t = t.replace(/<w:r><w:rPr>((?:(?!<\/w:rPr>)[\s\S])*)<\/w:rPr><w:t[^>]*>([^<]*)<\/w:t><\/w:r>/g, (m, pr, x) => { if (wcUnesc(x) !== line) return m; n++; const at = x.indexOf(part), run = (y, b) => y ? "<w:r><w:rPr>" + (b ? pr.replace(/(<w:rFonts[^>]*>)/, "$1" + tag) : pr) + '</w:rPr><w:t xml:space="preserve">' + y + "</w:t></w:r>" : ""; return run(x.slice(0, at)) + run(part, 1) + run(x.slice(at + part.length)); });
+      if (!n) throw new Error("line not found: " + line); f.data = new TextEncoder().encode(t); return makeZip(l); };
+    const who = async (...a) => (await wcReadFile(await bold(...a), "x.docx")).signed, L = "Dr Saif, Dr Yogesh (Cardiology registrar)";
+    const names = [(await wcReadFile(T.build("CAG", T.cag()), "x")).signed, (await wcReadFile(T.build("PTCA", T.ptca()), "x")).signed, await who("CAG", L, "Dr Saif", "<w:b/>"), await who("PTCA", L, "Yogesh", '<w:b w:val="1"/>'), await who("CAG", L, L, "<w:b/>"), await who("CAG", L, "Dr Saif", '<w:b w:val="0"/>')];
+    // a scan, a typist's change, a resident's change, one field
+    const D = T.cag(); D.blood.hb = "12.8"; D._accId = "p:t1"; const o = accSnaps(); o["p:t1"] = { type: "CAG", at: Date.parse("2030-02-05T04:00:00Z"), base: accCopy(D), slots: ["s1"], rb: {}, th: {}, pa: {}, leaves: {}, filled: {} }; accSnapsPut(o);
+    S.edit = null; S.batchCase = null; S.D = D; S.step = "review"; S.word.items = []; D.blood.hb = "12.5"; render(); const wait = [document.querySelectorAll(".srcb.typist").length, document.querySelectorAll(".src-scan").length > 10];
+    S.cfg.userName = "Typist One"; wcTypNote(D); wcTypNote(D); D._word = { log: [{ at: "2098-02-05 11:20", by: "Dr Saif", saved: "2098-02-05 11:10", f: [{ p: "blood.hb", was: "12.5", now: "11.5" }], t: [] }] }; D.exam.pulse = "90"; D.blood.hb = "11.5"; wcTypNote(D); render();
+    const h = wcHist(D)["blood.hb"].map((x) => x.src + ":" + x.v); [...document.querySelectorAll(".srcb.word")][0].click(); const pop = document.querySelectorAll("#srcpop div").length;
+    const mk = wcCellMarks(caseRecord(D)).map((m) => m.h + "=" + m.src);
+    // the tab
+    S.step = "batch"; S.batch.list = []; S.batch.tab = "word"; S.word.wait = 0; S.word.items = [{ id: 991, q: "z", file: "old.docx", state: "bad", err: "could not be read", why: "downloaded before version 14.14" }]; S.shared.cases = [normCase({ id: "PTCA 2030!9", ptype: "PTCA", name: "STENT CASE", ptcaNo: "9009AP1", wordCheck: true })]; render();
+    const t = document.getElementById("batchLists").textContent, tabs = [...document.querySelectorAll(".tabs .tab")].map((x) => x.textContent).pop();
+    return { names, wait, log: D._typ.log.length, h, pop, mk, tab: [tabs, /Waits because: downloaded before/.test(t), /STENT CASE/.test(t)] };
+  });
+  eq(r, { names: ["", "", "Dr Saif", "Dr Yogesh", "Dr Saif and Dr Yogesh", ""], wait: [1, true], log: 2, h: ["scan:12.8", "typist:12.5", "word:11.5"], pop: 3, mk: ["Hb=word", "Pulse (/min)=typist"], tab: ["Word files2", true, true] }, "the bold name is read; scan, typist and Word are told apart; the last tab holds what waits");
+  // unsigned first, then the name made bold: the changes get the name
+  r = await p.evaluate(async () => {
+    const o = T.cag(); T.rows[0].o = o; S.word.items = []; S.step = "registry"; S.cfg.userName = "X"; const f = await wcReadFile(await T.edit(T.build("CAG", o), [["12.5", "11.5"]]), "a.docx"), c = normCase({ id: "CAG 2030!2", ptype: "CAG", name: o.name, cagNo: o.cagNo });
+    const go = async (f) => { const it = { id: ++wcState().seq, q: "q", pc: "PC 1", f, file: "a.docx", auto: true }; await wcLoad(it, c); await wcSave1(it); return wcLog(T.rows[0].o).map((e) => e.by + "/" + e.u); };
+    const a = await go(Object.assign({}, f, { savedBy: "User" })), b = await go(Object.assign({}, f, { savedBy: "User", signed: "Dr Saif" })); return [a, b, T.rows[0].by];
+  });
+  eq(r, [["User (PC 1)/1"], ["Dr Saif/0"], "Dr Saif"], "a name made bold later stands for the earlier round too");
   eq(errs, [], "no script errors");
   if (process.env.OUT) for (const t of ["CAG", "PTCA"]) fs.writeFileSync(path.join(process.env.OUT, t + ".docx"), Buffer.from(await p.evaluate((t) => Array.from(T.build(t, t === "PTCA" ? T.ptca() : T.cag())), t)));
   await b.close(); console.log("\n" + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

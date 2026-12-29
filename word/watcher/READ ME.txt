@@ -22,7 +22,8 @@ After that
   The app, open anywhere with the edit key, reads the files that came in and
   writes the corrections into the registry, marked with a * and with the typed
   value kept. Files it cannot match for sure, and files that would undo something
-  newer, wait under "Corrected Word files" on the Registry page.
+  newer, wait in the "Word files" tab at the end of the Inbox scans page.
+  The resident's name is read from the name made bold at the foot of the report.
   Every file is listed in the "Word files" tab of the registry sheet.
 
 To see what was sent: %LOCALAPPDATA%\LTMGH Word watcher\log.txt

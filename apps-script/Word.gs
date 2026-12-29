@@ -112,11 +112,13 @@ function wordMark_(req) {
    search reads what the cell shows. */
 function wordMarks_(sh, at, have, marks) {
   var notes = sh.getRange(at, 1, 1, have.length).getNotes()[0];
-  notes.forEach(function (n, i) { if (/^\* From Word/.test(n)) sh.getRange(at, i + 1).setNote("").setBackground(null).setNumberFormat("General"); });
+  notes.forEach(function (n, i) { if (/^(\* Changed in Word|Changed by the typist)/.test(n)) sh.getRange(at, i + 1).setNote("").setBackground(null).setNumberFormat("General"); });
   (Array.isArray(marks) ? marks : []).slice(0, 150).forEach(function (m) {
     var c = have.indexOf(String(m && m.h || "")); if (c < 0) return;
     var r = sh.getRange(at, c + 1), v = r.getValue();
-    r.setNote("* From Word\n" + String(m.note || "").slice(0, 2000)).setBackground("#fff2b3");
+    var word = m.src !== "typist";                            // no colour: as scanned
+    r.setNote((word ? "* Changed in Word" : "Changed by the typist") + "\n" + String(m.note || "").slice(0, 2000)).setBackground(word ? "#fff2b3" : "#d9e7fb");
+    if (!word) return;
     if (/\bNo\b|^Name$|Date|JSON/i.test(m.h)) return;
     if (typeof v === "number") { var d = (String(v).split(".")[1] || "").length; r.setNumberFormat("0" + (d ? "." + new Array(d + 1).join("0") : "") + '"*"'); }
     else if (typeof v === "string" && v) r.setNumberFormat('@"*"');
