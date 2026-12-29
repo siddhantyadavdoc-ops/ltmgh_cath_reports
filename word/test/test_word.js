@@ -142,7 +142,7 @@ function pageHelpers() {
 
   r = await p.evaluate(async () => { const o = T.cag(), u = T.cag(), w = T.cag(); ["hiv", "bun"].forEach((k) => { o.blood[k] = ""; }); w.blood.hiv = "neg"; w.blood.bun = "31"; const f = await wcReadFile(T.build("CAG", w), "x.docx"); f.stamp = { type: "CAG", atoms: wcRender("CAG", o) }; const c = wcCompare(f, "CAG", o, ""); return [c.changes.map((x) => x.path + "=" + x.now).sort(), c.left.length]; });
   eq(r, [["blood.bun=31", "blood.hiv=neg"], 0], "a cell that was blank, filled in by the resident");
-  console.log("== numbers, dates and files read twice (30 Dec 2026)");
+  console.log("== numbers, dates and files read twice (29 Dec 2026)");
   r = await run("CAG", [["9001/2030", "9001 2030", "all"]]); eq([r.ch, r.left.length], [{}, 0], "the same CAG number written another way is no change");
   r = await run("PTCA", [["9001AP999", "9001/AP-999", "all"]]); eq([r.ch, r.left.length], [{}, 0], "nor is the same PTCA number");
   r = await run("CAG", [["9001/2030", "9010 2030", "all"]]); eq(r.ch.cagNo, ["9001/2030", "9010/2030"], "a new number goes in the registry's own form");
