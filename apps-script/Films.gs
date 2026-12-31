@@ -301,22 +301,55 @@ var FILMS = (function () {
     });
   }
   function folder_(parent, name) { var it = parent ? parent.getFoldersByName(name) : DriveApp.getFoldersByName(name); return it.hasNext() ? it.next() : parent ? parent.createFolder(name) : DriveApp.createFolder(name); }
-  function video_(req) {
+  function video_(req) {                                                                                 // one run, as the PC's program sent them until 14.19
+    var a = videos_({ token: req.token, id: req.id, runs: [{ k: req.k, b64: req.b64 }] }); if (a.bad.length) throw new Error(a.bad[0].why);
+    return { stored: a.stored.length > 0 };
+  }
+  /* several runs of one film in one call: Google's own start and the sheet are paid for once, and the files go to Drive side by side */
+  function videos_(req) {
     allowed_(req); if (full_()) throw new Error("Google Drive is nearly full");
-    var id = id_(req.id), k = id_(req.k);
+    var t0 = Date.now(), id = id_(req.id), list = (Array.isArray(req.runs) ? req.runs : [req.runs]).filter(Boolean).slice(0, 12);
     return alone_(function () {
-    var R = one_(id), at = R.at; if (at < 0) throw new Error("this film is not in the list");
-    var runs = runs_(R.v[at]), run = runs.filter(function (x) { return x.k === k; })[0]; if (!run) throw new Error("no such run");
-    if (run.f) return { stored: false };
-    var b64 = String(req.b64 || ""); if (!b64 || b64.length > MAX_B64) throw new Error("the video is empty or too big");
-    var bytes = Utilities.base64Decode(b64); if (String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]) !== "ftyp") throw new Error("not a video");
-    var dir = null, fid = String(R.v[at][C["Drive folder"]] || ""); if (fid) { try { dir = DriveApp.getFolderById(fid); if (dir.isTrashed()) dir = null; } catch (e) { dir = null; } }
-    var folder = String(R.v[at][1]).replace(/^'/, "").replace(/[^A-Za-z0-9_\-]+/g, "_");
-    if (!dir) { dir = folder_(folder_(folder_(null, FOLDER), String(cell(R.v[at][5])).slice(0, 4) || "no date"), folder + "_" + id.slice(0, 6)); R.sh.getRange(at + 2, C["Drive folder"] + 1).setValue(dir.getId()); }
-    var f = dir.createFile(Utilities.newBlob(bytes, "video/mp4", folder + "_run" + ("0" + run.n).slice(-2) + "_" + k.slice(0, 4) + ".mp4"));   // cath number and run: no name
-    run.f = f.getId(); run.z = bytes.length; delete run.e;
-    put_(R, at, runs); bump_(); return { stored: true };
+      var R = one_(id), at = R.at; if (at < 0) throw new Error("this film is not in the list");
+      var runs = runs_(R.v[at]), stored = [], bad = [], todo = [], seen = {};
+      var folder = String(R.v[at][1]).replace(/^'/, "").replace(/[^A-Za-z0-9_\-]+/g, "_");
+      list.forEach(function (x) {
+        var k = String(x.k || ""), b64 = String(x.b64 || ""), run = runs.filter(function (y) { return y.k === k; })[0], why = "";
+        if (!run) why = "no such run"; else if (run.f || seen[k]) return;
+        else if (!b64 || b64.length > MAX_B64) why = "the video is empty or too big";
+        else { var h = []; try { h = Utilities.base64Decode(b64.slice(0, 16)); } catch (e) {} if (String.fromCharCode(h[4], h[5], h[6], h[7]) !== "ftyp") why = "not a video"; }
+        if (why) { bad.push({ k: k, why: why }); return; }
+        seen[k] = 1; todo.push({ run: run, b64: b64, name: folder + "_run" + ("0" + run.n).slice(-2) + "_" + k.slice(0, 4) + ".mp4", size: b64.length / 4 * 3 - (/=*$/.exec(b64)[0].length) });   // cath number and run: no name
+      });
+      if (todo.length) {
+        var dir = null, fid = String(R.v[at][C["Drive folder"]] || ""); if (fid) { try { dir = DriveApp.getFolderById(fid); if (dir.isTrashed()) dir = null; } catch (e) { dir = null; } }
+        if (!dir) { dir = folder_(folder_(folder_(null, FOLDER), String(cell(R.v[at][5])).slice(0, 4) || "no date"), folder + "_" + id.slice(0, 6)); R.sh.getRange(at + 2, C["Drive folder"] + 1).setValue(dir.getId()); }
+        var ids = todo.length > 1 ? sideBySide_(dir.getId(), todo) : [];
+        todo.forEach(function (x, n) {
+          try { x.run.f = ids[n] || dir.createFile(Utilities.newBlob(Utilities.base64Decode(x.b64), "video/mp4", x.name)).getId(); x.run.z = x.size; delete x.run.e; stored.push(x.run.k); }
+          catch (e) { if (!stored.length && n === todo.length - 1) throw e; }                              // Drive's own trouble: what is missing is asked for again
+        });
+        put_(R, at, runs); bump_();
+      }
+      return { stored: stored, bad: bad, ms: Date.now() - t0 };
     });
+  }
+  /* Drive's own upload address takes files up to 5 MB, all at once; "" where it did not work, and that file is then saved the plain way */
+  function sideBySide_(dirId, todo) {
+    var out = todo.map(function () { return ""; }), at = [], reqs = [], cut = "film" + Utilities.getUuid().replace(/-/g, "");
+    todo.forEach(function (x, n) {
+      if (x.size > 4900000) return;
+      at.push(n); reqs.push({ url: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,size", method: "post", contentType: "multipart/related; boundary=" + cut, headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+        payload: "--" + cut + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ name: x.name, mimeType: "video/mp4", parents: [dirId] }) + "\r\n--" + cut + "\r\nContent-Type: video/mp4\r\nContent-Transfer-Encoding: base64\r\n\r\n" + x.b64 + "\r\n--" + cut + "--" });
+    });
+    if (!reqs.length) return out;
+    var res = []; try { res = UrlFetchApp.fetchAll(reqs); } catch (e) { return out; }
+    res.forEach(function (a, i) {
+      var f = null; try { if (a.getResponseCode() === 200) f = JSON.parse(a.getContentText()); } catch (e) {}
+      if (!f || !f.id) return;
+      if (Number(f.size) === todo[at[i]].size) out[at[i]] = f.id; else drop_(f.id);                        // not whole: away with it
+    });
+    return out;
   }
 
   /* ---------- to the page ---------- */
@@ -377,7 +410,7 @@ var FILMS = (function () {
   function handle(e) {
     var req = {}; try { req = JSON.parse(e.postData.contents) || {}; } catch (err) { return out({ ok: false, error: "bad request" }); }
     try {
-      var a = String(req.action || ""), pc = { filmPing: ping_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmFail: fail_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_ };
+      var a = String(req.action || ""), pc = { filmPing: ping_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmVideos: videos_, filmFail: fail_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_ };
       if (Object.prototype.hasOwnProperty.call(pc, a)) return out(Object.assign({ ok: true }, pc[a](req)));
       if (!editAllowed(req.key)) return out({ ok: false, error: "needs the edit key" });
       if (Object.prototype.hasOwnProperty.call(page, a)) return out(Object.assign({ ok: true }, page[a](req)));

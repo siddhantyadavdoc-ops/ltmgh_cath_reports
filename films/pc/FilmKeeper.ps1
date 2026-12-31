@@ -11,7 +11,7 @@
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
 param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 3
+$Version = 4
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
@@ -245,8 +245,10 @@ function SendRuns($cfg, $item) {
   $path = CaseFolder $cfg $item.folder; $c = $null; $left = @($item.need | Where-Object { $_ }); $n = 0; $start = Get-Date; $why = ""
   if ($path) { try { $c = @(ReadCase @{ name = $item.folder; path = $path; files = @((New-Object IO.DirectoryInfo($path)).GetFiles("*", [IO.SearchOption]::AllDirectories)) } | Where-Object { $_.id -eq $item.id })[0] } catch { $why = $_.Exception.Message } }
   if (-not $c) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = $left; why = $(if ($why) { "The film cannot be read: $why" } elseif (FindDrive $cfg) { "The film was not found on the PC or its hard drive" } else { "The film is not on the PC, and its hard drive is not connected" }) }); Log "Not found: $($item.folder)"; return $false }
+  # the first run of an opened case goes alone, so that it plays at once; then 3, then 6 at a time, which is much quicker for the whole case
+  $box = New-Object Collections.ArrayList; $held = 0L; $size = $(if ($item.asked) { 1 } else { 6 }); $net = 0.0; $goog = 0.0; $i = 0
   foreach ($k in $left) {
-    $e = "the run was not found"; $mp4 = Join-Path $Dir "video.mp4"; $run = @($c.runs | Where-Object { $_.k -eq $k })[0]
+    $i++; $e = "the run was not found"; $mp4 = Join-Path $Dir "video.mp4"; $run = @($c.runs | Where-Object { $_.k -eq $k })[0]
     if ($run) {
       foreach ($crf in @($cfg.crf, ($cfg.crf + 6), ($cfg.crf + 12))) {        # a very long run is made smaller until it can be sent
         try { $e = [FilmTool]::Video($c.files[$k], $cfg.ffmpeg, $mp4, $run.r.ToString($Inv), $crf, [bool]$item.asked) } catch { $e = $_.Exception.Message }; if ($e) { break }
@@ -254,12 +256,18 @@ function SendRuns($cfg, $item) {
       }
       if (-not $e -and (Get-Item -LiteralPath $mp4).Length -gt 25MB) { $e = "the video is too big to send" }
     }
-    if ($e) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = @($k); why = $e }); Log "No video of one run: $($item.folder): $e"; continue }   # the other runs still go
-    [void](Call $cfg "filmVideo" @{ id = $item.id; k = $k; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mp4)) }); $n++
-    [IO.File]::Delete($mp4)                                                  # this program's own temporary video
+    if ($e) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = @($k); why = $e }); Log "No video of one run: $($item.folder): $e" }   # the other runs still go
+    else {
+      $b = [IO.File]::ReadAllBytes($mp4); [IO.File]::Delete($mp4)              # this program's own temporary video
+      [void]$box.Add(@{ k = $k; b64 = [Convert]::ToBase64String($b) }); $held += $b.Length
+    }
+    if (-not $box.Count -or ($box.Count -lt $size -and $held -lt 8MB -and $i -lt $left.Count)) { continue }
+    $t = Get-Date; $a = Call $cfg "filmVideos" @{ id = $item.id; runs = @($box) }; $net += ((Get-Date) - $t).TotalSeconds; $goog += $a.ms / 1000
+    foreach ($x in @($a.bad)) { if ($x) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = @($x.k); why = $x.why }); Log "One run was not taken: $($item.folder): $($x.why)" } }
+    $n += @($a.stored | Where-Object { $_ }).Count; $box.Clear(); $held = 0L; $size = $(if ($size -eq 1) { 3 } else { 6 })
     if (-not $item.asked -and (Asked $cfg)) { return $true }                  # someone is waiting for another case
   }
-  if ($n) { Log "Videos sent: $($item.folder) ($n runs, $([math]::Round(((Get-Date) - $start).TotalSeconds)) s$(if ($item.asked) { ', opened in the app' }))" }
+  if ($n) { Log "Videos sent: $($item.folder) ($n runs, $([math]::Round(((Get-Date) - $start).TotalSeconds)) s, sending $([math]::Round($net)) s, of which saving $([math]::Round($goog)) s$(if ($item.asked) { ', opened in the app' }))" }
   return $false
 }
 # has someone opened a case since the last look? asked at most every 20 seconds
