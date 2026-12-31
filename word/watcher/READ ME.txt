@@ -26,5 +26,10 @@ After that
   The resident's name is read from the name made bold at the foot of the report.
   Every file is listed in the "Word files" tab of the registry sheet.
 
+Is it working?
+  Double-click "Check.cmd". It says YES, or what is wrong, and starts the watcher
+  again if it had stopped. The app shows the same for every PC: Registry page,
+  "Corrected Word files".
+
 To see what was sent: %LOCALAPPDATA%\LTMGH Word watcher\log.txt
 To stop it: double-click "Remove.cmd".

@@ -2,10 +2,11 @@
 # Windows PowerShell 5.1, no installation or administrator rights. See READ ME.txt.
 #   -Setup      ask for the address, the key and the folders, then start with Windows
 #   -Remove     stop, and no longer start with Windows
+#   -Check      say whether it is working, and start it again if it is not running
 #   -Once       one pass over the folders, then end (for testing)
 # Only cath lab reports that were saved again in Word after download are sent.
 # Any other document is opened on this PC only, to see that it is not a report.
-param([switch]$Setup, [switch]$Remove, [switch]$Once, [string]$Home2 = "")
+param([switch]$Setup, [switch]$Remove, [switch]$Once, [switch]$Check, [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Word watcher" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "seen.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
@@ -28,7 +29,7 @@ function PlainKey($enc) {
   return (New-Object System.Net.NetworkCredential("", $s)).Password
 }
 function Call($cfg, [string]$action, $more) {
-  $b = @{ action = $action; key = $cfg.plain; pc = $cfg.pc }
+  $b = @{ action = $action; key = $cfg.plain; pc = $cfg.pc; info = $script:info }
   foreach ($k in $more.Keys) { $b[$k] = $more[$k] }
   $r = Invoke-WebRequest -Uri $cfg.url -Method Post -Body $Utf8.GetBytes((ConvertTo-Json $b -Depth 4 -Compress)) -ContentType "text/plain; charset=utf-8" -UseBasicParsing -TimeoutSec 90
   $t = $r.Content; if ($t -is [byte[]]) { $t = $Utf8.GetString($t) }
@@ -64,8 +65,17 @@ function LoadState() {
   try { if (Test-Path -LiteralPath $StateFile) { (ConvertFrom-Json ([IO.File]::ReadAllText($StateFile, $Utf8))).PSObject.Properties | ForEach-Object { $h[$_.Name] = [string]$_.Value } } } catch { Log "The list of files already seen could not be read; files are checked again." }
   return $h
 }
-$script:beat = [datetime]::MinValue
+$script:beat = [datetime]::MinValue; $script:info = @{ v = 2 }
+# told to the registry with every call: how many folders are watched, how many are gone, how many files were refused
+function Tell($cfg, $seen) {
+  $miss = @($cfg.folders | Where-Object { -not (Test-Path -LiteralPath $_) }).Count
+  $script:info = @{ v = 2; folders = @($cfg.folders).Count - $miss; missing = $miss; refused = @($seen.Keys | Where-Object { [string]$seen[$_] -match "\|refused\|" -and (Test-Path -LiteralPath $_) }).Count }
+}
+function Running() {
+  try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id -ErrorAction Stop; return [bool]($p.ProcessName -match "powershell|pwsh") } catch { return $false }
+}
 function Pass($cfg, $seen) {
+  Tell $cfg $seen
   $sent = 0; $dirty = $false; $live = @{}; $now = Get-Date
   foreach ($folder in $cfg.folders) {
     if (-not (Test-Path -LiteralPath $folder)) { continue }
@@ -108,11 +118,50 @@ function StopOld() {
 }
 
 if ($Remove) {
+  try { $c = LoadCfg; [void](Call $c "wordPcForget" @{}) } catch {}              # so that its silence is no fault
   StopOld
   Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Word watcher.lnk") -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $CfgFile -ErrorAction SilentlyContinue        # the key goes with it
   Write-Host "Stopped. It will not start again with Windows, and the key is removed from this PC."
   exit 0
+}
+if ($Check) {
+  Write-Host "LTMGH Word watcher: is it working?`n"
+  try { $cfg = LoadCfg } catch { Write-Host "NO. $($_.Exception.Message)"; exit 1 }
+  $bad = 0; $seen = LoadState; Tell $cfg $seen; $since = $cfg.since; $wait = 0; $have = 0
+  Write-Host "This PC is called: $($cfg.pc)"
+  $me = Join-Path $Dir "WordWatcher.ps1"
+  if (Running) { Write-Host "[ OK ]  The watcher is running" }
+  else {
+    Write-Host "[ !! ]  The watcher was not running. Starting it now."
+    try { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$me`"" -WindowStyle Hidden } catch {}
+    foreach ($i in 1..20) { if (Running) { break }; Start-Sleep -Milliseconds 500 }
+    if (Running) { Write-Host "[ OK ]  It is running now" } else { $bad++; Write-Host "[ !! ]  It did not start. Run 'Set up.cmd' again." }
+  }
+  $lnk = [IO.Path]::Combine([Environment]::GetFolderPath("Startup"), "LTMGH Word watcher.lnk")
+  if (Test-Path -LiteralPath $lnk) { Write-Host "[ OK ]  It starts with Windows" } else { $bad++; Write-Host "[ !! ]  It will not start with Windows. Run 'Set up.cmd' again." }
+  # asked without this PC's name, so that a check does not count as a sign of life from the watcher
+  try { $a = Call @{ url = $cfg.url; plain = $cfg.plain; pc = "" } "wordKnown" @{ shas = @() }; if (-not $a.ok) { throw $a.error }; Write-Host "[ OK ]  The registry answers and accepts the key" } catch { $bad++; Write-Host "[ !! ]  The registry does not answer: $($_.Exception.Message)" }
+  $done = @{}
+  foreach ($folder in $cfg.folders) {
+    if (-not (Test-Path -LiteralPath $folder)) { $bad++; Write-Host "[ !! ]  Folder not found: $folder"; continue }
+    Write-Host "[ OK ]  Watching $folder"
+    foreach ($f in @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter "*.docx" -ErrorAction SilentlyContinue)) {
+      if ($done[$f.FullName] -or $f.Name.StartsWith('~$') -or $f.LastWriteTime -lt $since) { continue }
+      $done[$f.FullName] = 1; $have++
+      $mark = "" + $f.LastWriteTimeUtc.Ticks + "|" + $f.Length
+      if (-not ([string]$seen[$f.FullName]).StartsWith($mark)) { $wait++ }
+    }
+  }
+  Write-Host "`nWord files saved since set-up ($($since.ToString('dd/MM/yyyy HH:mm'))): $have. Still to be looked at: $wait."
+  if ($wait) { Write-Host "  A file is looked at about 5 minutes after it is saved and closed in Word." }
+  if ($script:info.refused) { $bad++; Write-Host "[ !! ]  The registry refused $($script:info.refused) of them; see the log." }
+  $log = @(); try { $log = @([IO.File]::ReadAllLines($LogFile, $Utf8)) } catch {}
+  $out = @($log | Where-Object { $_ -match "  Sent: " })
+  if ($out.Count) { Write-Host "Reports sent: $($out.Count). The last ones:"; $out | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" } } else { Write-Host "No corrected report has been sent yet." }
+  if ($log.Count -and $log[-1] -match "Will try again") { Write-Host "Last trouble: $($log[-1])" }
+  if ($bad) { Write-Host "`nNOT RIGHT: see the lines marked [ !! ]." ; exit 2 }
+  Write-Host "`nYES, it is working."; exit 0
 }
 if ($Setup) {
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null

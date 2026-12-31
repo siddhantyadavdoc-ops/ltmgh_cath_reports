@@ -15362,6 +15362,44 @@ function wcTabHtml(q) {
     ${st.length ? st.map(function (c) { return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")}</b><span>PTCA ${esc2(c.ptcaNo)} · ${esc2(c.date)} · changed by ${esc2(c.wordBy || "a resident")}</span></div><div class="btns" style="margin:0"><button class="b primary" onclick="wcOpenStent('${esc2(c.id)}')">Open &amp; check</button></div></div>`; }).join("") : `<p class="hint">None.</p>`}</div></div>`;
 }
 async function wcOpenStent(id) { S.step = "registry"; render(); await editSharedCase(id); }
+/* ---------- 14.15: is the typing PCs' program working ----------
+   A PC that is switched off and a program that has stopped look the same from here: silence.
+   So silence alone is only stated. It is called wrong once reports were saved on two later
+   days while the PC was still silent, because by then somebody was at work. */
+function wcPcState(p, cases) {
+  const at = p.t || Date.now() - p.min * 60000, d0 = wcStampNow(new Date(at)).slice(0, 10), when = wcWhen(wcStampNow(new Date(at)));
+  if (p.missing) return { bad: 1, t: p.missing + " of its folders " + (p.missing === 1 ? "is" : "are") + " gone (moved or renamed). Run Set up.cmd on that PC again." };
+  if (p.refused) return { bad: 1, t: p.refused + " file" + (p.refused === 1 ? " was" : "s were") + " refused by the registry. Run Check.cmd on that PC." };
+  if (p.min < 150) return { ok: 1, t: "working, last heard " + (p.min < 2 ? "just now" : p.min < 90 ? p.min + " minutes ago" : "2 hours ago") + (p.folders ? ", " + p.folders + " folder" + (p.folders === 1 ? "" : "s") + " watched" : "") };
+  const days = {}; (cases || []).forEach(function (c) { const s = String(c.savedAt || "").slice(0, 10); if (/^\d{4}-/.test(s) && s > d0) days[s] = 1; });
+  const n = Object.keys(days).length;
+  return n >= 2 ? { bad: 1, t: "not heard from since " + when + ", though reports were saved on " + n + " days since. Switch the PC on, or run Check.cmd on it." }
+    : { t: "last heard " + when + ". Normal if the PC is switched off." };
+}
+function wcTroubles() {
+  const W = wcState(), l = (W.pcs || []).map(function (p) { const x = wcPcState(p, S.shared.cases); return x.bad ? p.pc + ": " + x.t : ""; }).filter(Boolean);
+  if (W.late) l.push(W.late + " file" + (W.late === 1 ? "" : "s") + " came in more than an hour ago and " + (W.late === 1 ? "is" : "are") + " not read yet. The app reads them a few at a time while it is open.");
+  return l;
+}
+async function wcCheckNow() { if (WCAUTO.busy) return; const W = wcState(); W.asking = true; render(); await wcAuto(true); W.asking = false; render(); }
+async function wcPcForget(i) {
+  const W = wcState(), p = (W.pcs || [])[i]; if (!p) return;
+  try { await sheetApi("wordPcForget", { pc: p.pc }); W.pcs = W.pcs.filter(function (x) { return x !== p; }); } catch (e) { flash("err", "Not done: " + (e.message || e)); }
+  render();
+}
+/* what is wrong is said at the top of the scan, inbox and registry pages; nothing is shown while all is well */
+function wcBanner() {
+  if (!S.cfg.editKey || !/^(capture|batch|registry)$/.test(S.step || "capture")) return "";
+  const l = wcTroubles(); return l.length ? `<div class="warn noprint" id="wcwrong"><b>The Word watcher needs a look.</b><br>${l.map(esc2).join("<br>")}</div>` : "";
+}
+function wcStateHtml() {
+  const W = wcState(); if (!S.cfg.editKey || !W.pcs && !WCAUTO.err) return ""; W.pcs = W.pcs || [];
+  return `<div id="wcstate"><b>Is the Word watcher working?</b>
+    ${W.pcs.length ? W.pcs.map(function (p, i) { const x = wcPcState(p, S.shared.cases); return `<p class="hint"><b${x.bad ? ' style="color:var(--wine)"' : ""}>${x.ok ? "✓ " : x.bad ? "✗ " : "– "}${esc2(p.pc)}</b>: ${esc2(x.t)}${x.ok ? "" : ` <button class="linkbtn" onclick="wcPcForget(${i})">Not used any more</button>`}</p>`; }).join("") : `<p class="hint">No typing PC has been set up yet.</p>`}
+    <p class="hint">${W.total ? `Files received: ${W.total}, finished: ${W.done || 0}, waiting for a person: ${W.wait || 0}${W.queue ? `, still to be read: ${W.queue}` : ""}.${W.last ? ` Last one ${esc2(wcWhen(wcStampNow(new Date(W.last))))}.` : ""}` : "No corrected file has come in yet."}${W.late ? ` <b style="color:var(--wine)">${W.late} waited more than an hour to be read.</b>` : ""}</p>
+    ${WCAUTO.err ? `<p class="hint" style="color:var(--wine)">The app could not ask the registry: ${esc2(WCAUTO.err)}</p>` : ""}
+    <div class="btns" style="margin:6px 0 0"><button class="b" onclick="wcCheckNow()" ${W.asking ? "disabled" : ""}>${W.asking ? "Checking…" : "Check now"}</button></div></div>`;
+}
 function wcCard() {
   const W = wcState(), can = W.items.filter(wcCan).length, done = W.items.some(function (x) { return x.state === "saved" || (x.state === "ready" && wcEmpty(x)); });
   return `<div class="card" id="wordcard"><div class="cardhead"><div><b>Corrected Word files</b>
@@ -15372,7 +15410,7 @@ function wcCard() {
       ${can > 1 ? `<button class="b live" onclick="wcSaveAll()" ${W.busy ? "disabled" : ""}>Save the ${can} that are ready</button>` : ""}
       ${done ? `<button class="b" onclick="wcClear()" ${W.busy ? "disabled" : ""}>Clear finished</button>` : ""}${W.busy ? `<span class="hint">${esc2(W.busy)}</span>` : ""}</div>
     ${wcWaitN() ? `<div class="warn blue">${wcWaitN()} from the typing PCs wait${wcWaitN() === 1 ? "s" : ""} for a person. <button class="b" onclick="S.step='batch';S.batch.tab='word';render();if(!S.batch.list)loadBatch();wcReview()">Open the tab “To check: Word file changes”</button></div>` : ""}
-    ${(W.pcs || []).map(function (p) { return `<p class="hint">${esc2(p.pc)}: ${p.min < 150 ? "watching" : p.min < 2880 ? "last heard from " + Math.round(p.min / 60) + " hours ago" : `<b style="color:var(--wine)">not heard from for ${Math.round(p.min / 1440)} days</b>`}</p>`; }).join("")}
+    ${wcStateHtml()}
     ${W.items.filter(function (x) { return !x.rep && !x.q; }).map(wcItemHtml).join("")}</div>`;
 }
 
@@ -15455,7 +15493,7 @@ async function wcAuto(force) {
   WCAUTO.busy = true; WCAUTO.at = Date.now();
   try {
     const j = await sheetApi("wordClaim", { max: 5 }, 40000);
-    W.pcs = j.pcs || []; if (!S.shared.cases) await wcList();   // the stents to check are counted from the list
+    W.pcs = j.pcs || []; ["late", "queue", "total", "done", "last"].forEach(function (k) { W[k] = j[k] || 0; }); WCAUTO.err = ""; if (!S.shared.cases) await wcList();   // the stents to check are counted from the list
     for (let i = 0; i < (j.files || []).length; i++) {
       await wcList();
       const it = await wcGet1(j.files[i]), same = it.state === "ready" && it.stored;
@@ -15468,8 +15506,9 @@ async function wcAuto(force) {
       }
     }
     const k = (j.files || []).length ? await sheetApi("wordClaim", { max: 0 }) : j;
-    const was = W.wait; W.wait = k.wait || 0;
-    if ((S.step === "registry" || S.step === "batch") && (was !== W.wait || (j.files || []).length)) render();
+    const was = W.wait; W.wait = k.wait || 0; ["late", "queue", "total", "done", "last"].forEach(function (x) { W[x] = k[x] || 0; });
+    const bad = wcTroubles().join("|"), news = bad !== (W.bad || ""), typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || ""); W.bad = bad;
+    if ((S.step === "registry" || S.step === "batch") && (was !== W.wait || (j.files || []).length) || news && !typing && /^(capture|batch|registry)$/.test(S.step)) render();
   } catch (e) { if (!/unknown action/i.test(String(e && e.message))) WCAUTO.err = String(e && e.message || e); }
   WCAUTO.busy = false;
 }
@@ -15554,7 +15593,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.14", SCRIPT_WANTED = 16;
+const APP_VERSION = "14.15", SCRIPT_WANTED = 17;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -22747,7 +22786,7 @@ function render() {
   else if (S.step === "accuracy") body = viewAcc();
   else body = viewCapture();
   const banners = (S.err ? `<div class="warn err">${esc2(S.err)}</div>` : "") +
-    (S.ok ? `<div class="warn okmsg">${esc2(S.ok)}</div>` : "");
+    (S.ok ? `<div class="warn okmsg">${esc2(S.ok)}</div>` : "") + wcBanner();
   const tick = function (id) {
     const u = getUsage(id);
     const col = function (n, cap) { return n >= cap ? "#ff8080" : n >= cap * 0.7 ? "#ffd700" : "#a8e6cf"; };
@@ -22812,7 +22851,7 @@ window.addEventListener("error", function (ev) {
 });
 
 /* expose for inline handlers */
-Object.assign(window,{wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
+Object.assign(window,{wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcCheckNow,wcPcForget,wcPcState,wcTroubles,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
 diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
 setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,

@@ -36,7 +36,16 @@ r = post("wordClaim", { max: 5 }); ok(r.files.length === 1 && r.pcs[0].pc === "P
 ok(post("wordFile", { sha }).b64 === b64, "the file comes back unchanged");
 post("wordMark", { sha, status: "needs a person", note: "stent", by: "app" }); ok(post("wordPend", {}).files.length === 1 && post("wordClaim", { max: 0 }).wait === 1, "held for a person");
 post("wordMark", { sha, status: "done", by: "Dr" }); ok(post("wordPend", {}).files.length === 0, "done");
-["wordKnown", "wordInbox", "wordClaim", "wordPend", "wordFile", "wordMark"].forEach((a) => ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: a, key: "wrong", sha, status: "done", b64 }) } }).getContent()).ok === false, a + " needs the edit key"));
+["wordKnown", "wordInbox", "wordClaim", "wordPend", "wordFile", "wordMark", "wordPcForget"].forEach((a) => ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: a, key: "wrong", sha, status: "done", b64 }) } }).getContent()).ok === false, a + " needs the edit key"));
+// is it working: each PC's sign of life, and files nobody has read
+post("wordKnown", { pc: "PC 2", shas: [], info: { v: 2, folders: 3, missing: 1, refused: 0 } }); r = post("wordClaim", { max: 0 });
+ok(r.pcs.length === 2 && r.pcs[0].v === 1 && r.pcs[0].missing === 0 && r.pcs[1].missing === 1 && r.pcs[1].folders === 3 && r.pcs[1].min === 0 && r.total === 1 && r.done === 1 && r.late === 0, "an old and a new program are both listed", r);
+post("wordKnown", { pc: "", shas: [], info: { v: 2 } }); ok(post("wordClaim", { max: 0 }).pcs.length === 2, "Check.cmd is no sign of life");
+post("wordInbox", { pc: "PC 1", sha: "c".repeat(40), name: "late.docx", b64 }); sim.advance ? sim.advance(70 * 60000) : X.Utilities.sleep(70 * 60000);
+r = post("wordClaim", { max: 0 }); ok(r.late === 1 && r.queue === 1 && r.pcs[0].min === 70, "a file not read for over an hour", r);
+post("wordMark", { sha: "c".repeat(40), status: "done" }); ok(post("wordClaim", { max: 0 }).late === 0, "…until it is read");
+X.PropertiesService.getScriptProperties().setProperty("WORD_PCS", JSON.stringify({ "PC old": Date.now() - 5 })); ok(post("wordClaim", { max: 0 }).pcs[0].pc === "PC old", "what 14.14 kept is still understood");
+ok(post("wordPcForget", { pc: "PC old" }).forgot === true && post("wordClaim", { max: 0 }).pcs.length === 0, "a PC no longer used");
 // marks and the ledger
 save("9020/2030", { "Hb": "11.5", "Pulse": "88" }, null, "MARKED CASE");
 { const f = { "Name": "MARKED CASE", "CAG No": "9020/2030", "Hb": "11.5", "Saved by": "T" }, q = (m) => post("append", { type: "CAG", year: "2030", headers: Object.keys(f), values: Object.values(f), lesions: [], caseJson: "{}", wordMarks: m, wordRows: m.map((x) => ["t", "CAG", "9020/2030", "MARKED CASE", x.h, "12.5", "11.5"]) });

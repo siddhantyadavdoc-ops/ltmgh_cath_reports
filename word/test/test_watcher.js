@@ -32,6 +32,12 @@ const old = (f, min) => { const t = Date.now() / 1000 - min * 60; fs.utimesSync(
   r = await once(); ok(got.length === 2, "not sent again"); fs.copyFileSync(path.join(IN, "ptca.docx"), path.join(IN, "ptca copy.docx")); old(path.join(IN, "ptca copy.docx"), 20); await once(); ok(got.length === 2, "a copy of a sent file is not sent");
   zip("ptca2.docx", { "word/document.xml": "<w:t>PTCA &amp; STENTING REPORT again</w:t>", "docProps/core.xml": core }); fs.renameSync(path.join(IN, "ptca2.docx"), path.join(IN, "ptca.docx")); fs.unlinkSync(path.join(IN, "~$ng name open now.docx")); old(path.join(IN, "just saved.docx"), 9);
   await once(); ok(got.length === 5, "corrected again, closed in Word, and left alone for 5 minutes: sent", got.map((x) => x.name));
+  // Check.cmd: what a person at the PC is told
+  { const chk = async () => { const wrap = path.join(DIR, "chk.ps1"); fs.writeFileSync(wrap, "\ufefffunction Start-Process { }\nfunction Start-Sleep { }\n& '" + SRC + "' -Check -Home2 '" + H + "'\n"); return ps(["-File", wrap]); };
+    r = await chk(); ok(/was not running/.test(r.o) && /did not start/.test(r.o) && /registry answers/.test(r.o) && /Folder not found: \/not\/there/.test(r.o) && /Reports sent: 5/.test(r.o) && /NOT RIGHT/.test(r.o), "a stopped watcher and a lost folder are named", r);
+    ok(/Word files saved since set-up .*: \d+\. Still to be looked at: 0\./.test(r.o), "nothing is left behind", r.o);
+    const live = spawn(PS, ["-NoProfile", "-Command", "Start-Sleep 60"], { env, stdio: "ignore" }); fs.writeFileSync(path.join(H, "running.txt"), String(live.pid)); await new Promise((q) => setTimeout(q, 800)); r = await chk(); ok(/watcher is running/.test(r.o), "a running one is seen", r); live.kill();
+    ok(got.every((x) => x.info && x.info.v === 2 && x.info.folders === 1 && x.info.missing === 1), "folders watched and lost are told to the registry", got.map((x) => x.info)); }
   // set-up: each usual folder is watched on its own, a pasted path may have quotes, a wrong one is named and left out
   const U = path.join(DIR, "user"), H2 = path.join(DIR, "home2"), extra = path.join(DIR, "Dr sir's CAG, PTCA"); [path.join(U, "Downloads"), path.join(U, "Desktop"), path.join(U, "Documents"), extra].forEach((d) => fs.mkdirSync(d, { recursive: true }));
   const setup = async (folders) => { fs.rmSync(H2, { recursive: true, force: true });
