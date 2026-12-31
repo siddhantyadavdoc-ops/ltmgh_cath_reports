@@ -22,10 +22,10 @@ button.main{background:#2b5cc4;border-color:#2b5cc4}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.between{justify-content:space-between}
 .who b{font-size:17px}
 .view{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:12px;align-items:start}
-.stage{background:#000;border-radius:12px;overflow:hidden;position:relative;aspect-ratio:1;max-height:max(320px,calc(100dvh - 260px));width:100%;display:flex;align-items:center;justify-content:center}
+.stage{background:#000;border-radius:12px;overflow:hidden;position:relative;aspect-ratio:1;max-height:max(320px,calc(100dvh - 330px));width:100%;display:flex;align-items:center;justify-content:center}
 .stage video{width:100%;height:100%;object-fit:contain;display:block}
 .stage p{position:absolute;margin:0;padding:16px;text-align:center}
-.runs{display:flex;flex-direction:column;gap:6px;max-height:max(320px,calc(100dvh - 260px));overflow:auto}
+.runs{display:flex;flex-direction:column;gap:6px;max-height:max(320px,calc(100dvh - 330px));overflow:auto}
 .runs button{display:block;text-align:left;width:100%;font-weight:500;line-height:1.3}
 .runs button b{display:block}.runs button[aria-current=true]{border-color:var(--blue);background:#22304a}
 input[type=search]{font:inherit;width:100%;min-height:44px;padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
@@ -44,7 +44,7 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 </div>
 <script>
 "use strict";
-const APP_VERSION = "14.17", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
+const APP_VERSION = "14.18", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}
@@ -64,11 +64,11 @@ async function api(action, more, ms) {
 }
 
 /* ---------- one case's films ---------- */
-let F = null, cur = -1, want = 0; const got = new Map();
+let F = null, cur = -1, want = 0, asking = 0; const got = new Map();
 /* DICOM: + is toward the patient's left (LAO) and the head (cranial) */
 const angle = (r) => { const a = Math.round(r.a), b = Math.round(r.b); return `${a < 0 ? "RAO" : "LAO"} ${Math.abs(a)}, ${b < 0 ? "CAU" : "CRA"} ${Math.abs(b)}`; };
 /* the machine writes "Left Coronary" on every angiogram, so only the kind of run is shown */
-const kind = (r) => (/fluoro/i.test(r.d) ? "Fluoroscopy" : "Angiogram");
+const kind = (r) => (isFluoro(r) ? "Fluoroscopy" : "Angiogram");
 function video(i) {
   const r = F.film.list[i];
   if (!got.has(r.k)) got.set(r.k, api("filmRun", { film: FILM, k: r.k }, 180000).then((j) => { const s = atob(j.b64), b = new Uint8Array(s.length); for (let n = 0; n < s.length; n++) b[n] = s.charCodeAt(n); return URL.createObjectURL(new Blob([b], { type: "video/mp4" })); }).catch((e) => { got.delete(r.k); throw e; }));
@@ -79,12 +79,45 @@ async function play(i) {
   cur = i; const me = ++want, v = $("vid"), r = F.film.list[i];
   document.querySelectorAll(".runs button").forEach((b, n) => { b.setAttribute("aria-current", n === i); if (n === i && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
   $("prev").disabled = nextOf(i, -1) < 0; $("next").disabled = nextOf(i, 1) < 0;
-  v.pause(); $("over").textContent = `Loading run ${r.n}${r.kb ? " (" + (r.kb / 1024).toFixed(1) + " MB)" : ""}\u2026`;
+  v.pause(); $("over").textContent = `Loading run ${r.n}\u2026`;
   try {
     const u = await video(i); if (me !== want) return;
     v.src = u; v.playbackRate = Number($("speed").dataset.v); $("over").textContent = ""; v.play().catch(() => {});
-    const n = nextOf(i, 1); if (n >= 0) video(n).catch(() => {});            // the next one is fetched while this one plays
+    ahead();
   } catch (e) { if (me === want) $("over").textContent = e.message; }
+}
+/* the next run is fetched while this one plays */
+function ahead() { const n = nextOf(cur, 1); if (cur >= 0 && n >= 0) video(n).catch(() => {}); }
+const isFluoro = (r) => /fluoro/i.test(r.d);
+const runText = (r) => (r.ok ? (r.c / (r.r || 15)).toFixed(1) + " s, " + r.r + " fps" : r.e ? "Could not be made: " + r.e : "On its way");
+function paintRuns() {
+  document.querySelectorAll(".runs button").forEach((b, i) => { const r = F.film.list[i]; b.disabled = !r.ok; b.querySelector("i").textContent = runText(r); });
+  $("prev").disabled = nextOf(cur, -1) < 0; $("next").disabled = nextOf(cur, 1) < 0;
+}
+function playFirst() { const L = F.film.list; let i = L.findIndex((r) => r.ok && !isFluoro(r)); if (i < 0) i = L.findIndex((r) => r.ok); if (i >= 0) play(i); return i >= 0; }
+/* an older case: its videos are asked of the Cath lab PC and come in one by one; the first to arrive plays at once */
+async function fetchRuns() {
+  const me = ++asking, L = F.film.list, t0 = Date.now(); let bad = 0, s;
+  const wait = (t, cls) => { const w = $("wait"); w.hidden = !t; w.className = "card " + (cls || ""); w.textContent = t || ""; };
+  const again = (t) => { wait(t, "warn"); const b = document.createElement("button"); b.textContent = "Ask again"; b.style.marginLeft = "10px"; b.onclick = fetchRuns; $("wait").append(b); };
+  const missing0 = L.filter((r) => !r.ok).length;
+  if (missing0) { L.forEach((r) => { r.e = ""; }); paintRuns(); wait("Asking the Cath lab PC for this case. The first run usually opens in about half a minute."); if (cur < 0) $("over").textContent = "Waiting for the first run\u2026"; }
+  for (let first = true; me === asking; first = false) {
+    try { s = await api(first ? "filmAsk" : "filmState", { film: FILM }); bad = 0; } catch (e) { if (first || ++bad > 5) { if (missing0) again(e.message); return; } }
+    if (me !== asking || !missing0) return;
+    if (s) {
+      s.runs.forEach((x) => { const r = L.find((y) => y.k === x.k); if (r) Object.assign(r, { ok: x.ok, e: x.e, kb: x.kb }); });
+      paintRuns(); if (cur < 0) playFirst(); else ahead();
+      const ready = L.filter((r) => r.ok).length, open = L.filter((r) => !r.ok && !r.e).length, no = L.length - ready - open;
+      if (!open) { if (no) again(ready ? `${no} of ${L.length} runs could not be made into videos.` : (L.find((r) => r.e) || {}).e || "No videos could be made."); else wait(""); if (!ready) $("over").textContent = "No video of this case."; return; }
+      if (s.full) return again("Google Drive is nearly full, so no more videos are sent.");
+      if (s.pc < 0) return again("The Cath lab PC is not set up to send films yet.");
+      if (s.pc > 180) wait(`The Cath lab PC has not answered for ${s.pc < 7200 ? Math.round(s.pc / 60) + " minutes" : Math.round(s.pc / 3600) + " hours"}. The film opens here when the PC is back.`, "warn");
+      else wait(ready ? `${ready} of ${L.length} runs are here. The rest are on their way.` : "Asking the Cath lab PC for this case. The first run usually opens in about half a minute.");
+    }
+    if (Date.now() - t0 > 20 * 60000) return again("This is taking longer than it should.");
+    do { await new Promise((r) => setTimeout(r, Date.now() - t0 < 180000 ? 4000 : 15000)); } while (document.hidden && me === asking);
+  }
 }
 function step(d) { const v = $("vid"), r = F.film.list[cur]; if (!r) return; v.pause(); v.currentTime = Math.min(Math.max(0, v.currentTime + d / (r.r || 15)), Math.max(0, (v.duration || 0) - 0.001)); }
 function toggle() { const v = $("vid"); if (v.paused) v.play().catch(() => {}); else v.pause(); }
@@ -97,12 +130,13 @@ async function showFilm() {
       ${named ? `<b>${person(named)}</b><div class="soft">${f.hits.map((c) => esc(c.type + " " + c.no)).join(", ")}, ${esc(day(f.date))}</div>` : `<b>${person(f)}</b><div class="warn">Not linked to a case${f.st === "check" ? ". Someone needs to confirm it under All films, To check" : ""}</div>`}
       <div class="small soft">Name on the film: ${person(f)}${f.n ? ", cath no. " + esc(f.n) : ""}</div></div>
       ${F.other.length ? `<div class="row"><span class="small soft">Same patient:</span>${F.other.map((o) => `<a class="btn" href="films.html?film=${esc(o.id)}">${esc(day(o.date))}${o.ap ? ", AP " + esc(o.ap) : ""}</a>`).join("")}</div>` : ""}</div></div>
+    <div id="wait" class="card" role="status" hidden></div>
     ${f.list.length ? `<div class="view"><div><div class="stage"><video id="vid" loop muted playsinline></video><p id="over"></p></div>
       <div class="row" style="margin-top:8px"><button id="prev" aria-label="Previous run">Previous</button><button id="pp" class="main" style="min-width:84px;justify-content:center">Play</button><button id="next" aria-label="Next run">Next</button>
         <button id="back" aria-label="One frame back">\u2212 frame</button><button id="fwd" aria-label="One frame forward">+ frame</button><button id="speed" data-v="1" aria-label="Speed">Speed 1\u00d7</button><button id="full">Full screen</button>
         <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position in the run"></div></div>
-      <div class="runs">${f.list.map((r, i) => `<button data-i="${i}" ${r.ok ? "" : "disabled"}><b>${r.n}. ${kind(r)}</b><span class="small soft">${esc(angle(r))}<br>${r.ok ? (r.c / (r.r || 15)).toFixed(1) + " s, " + r.r + " fps" : "Video not here yet"}</span></button>`).join("")}</div></div>` : `<div class="card">This case folder holds no moving films.</div>`}
-    <p class="small soft">These are small videos for viewing. The full-quality originals are on the Cath lab PC${f.copied ? " and on its hard drive" : ""}, folder ${esc(f.folder)}.</p>`;
+      <div class="runs">${f.list.map((r, i) => `<button data-i="${i}" ${r.ok ? "" : "disabled"}><b>${r.n}. ${kind(r)}</b><span class="small soft">${esc(angle(r))}<br><i style="font-style:normal">${esc(runText(r))}</i></span></button>`).join("")}</div></div>` : `<div class="card">This case folder holds no moving films.</div>`}
+    <p class="small soft">These are small videos for viewing, kept for the 30 newest cases and for 7 days after an older case is opened. The full-quality originals are on the Cath lab PC${f.copied ? " and on its hard drive" : ""}, folder ${esc(f.folder)}.</p>`;
   if (!f.list.length) return;
   const v = $("vid");
   document.querySelectorAll(".runs button").forEach((b) => { b.onclick = () => play(Number(b.dataset.i)); });
@@ -114,8 +148,7 @@ async function showFilm() {
   v.ontimeupdate = () => { if (v.duration && document.activeElement !== $("pos")) $("pos").value = Math.round(v.currentTime / v.duration * 1000); };
   $("pos").oninput = () => { v.pause(); if (v.duration) v.currentTime = Math.min($("pos").value / 1000 * v.duration, v.duration - 0.001); }; $("pos").onchange = () => $("pos").blur();
   document.onkeydown = (e) => { if (e.target.closest && e.target.closest("button,input,a") && e.key === " ") return; const m = { " ": toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => $("prev").onclick(), ArrowDown: () => $("next").onclick() }[e.key]; if (m && e.target.id !== "pos") { e.preventDefault(); m(); } };
-  const angio = f.list.findIndex((r) => r.ok && !/fluoro/i.test(r.d)), first = angio >= 0 ? angio : f.list.findIndex((r) => r.ok);
-  if (first >= 0) play(first); else $("over").textContent = "The videos of this case are not here yet.";
+  playFirst(); fetchRuns();
 }
 
 /* ---------- all films ---------- */
@@ -128,14 +161,13 @@ function pcCard(p) {
   if (p.min > 90) out.push(`<div class="bad">No sign of life since ${ago(p.min)}. Is the PC on and signed in? On it, open Check.</div>`);
   if (i.drive === "absent") out.push(`<div class="bad">The hard drive is not connected. Films are not being copied.</div>`);
   if (i.drive === "full") out.push(`<div class="bad">The hard drive is full. Films are not being copied.</div>`);
-  if (i.failed > 0) out.push(`<div class="warn">${i.failed} ${i.failed === 1 ? "case" : "cases"} could not be made into videos.</div>`);
-  if (L.freeGB >= 0 && L.freeGB < 3) out.push(`<div class="bad">Google Drive is nearly full. No more videos are sent.</div>`);
-  const left = [i.toCopy > 0 ? i.toCopy + " to copy" : "", i.toSend > 0 ? i.toSend + " to send as videos" : ""].filter(Boolean).join(", ");
-  return `<div class="card"><div class="row between"><b>${esc(p.pc)}</b><span class="small ${p.min > 90 ? "bad" : "good"}">Last seen ${ago(p.min)}</span></div>${out.join("")}<div class="small soft">${i.cases > 0 ? i.cases + " cases on the PC. " : ""}${left ? "Still " + left + ". " : i.cases > 0 ? "All copied and sent. " : ""}${i.freeGB >= 0 && i.drive ? "Hard drive: " + Math.round(i.freeGB) + " GB free. " : ""}${L.freeGB >= 0 ? "Google Drive: " + L.freeGB + " GB free." : ""}</div>${p.min > 90 ? `<div style="margin-top:8px"><button data-pc="${esc(p.code)}">Stop trusting this PC</button></div>` : ""}</div>`;
+  if (L.freeGB >= 0 && L.freeGB < 3) out.push(`<div class="bad">Google Drive is nearly full. No videos are sent.</div>`);
+  const left = [i.toCopy > 0 ? i.toCopy + " to copy" : "", i.toList > 0 ? i.toList + " to list here" : ""].filter(Boolean).join(", ");
+  return `<div class="card"><div class="row between"><b>${esc(p.pc)}</b><span class="small ${p.min > 90 ? "bad" : "good"}">Last seen ${ago(p.min)}</span></div>${out.join("")}<div class="small soft">${i.cases > 0 ? i.cases + " cases on the PC. " : ""}${left ? "Still " + left + ". " : i.cases > 0 ? "All copied and listed. " : ""}${i.freeGB >= 0 && i.drive ? "Hard drive: " + Math.round(i.freeGB) + " GB free. " : ""}${L.freeGB >= 0 ? "Google Drive: " + L.freeGB + " GB free." : ""}</div>${p.min > 90 ? `<div style="margin-top:8px"><button data-pc="${esc(p.code)}">Stop trusting this PC</button></div>` : ""}</div>`;
 }
 function filmCard(f) {
   const c = (x) => `${esc(x.type)} ${esc(x.no)}, ${person(x)}, ${esc(day(x.date))}`;
-  return `<div class="card" data-f="${esc(f.id)}"><div class="row between"><div class="who"><b>${person(f)}</b><div class="small soft">${f.n ? "Cath no. " + esc(f.n) + (f.ap ? ", AP " + esc(f.ap) : "") + ", " : ""}${esc(day(f.date))}, ${f.videos} of ${f.runs} videos${f.copied ? ", on the hard drive" : ""}</div></div>${f.videos ? `<a class="btn" href="films.html?film=${esc(f.id)}">Open</a>` : ""}</div>
+  return `<div class="card" data-f="${esc(f.id)}"><div class="row between"><div class="who"><b>${person(f)}</b><div class="small soft">${f.n ? "Cath no. " + esc(f.n) + (f.ap ? ", AP " + esc(f.ap) : "") + ", " : ""}${esc(day(f.date))}, ${f.runs} ${f.runs === 1 ? "run" : "runs"}${f.runs && f.videos === f.runs ? ", opens at once" : ""}${f.copied ? ", on the hard drive" : ""}</div></div>${f.runs ? `<a class="btn" href="films.html?film=${esc(f.id)}">Open</a>` : ""}</div>
     ${f.hits.length ? `<div class="small good">${f.hits.map(c).join("<br>")}</div>` : ""}
     ${f.st === "check" ? `<p class="small warn" style="margin:10px 0 6px">Which case is this? The number or the name on the film does not fit well enough to link it.</p><div class="row">${f.cand.map((x, i) => `<button data-c="${i}" style="text-align:left"><span>${c(x)}</span></button>`).join("")}<button data-none="1">None of these</button></div>` : ""}
     ${f.hand ? `<div style="margin-top:8px"><button data-undo="1">Undo the choice made by hand</button></div>` : ""}</div>`;
