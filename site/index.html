@@ -7246,7 +7246,7 @@ function editBanner() {
   if (ed.warn) h += `<p class="bad">${esc2(ed.warn)}</p>`;
   // 13.86: a case that has an ECG shows its graphs (rebuilt from the stored waveforms)
   const sc = (S.shared.cases || []).filter(function (x) { return ed.sheetOrig && x.id === ed.sheetOrig.id; })[0];
-  const ecgB = sc ? ecgLink(sc) : "";
+  const ecgB = sc ? ecgLink(sc) + filmsLink(sc) : "";
   return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button>${ecgB}</div></div>`;
 }
 
@@ -14351,7 +14351,7 @@ function regListHtml() {
       <div class="btns" style="margin:0">
         <button class="b live" onclick="downloadSharedDocx('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regDl === c.id ? "Fetching\u2026" : "Word report"}</button>
         ${sh.canEdit ? `<button class="b" onclick="editSharedCase('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening\u2026" : "Edit"}</button>` : ""}
-        ${diagramLink(c.diagram)}${utilLink(c.util)}${ecgLink(c)}${c.wordText ? `<button class="b" onclick="wcViewText('${esc2(c.id)}')">Word text</button>` : ""}
+        ${diagramLink(c.diagram)}${utilLink(c.util)}${ecgLink(c)}${filmsLink(c)}${c.wordText ? `<button class="b" onclick="wcViewText('${esc2(c.id)}')">Word text</button>` : ""}
         ${sh.canEdit ? `<button class="b danger" onclick="removeShared('${esc2(c.id)}')">Remove</button>` : ""}
       </div></div>`;
   }).join("") + (shown.length > 60 ? `<p class="hint">Showing the latest 60 of ${shown.length} \u2014 narrow the search to see others.</p>` : "");
@@ -15562,6 +15562,11 @@ function ecgLink(c) {
   if (!c || !c.ecg || !/^https:\/\//.test(String(c.ecg))) return "";
   return `<a class="b" href="ecg.html?case=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">ECG</a>`;
 }
+/* 14.17: the case's angiography films (films.html); the link names the film, so it stays right when registry rows move */
+function filmsLink(c) {
+  const m = /^https:\/\/[^?]+\?film=([0-9a-f]{20})$/.exec(String((c && c.films) || ""));
+  return m && S.cfg.editKey ? `<a class="b" href="films.html?film=${m[1]}" target="_blank" rel="noopener">Films</a>` : "";
+}
 /* the stored 1200 px diagram, opened from its Drive link */
 function diagramLink(url) {
   url = String(url || "").trim();
@@ -15593,7 +15598,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.15", SCRIPT_WANTED = 17;
+const APP_VERSION = "14.17", SCRIPT_WANTED = 18;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -17158,6 +17163,7 @@ const NAV_ICON = {
   ext: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",
   ecg: "M3 12h4l2-6 4 12 2-6h6",
+  film: "M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4",
   up: "M12 16V4M6 10l6-6 6 6M4 20h16",                              // 13.87: an upload arrow                                     // 13.83: a heartbeat line   // an echo image: the ultrasound sector, apex at the top
 };
 /* ---------- 14.11: dark mode ----------
@@ -17313,6 +17319,7 @@ function navItems() {
   // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "Upload", href: "ecg.html?upload=1", same: true });   // 13.87
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "film", t: "Cath lab films", s: "Films", href: "films.html", same: true });   // 14.17
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });

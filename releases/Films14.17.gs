@@ -1,0 +1,291 @@
+/* ============================================================
+   14.17 - the Cath lab's films (site/films.html, films/pc/FilmKeeper.ps1)
+   Reached by ?app=films on the same web-app URL. Code.gs only keeps and lists the "Films" column.
+
+   The program on the Cath lab PC copies each case's films to the hard drive and sends a small video of
+   each run here. Videos go to the private Drive folder "Cath lab films" (never shared by link; the page
+   asks this script for them). One row per study in the "Films" tab.
+
+   MATCHING, worked out afresh from the registry each time, so a corrected number or name moves the link:
+     cath number, year AND name agree                         -> linked
+     number does not lead there, but the same name (and age)
+     within a day of the procedure, one patient only          -> linked
+     number agrees but the name does not, or several fit      -> "check": a person decides on the Films page
+     nothing fits                                             -> "no case yet"
+   The number alone never links a film: numbers misread in the registry led to other patients.
+   The link in the case's "Films" column names the film, not the row, so it stays right when rows move.
+
+   ACCESS: the app needs the edit key. The PC holds no key: it has its own token, good for sending films
+   only, and works once a person with the edit key has allowed it on the Films page.
+   Nothing here deletes a film.
+   ============================================================ */
+var FILM_COL = "Films";
+var FILMS = (function () {
+  var TAB = "Films", FOLDER = "Cath lab films", DAY = 86400000, KEEP_FREE = 3e9, MAX_B64 = 36000000;
+  var HEAD = ["Film ID", "Folder on the PC", "Cath ID on film", "Name on film", "Age/sex", "Film date", "Runs", "Videos", "Size MB", "Copied to hard drive", "Status", "Case", "Set by hand", "Set by", "Received", "Runs (data)", "Drive folder"];
+  var C = {}; HEAD.forEach(function (h, i) { C[h] = i; });
+  function props_() { return PropertiesService.getScriptProperties(); }
+  function str_(v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n); }
+  function safe_(v, n) { return str_(v, n).replace(/^[=+\-@]/, "'$&"); }          // text only: never a formula
+  function id_(v) { v = String(v || ""); if (!/^[0-9a-f]{20}$/.test(v)) throw new Error("bad film id"); return v; }
+  function gen_() { return props_().getProperty("FILM_GEN") || "0"; }
+  function bump_() { props_().setProperty("FILM_GEN", String(Date.now()) + Math.floor(Math.random() * 1000)); }
+
+  /* ---------- the PC ---------- */
+  function hash_(token) {
+    token = String(token || ""); if (!/^[0-9a-f]{64}$/.test(token)) throw new Error("bad token");
+    return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token, Utilities.Charset.UTF_8).map(function (b) { return ("0" + ((b + 256) % 256).toString(16)).slice(-2); }).join("");
+  }
+  function pcs_() { try { return JSON.parse(props_().getProperty("FILM_PCS") || "{}") || {}; } catch (e) { return {}; } }
+  function savePcs_(o) { props_().setProperty("FILM_PCS", JSON.stringify(o)); }
+  function allowed_(req) { var p = pcs_()[hash_(req.token)]; if (!p || !p.ok) throw new Error("this PC is not allowed yet"); return p; }
+  function ping_(req) {
+    var h = hash_(req.token), o = pcs_(), now = Date.now(), p = o[h], i = req.info || null;
+    if (!p) {
+      var pend = Object.keys(o).filter(function (k) { return !o[k].ok; }).sort(function (a, b) { return o[a].t - o[b].t; });
+      while (pend.length >= 4) delete o[pend.shift()];                               // strangers cannot fill the list
+      p = o[h] = { pc: str_(req.pc, 40), ok: false };
+    }
+    p.t = now;
+    if (i) {
+      var n = function (x) { return Math.max(-1, Math.min(999999, Number(x) || 0)); };
+      p.i = { v: n(i.v), cases: n(i.cases), toCopy: n(i.toCopy), toSend: n(i.toSend), freeGB: n(i.freeGB), failed: n(i.failed), drive: /^(ok|full|absent)$/.test(i.drive) ? i.drive : "" };
+    }
+    savePcs_(o);
+    if (!p.ok) return { allowed: false, code: h.slice(0, 6) };
+    try { relink_(false); } catch (e) { /* the links are tried again at the next sign of life */ }
+    return { allowed: true, driveFull: full_() };
+  }
+  function pcSet_(req) {
+    var o = pcs_(), k = Object.keys(o).filter(function (h) { return h.slice(0, 6) === String(req.code || ""); })[0];
+    if (!k) throw new Error("that PC is no longer in the list");
+    if (req.allow) o[k].ok = true; else delete o[k];
+    savePcs_(o); return { pcs: pcList_() };
+  }
+  function pcList_() { var o = pcs_(), now = Date.now(); return Object.keys(o).map(function (h) { return { code: h.slice(0, 6), pc: o[h].pc, ok: !!o[h].ok, min: Math.round((now - o[h].t) / 60000), i: o[h].i || null }; }); }
+  function free_() { try { var l = DriveApp.getStorageLimit(); return l > 0 ? l - DriveApp.getStorageUsed() : -1; } catch (e) { return -1; } }
+  function full_() { var f = free_(); return f >= 0 && f < KEEP_FREE; }
+
+  /* ---------- the tab ---------- */
+  function rows_() {
+    var sh = sheet(TAB, HEAD), n = sh.getLastRow();
+    return { sh: sh, v: n > 1 ? sh.getRange(2, 1, n - 1, HEAD.length).getValues() : [] };
+  }
+  function runs_(r) { try { return JSON.parse(String(r[C["Runs (data)"]] || "[]")) || []; } catch (e) { return []; } }
+  function find_(R, id) { for (var i = 0; i < R.v.length; i++) if (String(R.v[i][0]) === id) return i; return -1; }
+
+  /* what the technician typed: "TESTA PATIENT  M/49^^^^", "CATH/9101/AP-501/2026" */
+  function person_(name, age, sex) {
+    var s = String(name || "").replace(/\^/g, " ").toUpperCase(), a = "", x = "", m;
+    if ((m = /\b([MF])\s*[\/\-]\s*(\d{1,3})\b/.exec(s))) { x = m[1]; a = m[2]; } else if ((m = /\b(\d{1,3})\s*(?:Y|YRS?)?\s*[\/\-]\s*([MF])\b/.exec(s))) { a = m[1]; x = m[2]; }
+    if (m) s = s.replace(m[0], " ");
+    if (!a && (m = /^0*(\d{1,3})Y?$/.exec(String(age || "").trim()))) a = m[1];
+    if (!x && /^[MF]/i.test(String(sex || ""))) x = String(sex).charAt(0).toUpperCase();
+    return { name: str_(s.replace(/[^A-Z .']/g, " "), 60), age: a, sex: x };
+  }
+  function number_(pid, folder, date) {
+    var fy = /^(\d{4})/.exec(String(date || "")), y0 = fy ? fy[1] : "";
+    var one = function (t) {
+      t = String(t || "").toUpperCase(); if (/CHECK/.test(t) || !/^\s*C[A-Z]*TH?[A-Z]*\W*|^\s*\d{2,4}[\W_]/.test(t)) return null;
+      var ap = /AP\D{0,3}(\d{1,5})/.exec(t), rest = t.replace(/AP\D{0,3}\d{1,5}/, " ").replace(/PART\W*\d+/, " ").replace(/PPM\W*\d+/, " ");
+      var d = rest.match(/\d+/g) || []; if (!d.length || d[0].length > 4) return null;
+      var y = "", l = d.length > 1 ? d[d.length - 1] : ""; if (/^20\d\d$/.test(l)) y = l; else if (/^\d\d$/.test(l)) y = "20" + l;
+      if (!y || (y0 && Math.abs(Number(y) - Number(y0)) > 1) || (y0 && Number(y) > Number(y0))) y = y0;   // "9417/2027" on a film of 2026
+      return { n: String(Number(d[0])), y: y, ap: ap ? String(Number(ap[1])) : "" };
+    };
+    return one(pid) || one(folder);
+  }
+  function day_(v) {
+    var s = String(v == null ? "" : v).trim(), m, y, mo, d;
+    if ((m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if ((m = /(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/.exec(s))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+    else return 0;
+    return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? Date.UTC(y, mo - 1, d) : 0;
+  }
+
+  /* ---------- names ---------- */
+  var DROP = { MR: 1, MRS: 1, MS: 1, MISS: 1, SMT: 1, SHRI: 1, DR: 1, MD: 1, MOHD: 1 };
+  function words_(n) { return String(n || "").toUpperCase().replace(/[^A-Z ]+/g, " ").split(/\s+/).filter(function (w) { return w && !DROP[w]; }); }
+  function near_(a, b) {
+    if (a === b) return 1; var n = a.length, m = b.length; if (!n || !m) return 0;
+    var p = [], c, i, j; for (j = 0; j <= m; j++) p[j] = j;
+    for (i = 1; i <= n; i++) { c = [i]; for (j = 1; j <= m; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)); p = c; }
+    return 1 - p[m] / Math.max(n, m);
+  }
+  /* 0 to 1. Word order does not matter; one shared word out of a longer name is worth 0.6 at most */
+  function alike_(A, B) {
+    if (!A.length || !B.length) return 0;
+    var s = near_(A.join(""), B.join("")), S = A.length <= B.length ? A : B, L = (S === A ? B : A).slice(), hit = 0, sum = 0;
+    S.forEach(function (w) { var at = -1, best = 0.74; L.forEach(function (u, i) { var q = near_(w, u); if (q > best && (w.length > 2 || q === 1)) { best = q; at = i; } }); if (at >= 0) { L.splice(at, 1); hit++; sum += best; } });
+    if (hit === S.length && hit >= 2) s = Math.max(s, sum / hit * 0.95);
+    else if (hit) s = Math.max(s, 0.6);
+    return s;
+  }
+  function ageOk_(a, b, by) { a = parseInt(a, 10); b = parseInt(b, 10); return a > 0 && b > 0 ? Math.abs(a - b) <= by : null; }
+
+  /* ---------- the registry's cases, and which films are theirs ---------- */
+  function cases_() {
+    return listCases().map(function (c) {
+      var ty = /^(?:CAG|PTCA) (\d{4})!/.exec(c.id), y = ty ? ty[1] : "", num = null, cag = cagParse_(c.cagNo), m;
+      if (c.ptype === "PTCA") { if ((m = /^\s*(\d{1,5})\s*\W?\s*AP/i.exec(String(c.ptcaNo || "")))) num = { n: String(Number(m[1])), y: y }; }
+      else if (cag) num = { n: cag.n, y: cag.y || y };
+      return { id: c.id, type: c.ptype, name: c.name, w: words_(c.name), age: c.age, sex: c.sex, no: c.ptype === "PTCA" ? c.ptcaNo || c.cagNo : c.cagNo, date: c.date, day: day_(c.date), num: num, cag: cag ? cag.n + "/" + (cag.y || y) : "" };
+    });
+  }
+  function info_(c) { return { id: c.id, type: c.type, no: c.no, name: c.name, age: c.age, sex: c.sex, date: c.date }; }
+  function film_(r) {
+    var hand = null; try { hand = JSON.parse(String(r[C["Set by hand"]] || "null")); } catch (e) {}
+    var as = String(r[C["Age/sex"]] || "").split("/"), runs = runs_(r), date = cell(r[C["Film date"]]).slice(0, 10);
+    return { id: String(r[0]), folder: String(r[1]), pid: String(r[2]), name: String(r[3]), w: words_(r[3]), age: as[0] || "", sex: as[1] || "", date: date, day: day_(date),
+      num: number_(r[2], r[1], date), hand: hand, runs: runs, videos: runs.filter(function (x) { return x.f; }).length, copied: !!r[C["Copied to hard drive"]] };
+  }
+  function decide_(f, byNum, byDay) {
+    var key = function (x) { return x.y + "|" + x.n; }, uniq = function (l) { var o = {}; l.forEach(function (c) { o[c.id] = c; }); return Object.keys(o).map(function (k) { return o[k]; }); };
+    if (f.hand) {
+      if (f.hand.none) return { st: "none", hits: [], cand: [] };
+      var H = (byNum[key(f.hand)] || []).filter(function (c) { return alike_(words_(f.hand.name), c.w) >= 0.55; });
+      if (H.length) return { st: "linked", hits: H, cand: [] };                    // else: the case is gone or was changed; look again
+    }
+    var same = f.num ? byNum[key(f.num)] || [] : [], good = [], doubt = [];
+    same.forEach(function (c) { var s = alike_(f.w, c.w), a = ageOk_(f.age, c.age, 2); if (s >= 0.7 || (s >= 0.55 && a)) good.push(c); else doubt.push(c); });
+    if (good.length) return { st: "linked", hits: good, cand: [] };
+    var close = [];
+    if (f.day) [-1, 0, 1].forEach(function (k) { (byDay[f.day + k * DAY] || []).forEach(function (c) { var s = alike_(f.w, c.w); if (s >= 0.6) close.push({ c: c, s: s, a: ageOk_(f.age, c.age, 2) }); }); });
+    var firm = close.filter(function (x) { return x.s >= 0.85 && x.a; }).map(function (x) { return x.c; });
+    // one patient only: every firm hit must be the same person (a CAG and a PTCA on one day are)
+    if (firm.length && firm.every(function (c) { return alike_(c.w, firm[0].w) >= 0.85; }) && Object.keys(firm.reduce(function (o, c) { if (c.type === "CAG") o[c.cag || c.id] = 1; return o; }, {})).length <= 1) return { st: "linked", hits: uniq(firm), cand: [] };
+    var cand = uniq(doubt.concat(close.map(function (x) { return x.c; })));
+    return cand.length ? { st: "check", hits: [], cand: cand.slice(0, 6) } : { st: "no case yet", hits: [], cand: [] };
+  }
+  function all_(R) {
+    var cs = cases_(), byNum = {}, byDay = {};
+    cs.forEach(function (c) { if (c.num) (byNum[c.num.y + "|" + c.num.n] = byNum[c.num.y + "|" + c.num.n] || []).push(c); if (c.day) (byDay[c.day] = byDay[c.day] || []).push(c); });
+    return { cases: cs, films: R.v.map(function (r) { var f = film_(r); f.m = decide_(f, byNum, byDay); return f; }) };
+  }
+
+  /* writes Status and Case in the tab, and the link on each case's own row; only when something changed */
+  function link_(id) { return (props_().getProperty("FILM_VIEW_URL") || "https://ltmghcathreportsv13.netlify.app/films.html") + "?film=" + id; }
+  function relink_(force) {
+    var stamp = gen_() + "|" + dataStamp_(), cache = CacheService.getScriptCache();
+    if (!force && (cache.get("FILM_LINKED") === stamp || cache.get("FILM_LINKING"))) return false;
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(force ? 20000 : 3000)) return false;   // rows may move while a case is being saved
+    try {
+      cache.put("FILM_LINKING", "1", 240);
+      var R = rows_(), A = all_(R), want = {}, wrote = 0;
+      A.films.sort(function (a, b) { return b.day - a.day || b.videos - a.videos; }).forEach(function (f) { if (f.videos) f.m.hits.forEach(function (c) {
+        var off = c.day && f.day ? Math.abs(c.day - f.day) : 9e15; if (!want[c.id] || off < want[c.id].off) want[c.id] = { id: f.id, off: off }; }); });   // several: the film of the procedure's own day opens first
+      regSheets().forEach(function (e) {
+        var sh = e.sh, n = sh.getLastRow() - 1; if (n < 1 || e.legacy) return;
+        var col = headersOf(sh).indexOf(FILM_COL) + 1, any = Object.keys(want).some(function (k) { return k.indexOf(sh.getName() + "!") === 0; });
+        if (!col) { if (!any) return; col = headersOf(sh).length + 1; ensureCols(sh, col); sh.getRange(1, col).setValue(FILM_COL); }
+        var rg = sh.getRange(2, col, n, 1), old = rg.getValues(), diff = [];
+        var now = old.map(function (o, i) { var w = want[sh.getName() + "!" + (i + 2)], v = w ? link_(w.id) : ""; if (String(o[0]) !== v) diff.push(i); return [v]; });
+        if (diff.length > 5) rg.setValues(now); else diff.forEach(function (i) { sh.getRange(i + 2, col).setValue(now[i][0]); });
+        wrote += diff.length;
+      });
+      if (R.v.length) {
+        var by = {}; A.films.forEach(function (f) { by[f.id] = f; });
+        var st = R.v.map(function (r) { var f = by[String(r[0])]; return [f.m.st, f.m.hits.map(function (c) { return c.type + " " + c.no; }).join(", ")]; });
+        if (st.some(function (x, i) { return x[0] !== String(R.v[i][C.Status]) || x[1] !== String(R.v[i][C.Case]); })) R.sh.getRange(2, C.Status + 1, st.length, 2).setNumberFormat("@").setValues(st);
+      }
+      if (wrote) dataGenBump_();
+      SpreadsheetApp.flush();
+      cache.put("FILM_LINKED", gen_() + "|" + dataStamp_(), 21600);
+      return true;
+    } finally { cache.remove("FILM_LINKING"); lock.releaseLock(); }
+  }
+
+  /* ---------- from the PC ---------- */
+  function study_(req) {
+    allowed_(req);
+    var s = req.study || {}, id = id_(s.id), p = person_(s.name, s.age, s.sex), d = /^\d{8}$/.test(String(s.date)) ? s.date.slice(0, 4) + "-" + s.date.slice(4, 6) + "-" + s.date.slice(6) : "";
+    var R = rows_(), at = find_(R, id), old = at >= 0 ? runs_(R.v[at]) : [], have = {}; old.forEach(function (x) { have[x.k] = x; });
+    var list = Array.isArray(s.runs) ? s.runs : s.runs ? [s.runs] : [];                   // PowerShell writes a list of one without its brackets
+    list.slice(0, 150).forEach(function (x) {
+      var k = id_(x.k), num = function (v) { return Math.round((Number(v) || 0) * 100) / 100; };
+      have[k] = { k: k, n: num(x.n), d: str_(x.d, 40), a: num(x.a), b: num(x.b), c: num(x.f), r: num(x.r), f: have[k] ? have[k].f || "" : "" };
+    });
+    var runs = Object.keys(have).map(function (k) { return have[k]; }).sort(function (a, b) { return a.n - b.n; });
+    var data = JSON.stringify(runs); if (data.length > 49000) throw new Error("too many runs in one case");
+    var row = at >= 0 ? R.v[at].slice() : HEAD.map(function () { return ""; });
+    row[0] = id; row[1] = safe_(s.folder, 80); row[2] = safe_(s.pid, 60); row[3] = safe_(p.name, 60); row[4] = p.age || p.sex ? (p.age + "/" + p.sex) : ""; row[5] = d;
+    row[C.Runs] = runs.length; row[C.Videos] = runs.filter(function (x) { return x.f; }).length; row[C["Size MB"]] = Number(s.mb) || 0;
+    if (s.copied) row[C["Copied to hard drive"]] = row[C["Copied to hard drive"]] || "yes"; if (!row[C.Received]) row[C.Received] = cell(new Date());
+    row[C["Runs (data)"]] = data;
+    var a = at >= 0 ? at + 2 : R.sh.getLastRow() + 1; if (a > R.sh.getMaxRows()) R.sh.insertRowsAfter(R.sh.getMaxRows(), 200);
+    [[1, 6], [C.Runs + 1, 4], [C.Received + 1, 3]].forEach(function (g) {                 // not Status, Case, or what a person set: those have their own writers
+      var rg = R.sh.getRange(a, g[0], 1, g[1]); if (g[0] !== C.Runs + 1) rg.setNumberFormat("@"); rg.setValues([row.slice(g[0] - 1, g[0] - 1 + g[1])]); });
+    bump_();
+    return { need: full_() ? [] : runs.filter(function (x) { return !x.f; }).map(function (x) { return x.k; }), hold: full_() };
+  }
+  function folder_(parent, name) { var it = parent ? parent.getFoldersByName(name) : DriveApp.getFoldersByName(name); return it.hasNext() ? it.next() : parent ? parent.createFolder(name) : DriveApp.createFolder(name); }
+  function video_(req) {
+    allowed_(req); if (full_()) throw new Error("Google Drive is nearly full");
+    var id = id_(req.id), k = id_(req.k), R = rows_(), at = find_(R, id); if (at < 0) throw new Error("this film is not in the list");
+    var runs = runs_(R.v[at]), run = runs.filter(function (x) { return x.k === k; })[0]; if (!run) throw new Error("no such run");
+    if (run.f) return { stored: false };
+    var b64 = String(req.b64 || ""); if (!b64 || b64.length > MAX_B64) throw new Error("the video is empty or too big");
+    var bytes = Utilities.base64Decode(b64); if (String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]) !== "ftyp") throw new Error("not a video");
+    var dir = null, fid = String(R.v[at][C["Drive folder"]] || ""); if (fid) { try { dir = DriveApp.getFolderById(fid); if (dir.isTrashed()) dir = null; } catch (e) { dir = null; } }
+    var folder = String(R.v[at][1]).replace(/^'/, "").replace(/[^A-Za-z0-9_\-]+/g, "_");
+    if (!dir) { dir = folder_(folder_(folder_(null, FOLDER), String(cell(R.v[at][5])).slice(0, 4) || "no date"), folder + "_" + id.slice(0, 6)); R.sh.getRange(at + 2, C["Drive folder"] + 1).setValue(dir.getId()); }
+    var f = dir.createFile(Utilities.newBlob(bytes, "video/mp4", folder + "_run" + ("0" + run.n).slice(-2) + "_" + k.slice(0, 4) + ".mp4"));   // cath number and run: no name
+    run.f = f.getId(); run.z = bytes.length;
+    R.sh.getRange(at + 2, C["Runs (data)"] + 1).setValue(JSON.stringify(runs));
+    R.sh.getRange(at + 2, C.Videos + 1).setValue(runs.filter(function (x) { return x.f; }).length);
+    bump_(); return { stored: true };
+  }
+
+  /* ---------- to the page ---------- */
+  function view_(f) { return { id: f.id, folder: f.folder, name: f.name, age: f.age, sex: f.sex, date: f.date, n: f.num ? f.num.n + "/" + f.num.y : "", ap: f.num ? f.num.ap : "", runs: f.runs.length, videos: f.videos, copied: f.copied, st: f.m.st, hand: !!f.hand,
+    hits: f.m.hits.map(info_), cand: f.m.cand.map(info_) }; }
+  function list_() {
+    var R = rows_(), A = all_(R), n = {};
+    var films = A.films.map(function (f) { n[f.m.st] = (n[f.m.st] || 0) + 1; return view_(f); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    return { films: films, n: n };
+  }
+  function listAll_(req) {
+    if (req.fresh) relink_(true);
+    var o = respCached_("films" + gen_(), list_); o.pcs = pcList_(); var fr = free_(); o.freeGB = fr < 0 ? -1 : Math.round(fr / 1e8) / 10; return o;
+  }
+  /* one film with its runs, and the same patient's other films (the CAG of a PTCA, a second part) */
+  function get_(req) {
+    var id = id_(req.film), A = all_(rows_()), f = A.films.filter(function (x) { return x.id === id; })[0]; if (!f) throw new Error("this film is not in the list");
+    var mine = {}, cags = {}; f.m.hits.forEach(function (c) { mine[c.id] = c; if (c.cag) cags[c.cag] = c; });
+    A.cases.forEach(function (c) { if (c.cag && cags[c.cag] && alike_(c.w, cags[c.cag].w) >= 0.55) mine[c.id] = c; });
+    var other = A.films.filter(function (x) { return x.id !== id && x.m.hits.some(function (c) { return mine[c.id]; }); }).sort(function (a, b) { return a.day - b.day; });
+    return { film: Object.assign(view_(f), { list: f.runs.map(function (x) { return { k: x.k, n: x.n, d: x.d, a: x.a, b: x.b, c: x.c, r: x.r, ok: !!x.f, kb: Math.round((x.z || 0) / 1024) }; }) }), other: other.map(view_) };
+  }
+  function run_(req) {
+    var R = rows_(), at = find_(R, id_(req.film)); if (at < 0) throw new Error("this film is not in the list");
+    var x = runs_(R.v[at]).filter(function (y) { return y.k === req.k; })[0]; if (!x || !x.f) throw new Error("this run has no video yet");
+    return { b64: Utilities.base64Encode(DriveApp.getFileById(x.f).getBlob().getBytes()) };
+  }
+  /* a person's decision: this case (by its number and name, not its row), none of them, or undo */
+  function set_(req) {
+    var by = str_(req.by, 60); if (!by) throw new Error("set your name in Settings first");
+    var id = id_(req.film), R = rows_(), at = find_(R, id), v = ""; if (at < 0) throw new Error("this film is not in the list");
+    if (req.none) v = JSON.stringify({ none: true });
+    else if (req.caseId) {
+      var c = cases_().filter(function (x) { return x.id === req.caseId && x.name === String(req.caseName || ""); })[0]; if (!c) throw new Error("the registry has changed; open the list again");
+      if (!c.num) throw new Error("this case has no cath number in the registry");
+      v = JSON.stringify({ n: c.num.n, y: c.num.y, name: c.name });
+    }
+    R.sh.getRange(at + 2, C["Set by hand"] + 1, 1, 2).setNumberFormat("@").setValues([[v, by + " " + cell(new Date()).slice(0, 16)]]);
+    bump_(); var done = relink_(true); return { linked: done };
+  }
+
+  function handle(e) {
+    var req = {}; try { req = JSON.parse(e.postData.contents) || {}; } catch (err) { return out({ ok: false, error: "bad request" }); }
+    try {
+      var a = String(req.action || ""), pc = { filmPing: ping_, filmStudy: study_, filmVideo: video_ }, page = { filmList: listAll_, filmGet: get_, filmRun: run_, filmSet: set_, filmPc: pcSet_ };
+      if (Object.prototype.hasOwnProperty.call(pc, a)) return out(Object.assign({ ok: true }, pc[a](req)));
+      if (!editAllowed(req.key)) return out({ ok: false, error: "needs the edit key" });
+      if (Object.prototype.hasOwnProperty.call(page, a)) return out(Object.assign({ ok: true }, page[a](req)));
+      return out({ ok: false, error: "unknown films action " + a });
+    } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
+  }
+  return { handle: handle, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
+})();
+function filmRoute_(e) { return !!(e && e.parameter && e.parameter.app === "films"); }
+function filmHandle_(e) { return FILMS.handle(e); }

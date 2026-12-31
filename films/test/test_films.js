@@ -1,0 +1,88 @@
+/* The Cath lab PC's program (PowerShell 7 on Linux) against Films.gs and Code.gs in the simulator, with made-up films.
+   PWSH=/path/to/pwsh node films/test/test_films.js        (needs python3 with pydicom and numpy, and ffmpeg) */
+"use strict";
+const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), { spawn, execFileSync } = require("child_process");
+const { makeSim } = require("../../echo/test/gas_sim.js");
+const REPO = path.join(__dirname, "../.."), PS = process.env.PWSH || "pwsh", SRC = path.join(REPO, "films/pc/FilmKeeper.ps1");
+let pass = 0, fail = 0; const ok = (c, w, x) => { if (c) pass++; else { fail++; console.log("  ✗ " + w + (x !== undefined ? " → " + JSON.stringify(x).slice(0, 900) : "")); } };
+const sim = makeSim({ now: Date.parse("2026-12-10T05:00:00Z"), props: { EDIT_KEY: "edit" } });
+sim.load(path.join(REPO, "apps-script/Code.gs")); sim.load(path.join(REPO, "apps-script/Films.gs"));
+Object.assign(sim.sandbox.Utilities, { DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, t) => sim.toSigned(require("crypto").createHash("sha256").update(t, "utf8").digest()) });
+if (!sim.sandbox.SpreadsheetApp.flush) sim.sandbox.SpreadsheetApp.flush = () => {};
+const G = sim.sandbox, HC = ["Date", "CAG No", "Name", "Age", "Sex"], HP = ["Date", "PTCA No", "CAG No", "Name", "Age", "Sex"];
+const cag = G.sheet("CAG 2026", HC), ptca = G.sheet("PTCA 2026", HP);
+[["01/12/2026", "9101/2026", "TESTA PATIENT", "49", "M"], ["02/12/2026", "9102/2026", "SOMEONE ELSE", "30", "M"], ["03/12/2026", "9999/2026", "IMPLICIT SAMPLE", "60", "M"]].forEach((r) => cag.appendRow(r));
+ptca.appendRow(["01/12/2026", "9101AP501", "9101/2026", "TESTA PATIENT", "49", "M"]);
+const post = (action, p, key) => JSON.parse(G.doPost({ parameter: { app: "films" }, postData: { contents: JSON.stringify(Object.assign({ action, key: key === undefined ? "edit" : key }, p || {})) } }).getContent());
+const links = (sh) => { const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), c = v[0].indexOf("Films"); return v.slice(1).map((r) => (c < 0 ? "" : String(r[c] || ""))); };
+
+{ let e = post("filmList"); ok(e.ok && e.films.length === 0 && e.pcs.length === 0, "nothing yet", e); }
+/* names, numbers */
+const N = (p, f, d) => { const x = G.FILMS._number(p, f, d); return x ? x.n + "/" + x.y + (x.ap ? "+" + x.ap : "") : "-"; };
+[["CATH/9498/AP-591/2026", "", "9498/2026+591"], ["CATH__9660_2026", "", "9660/2026"], ["CATH9586", "", "9586/2026"], ["9620_26", "", "9620/2026"], ["CATJH_9425_2026", "", "9425/2026"], ["CATH_9417_2027", "", "9417/2026"], ["9598_PPM907", "", "9598/2026"],
+ ["CATH_9304_AP-544_2026_PART-2", "", "9304/2026+544"], ["CATH_CHECKCAG-40_2026", "", "-"], ["722026-202600000000000", "", "-"], ["", "CATH_9632_26", "9632/2026"], ["CATH/9697/AP-526/2025", "", "9697/2025+526"]].forEach((t) => ok(N(t[0], t[1], "2026-12-20") === t[2], "number of " + (t[0] || t[1]), N(t[0], t[1], "2026-12-20")));
+{ const p = G.FILMS._person("TESTB PATIENT  M/49^^^^"); ok(p.name === "TESTB PATIENT" && p.age === "49" && p.sex === "M", "name, age and sex apart", p); const q = G.FILMS._person("SUNITA TEST 53/F"); ok(q.name === "SUNITA TEST" && q.age === "53" && q.sex === "F", "53/F", q); }
+const A = G.FILMS._alike; ok(A("RAMESH PATIL", "PATIL RAMESH") > 0.9 && A("SAMEER KHAN", "SAMIRKHAN") > 0.6 && A("RAMESH PATIL", "SURESH PAWAR") < 0.55 && A("SHAIKH ANWAR", "SHAIKH SALIM") <= 0.65, "how alike two names are", [A("RAMESH PATIL", "PATIL RAMESH"), A("SAMEER KHAN", "SAMIRKHAN"), A("RAMESH PATIL", "SURESH PAWAR"), A("SHAIKH ANWAR", "SHAIKH SALIM")]);
+
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "films-")), IN = path.join(DIR, "in"), DISK = path.join(DIR, "disk"), H = path.join(DIR, "home");
+[IN, DISK].forEach((d) => fs.mkdirSync(d)); execFileSync("python3", [path.join(__dirname, "make_dicom.py"), IN]);
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+const age = (d, min) => walk(d).forEach((f) => { const t = Date.now() / 1000 - min * 60; fs.utimesSync(f, t, t); });
+const calls = []; let down = false;
+const srv = http.createServer((q, s) => { let b = ""; q.on("data", (d) => { b += d; }); q.on("end", () => { if (down) { s.statusCode = 503; return s.end("busy"); } calls.push(JSON.parse(b).action); s.end(G.doPost({ parameter: { app: new URL(q.url, "http://x").searchParams.get("app") }, postData: { contents: b } }).getContent()); }); });
+const wrap = path.join(DIR, "aged.ps1");   // Linux gives every file "made now" as its creation time; Windows' own copy keeps it. The test's ages are the write times.
+fs.writeFileSync(wrap, "\ufeff" + fs.readFileSync(SRC, "utf8").replace("$f.CreationTimeUtc -gt $new -and", "$false -and").replace(/function StartIt\(\) \{.*\}/, "function StartIt() { }").replace("Start-Sleep 6;", ""));
+const env = Object.assign({}, process.env, { POWERSHELL_TELEMETRY_OPTOUT: "1", DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1", no_proxy: "127.0.0.1", NO_PROXY: "127.0.0.1", FILM_FFMPEG: execFileSync("which", ["ffmpeg"]).toString().trim(), COMPUTERNAME: "TEST PC" });
+const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-File", wrap].concat(args, ["-Home2", H]), { env, stdio: ["ignore", "pipe", "pipe"] }); let o = ""; c.stdout.on("data", (d) => { o += d; }); c.stderr.on("data", (d) => { o += d; }); c.on("close", (code) => r({ code, o })); });
+(async () => {
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  age(IN, 600); age(path.join(IN, "CATH_9104_2026"), 15);                      // arrived 15 minutes ago: not finished
+  const before = walk(IN).map((f) => f + fs.statSync(f).mtimeMs + fs.readFileSync(f).toString("base64")).join();
+  let r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK]); const code = (/code there is\s+([0-9a-f]{6})/.exec(r.o) || [])[1];
+  ok(r.code === 0 && code, "set-up gives a code to allow", r);
+  const cfg = fs.readFileSync(path.join(H, "settings.json"), "utf8"); ok(!/"plain"/.test(cfg), "settings hold no plain key"); 
+  r = await ps(["-Once"]); ok(calls.every((c) => c === "filmPing") && !fs.existsSync(path.join(DISK, "LTMGH cath films", "2026")), "nothing is copied or sent before a person allows it", [r, calls]);
+  ok(post("filmList", {}, "wrong").ok === false && post("filmPc", { code, allow: true }, "wrong").ok === false, "the page needs the edit key");
+  let j = post("filmPc", { code, allow: true }); ok(j.ok && j.pcs.length === 1 && j.pcs[0].ok && j.pcs[0].pc === "TEST PC", "allowed from the app", j);
+  r = await ps(["-Once"]);
+  const D = path.join(DISK, "LTMGH cath films", "2026"), rel = "001/SERIES001/HDNXA000";
+  ok(["CATH_9101_AP-501_2026", "CATH_9102_2026", "CATH_9103_2026", "CATH_9105_2026"].every((c) => fs.readFileSync(path.join(D, c, rel)).equals(fs.readFileSync(path.join(IN, c, rel)))) && fs.existsSync(path.join(D, "CATH_9101_AP-501_2026/001/DICOMDIR")), "whole copies on the hard drive", r);
+  ok(!fs.existsSync(path.join(D, "CATH_9104_2026")), "a case still coming in is left alone");
+  ok(!walk(D).some((f) => /\.part$/.test(f)) && /^[0-9a-f]{64}  001/m.test(fs.readFileSync(path.join(D, "CATH_9102_2026/checksums.txt"), "utf8")), "checksums kept, no half files");
+  j = post("filmList", { fresh: 1 }); const by = (n) => j.films.find((f) => f.name === n) || {};
+  if (!j.films) console.log(j, r);
+  ok(j.films.length === 4, "every study is listed", j.films.map((f) => [f.name, f.st, f.videos]));
+  ok(by("TESTA PATIENT").videos === 2 && by("TESTA PATIENT").runs === 2 && by("RAW SAMPLE").videos === 1 && by("IMPLICIT SAMPLE").videos === 1 && by("CUT SHORT").videos === 0, "a video of every run; none of a damaged film", [j.films, r.o]);
+  ok(by("TESTA PATIENT").st === "linked" && by("TESTA PATIENT").hits.length === 2 && by("TESTA PATIENT").age === "49" && by("TESTA PATIENT").copied, "number and name agree: the CAG and the PTCA", by("TESTA PATIENT"));
+  ok(by("RAW SAMPLE").st === "check" && by("RAW SAMPLE").cand[0].name === "SOMEONE ELSE", "right number, other name: a person decides", by("RAW SAMPLE"));
+  ok(by("IMPLICIT SAMPLE").st === "linked" && by("IMPLICIT SAMPLE").hits[0].no === "9999/2026", "a misread number: found by name, age and day", by("IMPLICIT SAMPLE"));
+  const id = by("TESTA PATIENT").id; ok(links(cag)[0].endsWith("films.html?film=" + id) && links(cag)[1] === "" && links(cag)[2] && links(ptca)[0].endsWith("?film=" + id), "links in the registry", [links(cag), links(ptca)]);
+  const vids = Object.values(sim.allFiles).filter((f) => f._f.mime === "video/mp4"); ok(vids.length === 4 && vids.every((f) => /^CATH_[\w\-]+_run\d\d_\w{4}\.mp4$/.test(f._f.name) && !/TESTA|SAMPLE/i.test(sim.toBuf(f._f.bytes).toString("latin1") + f._f.name)), "no name in a video or its file name", vids.map((f) => f._f.name));
+  j = post("filmGet", { film: id }); const k = j.film.list[0]; ok(k.r === 15 && k.a === 31 && k.b === -3 && k.c === 8 && j.film.list.map((x) => x.n).join() === "1,3", "runs with speed and angles", j.film.list);
+  j = post("filmRun", { film: id, k: k.k }); const mp4 = path.join(DIR, "x.mp4"); fs.writeFileSync(mp4, Buffer.from(j.b64, "base64"));
+  const pr = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", mp4])); ok(pr.streams[0].codec_name === "h264" && pr.streams[0].nb_read_frames === "8" && pr.streams[0].pix_fmt === "yuv420p" && pr.streams[0].r_frame_rate === "15/1", "the video plays: H.264, every frame, right speed", pr.streams[0]);
+  // again: nothing twice; then a new run is added
+  calls.length = 0; r = await ps(["-Once"]); ok(!calls.includes("filmVideo"), "nothing is sent twice", calls);
+  for (let i = 0; i < 3; i++) r = await ps(["-Once"]); ok(/try 3 of 3/.test(fs.readFileSync(path.join(H, "log.txt"), "utf8")), "a damaged film is given up after three tries"); calls.length = 0; await ps(["-Once"]); ok(calls.join() === "filmPing", "and no longer tried", calls);
+  age(path.join(IN, "CATH_9104_2026"), 45); down = true; r = await ps(["-Once"]); ok(r.code === 2, "registry down: tried later", r); down = false;
+  // the drive away: videos go on, the copy follows when it is back
+  fs.renameSync(DISK, DISK + "x"); r = await ps(["-Once"]); j = post("filmList"); ok(by("STILL COMING").videos === 1 && by("STILL COMING").copied === false && j.pcs[0].i.drive === "absent", "without the hard drive the videos still go, and the app is told", [r, j.pcs]);
+  fs.renameSync(DISK + "x", DISK); r = await ps(["-Once"]); ok(fs.existsSync(path.join(D, "CATH_9104_2026", rel)), "copied when the drive is back", r);
+  // something else already under that name on the drive
+  fs.writeFileSync(path.join(D, "CATH_9102_2026", rel), "another file"); fs.rmSync(path.join(H, "done.json")); r = await ps(["-Once"]);
+  ok(fs.readFileSync(path.join(D, "CATH_9102_2026", rel), "utf8") === "another file" && fs.readFileSync(path.join(D, "CATH_9102_2026", rel + " (2)")).equals(fs.readFileSync(path.join(IN, "CATH_9102_2026", rel))), "a different file of that name is never overwritten", r);
+  fs.utimesSync(path.join(IN, "CATH_9104_2026", rel), new Date(), new Date()); calls.length = 0; await ps(["-Once"]); ok(calls.join() === "filmPing", "while a case is coming in, the program keeps still", calls);
+  const lost = walk(IN).map((f) => f + fs.readFileSync(f).toString("base64")); ok(lost.length === 8 && before.length > 0, "the films on the PC are untouched", lost.length);
+  r = await ps(["-Check"]); ok(/The hard drive is .*GB free/.test(r.o) && /The registry answers/.test(r.o) && /Cases with videos: 4/.test(r.o), "Check says how it stands", r);
+  // a person's decision, and the registry changing under it
+  j = post("filmList"); const raw = by("RAW SAMPLE"); ok(!post("filmSet", { film: raw.id, caseId: raw.cand[0].id, caseName: raw.cand[0].name }).ok, "a decision needs a name");
+  let s = post("filmSet", { film: raw.id, caseId: raw.cand[0].id, caseName: raw.cand[0].name, by: "Dr Test" }); ok(s.ok && links(cag)[1].endsWith(raw.id), "linked by hand", [s, links(cag)]);
+  cag.deleteRow(2); post("filmList", { fresh: 1 }); ok(links(cag)[0].endsWith(raw.id) && links(cag).length === 2, "rows moved: every link is still on its own case", links(cag));
+  s = post("filmSet", { film: raw.id, by: "Dr Test" }); ok(links(cag)[0] === "" && post("filmList").films.find((f) => f.id === raw.id).st === "check", "undone");
+  s = post("filmSet", { film: raw.id, none: true, by: "Dr Test" }); ok(post("filmList").films.find((f) => f.id === raw.id).st === "none", "none of them");
+  // saving a case again keeps its link
+  G.handle({ postData: { contents: JSON.stringify({ action: "append", key: "edit", type: "CAG", year: "2026", headers: HC, values: ["03/12/2026", "9999/2026", "IMPLICIT SAMPLE", "61", "M"] }) } });
+  ok(links(cag)[1] && G.listCases().find((c) => c.name === "IMPLICIT SAMPLE").films === links(cag)[1], "a case saved again keeps its link, and the app gets it", links(cag));
+  s = post("filmPc", { code, allow: false }); r = await ps(["-Once"]); ok(post("filmList").pcs.every((p) => !p.ok), "a PC can be sent away", r);
+  srv.close(); fs.rmSync(DIR, { recursive: true, force: true }); console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
+})();
