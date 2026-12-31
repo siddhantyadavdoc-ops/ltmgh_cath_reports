@@ -22,6 +22,13 @@ body{background:var(--paper);color:var(--ink);
 #app.wide{max-width:1560px}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 16px;flex-wrap:wrap;
   border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:14px}
+header{position:relative}
+header:has(.bkbtn:not([hidden])){justify-content:flex-start;align-items:center}
+.bkbtn{display:inline-flex;align-items:center;gap:6px}
+.bkbtn[hidden]{display:none}
+header .bkbtn{min-height:44px;padding:7px 12px}
+@media (max-width:999px){#appnav .bkbtn{display:none}}
+@media (min-width:1000px){body.hasnav header .bkbtn{display:none}#appnav .bkbtn{border:1px solid var(--hair);margin:0 0 14px;flex:none}}
 header h1{margin:0;font-size:17px;letter-spacing:-.01em}
 header p{margin:2px 0 0;font-size:12px;color:var(--steel)}
 header nav{display:flex;gap:6px;flex-wrap:wrap}
@@ -1615,7 +1622,7 @@ function wordChanges(R, values) {
 /* ============================================================
    State, storage and the shared sheet
    ============================================================ */
-const APP_VERSION = "13.81";          // one release with the CAG · PTCA scanner: index.html, echo.html, Code.gs and Echo.gs
+const APP_VERSION = "13.82";          // one release with the CAG · PTCA scanner: index.html, echo.html, Code.gs and Echo.gs
 const LS_CATH = "cag2.config.gemini.v2";   // the CAG · PTCA scanner's settings: the same sheet URL, edit key and name
 const LS_CFG = "echo.cfg.v1", LS_DRAFTS = "echo.drafts.v1", LS_SHARED = "echo.shared.v1";
 const IMG_SIZES = [{ px: 2200, label: "High — 2200 px" }, { px: 1800, label: "Standard — 1800 px" }, { px: 1400, label: "Economy — 1400 px" }];
@@ -2407,7 +2414,7 @@ function navHtml() {
   const cath = items.filter(function (x) { return x.href; }), echo = items.filter(function (x) { return !x.href; });
   const main = items.filter(function (x) { return x.main; }), rest = items.filter(function (x) { return !x.main; });
   const moreOn = rest.some(function (x) { return x.on; });
-  return '<div class="navbrand"><b>CAG · PTCA · Echo</b><span>Cardiology · LTMGH, Sion</span></div>' +
+  return bkBtn("navi navpc") + '<div class="navbrand"><b>CAG · PTCA · Echo</b><span>Cardiology · LTMGH, Sion</span></div>' +
     cath.map(function (x) { return one(x, "navi navpc", x.t); }).join("") +
     '<div class="navsec navpc">Echo</div>' + echo.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
     main.map(function (x) { return one(x, "navph", x.s); }).join("") +
@@ -2656,8 +2663,9 @@ function render() {
   // a list that refreshes itself must not take the cursor out of the search box someone is typing in
   const act = document.activeElement;
   const keep = act && (act.id === "homeQ" || act.id === "regQ") ? { id: act.id, a: act.selectionStart, b: act.selectionEnd } : null;
+  bkMark();
   navPaint();
-  app.innerHTML = '<header><div><h1>Echo Report Scanner</h1><p>Department of Cardiology · LTMGH, Sion</p></div>' + (S.cfg.sheetUrl ? "" : '<nav>' +
+  app.innerHTML = '<header>' + bkBtn("b") + '<div><h1>Echo Report Scanner</h1><p>Department of Cardiology · LTMGH, Sion</p></div>' + (S.cfg.sheetUrl ? "" : '<nav>' +
     nav("home", "Scans", "goHome()") + nav("settings", "Settings", "go('settings')") + "</nav>") +
     '</header><div id="crashbox" class="warn err" style="display:none;white-space:pre-wrap"></div><div id="banners">' + bannersHtml() + "</div>" + body;
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
@@ -2880,7 +2888,7 @@ function barHtml() {
     : !c.saved ? (c.caseId ? (dirty ? "Changed — not saved yet." : "Not saved yet — check it against the sheet, then save.") : "Not saved yet.")
     : dirty ? "Changed since it was saved." : "Saved in the registry.";
   if (!can) state += " (Add the edit key in Settings to save.)";
-  let b = '<button class="b" onclick="' + (c.source === "scan" ? "goHome()" : "openReports()") + '">← Back</button>';
+  let b = '<button class="b" onclick="' + (c.source === "scan" ? "goHome()" : "openReports()") + '">' + (c.source === "scan" ? "Back to echo scans" : "Back to reports") + "</button>";
   if (c.caseId && !c.saved) b += '<button class="b" onclick="saveDraft()" ' + (busy || !can ? "disabled" : "") + ">Save draft</button>";
   if (!c.saved || dirty) {
     b += '<button class="b go" onclick="saveReport(true)" ' + (busy || !can ? "disabled" : "") + ">Save & download Word</button>" +
@@ -3084,14 +3092,134 @@ function viewSettings() {
   return out;
 }
 function viewLog() {
-  return '<div class="card"><div class="cardhead"><b>Problem log (this device, this session)</b><button class="b sm" onclick="go(\'settings\')">Back</button></div>' +
+  return '<div class="card"><div class="cardhead"><b>Problem log (this device, this session)</b></div>' +
     (S.log.length ? S.log.slice().reverse().map(function (l) { return '<p class="hint"><b>' + esc(l.t) + " · " + esc(l.what) + "</b> — " + esc(l.detail) + "</p>"; }).join("") : '<p class="hint">Nothing has gone wrong.</p>') + "</div>";
 }
+
+/* ============================================================
+   14.21 — Back on every screen
+   ============================================================
+   Every redraw calls bkMark(), which asks bkWhere() what is on the screen. A new place becomes an entry of the
+   browser's own history, so the Back button, the phone's Back and the swipe all do the same thing. An entry holds
+   only what is needed to open the place again (bkGo); BK.mem adds the scroll and the open case while the page lives.
+   A place marked `sub` (an opened case, a bill being checked) that closes onto the page it came from steps back
+   instead of adding an entry, so Back never reopens what was just closed. */
+const BK = { on: false, i: 0, w: null, prev: "", mem: {}, cur: null, hold: 0, wait: 0, repl: false };
+function bkSt(w) { return { bk: BK.i, w: w, prev: BK.prev }; }
+function bkSet(fn, w) { try { history[fn](bkSt(w), ""); } catch (e) {} }
+function bkMark() {
+  if (!BK.on || BK.hold || BK.wait) return;
+  const w = bkWhere(); if (!w) return;
+  if (!BK.w || BK.repl) { BK.repl = false; BK.w = w; BK.cur = bkKeep(); bkSet("replaceState", w); }
+  else if (w.k === BK.w.k) { BK.w = w; BK.cur = bkKeep(); }
+  else if (BK.w.sub && BK.i > 0 && w.k === BK.prev) {
+    BK.w = w;                       // closed: one step back, and the page stays as it is drawn now
+    BK.wait = setTimeout(function () { BK.wait = 0; bkMark(); bkPaint(); }, 1500);
+    try { history.back(); } catch (e) {}
+  } else {
+    BK.mem[BK.i] = Object.assign({}, BK.cur, { y: window.scrollY });
+    BK.prev = BK.w.k; BK.i++; BK.w = w; BK.cur = bkKeep();
+    bkSet("pushState", w);
+  }
+  bkPaint();
+}
+/* opened from another page of the app (echo, ECG, films) in this tab */
+function bkFromPage() {
+  if (window.navigation && "canGoBack" in window.navigation) return window.navigation.canGoBack;
+  try { const r = new URL(document.referrer); return r.origin === location.origin && r.pathname !== location.pathname && history.length > 1; } catch (e) { return false; }
+}
+/* opened by a link in a tab of its own: Back closes it, and the page it came from is still open */
+function bkOwnTab() { try { return history.length === 1 && new URL(document.referrer).origin === location.origin; } catch (e) { return false; } }
+function bkCan() { return !!BK.w && (BK.i > 0 || bkFromPage() || bkOwnTab() || BK.w.k !== bkHomeKey()); }
+function bkBtn(cls) {
+  return `<button type="button" class="${cls} bkbtn" onclick="bkBack()"${bkCan() ? "" : " hidden"}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>Back</span></button>`;
+}
+function bkPaint() { const no = !bkCan(); document.querySelectorAll(".bkbtn").forEach(function (b) { b.hidden = no; }); }
+function bkBack() {
+  if (BK.wait) return;
+  if (BK.i > 0) { history.back(); return; }
+  if (!bkLeaveOk()) return;
+  if (bkFromPage()) { history.back(); return; }
+  const home = function () { BK.repl = true; bkHome(); BK.repl = false; };
+  if (bkOwnTab()) { window.close(); setTimeout(home, 250); } else home();
+}
+/* a page opened by a link is the first place, not the list it is found through */
+async function bkOpen(fn) {
+  const n = BK.hold = (BK.n = (BK.n || 0) + 1);
+  try { await fn(); } catch (e) { console.error(e); }
+  if (BK.hold === n) { BK.hold = 0; BK.repl = true; bkMark(); }
+}
+async function bkShow(w, m) {
+  const n = BK.hold = (BK.n = (BK.n || 0) + 1);
+  try { await bkGo(w, m); } catch (e) { console.error(e); }
+  if (BK.hold !== n) return;                      // Back was pressed again meanwhile
+  BK.hold = 0;
+  const now = bkWhere(), same = now && now.k === w.k;
+  if (now) { BK.w = now; BK.cur = bkKeep(); if (!same) bkSet("replaceState", now); }   // the place is gone: the page shown takes its entry
+  bkPaint();
+  if (same) window.scrollTo(0, m.y || 0);
+}
+window.addEventListener("popstate", function (e) {
+  if (!BK.on) return;
+  const st = e.state, mine = !!(st && st.w);
+  if (BK.wait) {
+    clearTimeout(BK.wait); BK.wait = 0;
+    if (mine) { BK.i = st.bk; BK.prev = st.prev; BK.w = st.w; } else bkSet("replaceState", BK.w);
+    bkMark(); bkPaint(); return;
+  }
+  if (!mine) { bkSet("replaceState", BK.w); return; }       // the leftover entry of a closed photo
+  if (st.bk === BK.i && st.w.k === BK.w.k) return;           // a photo or the camera was closed
+  const back = BK.i - st.bk;
+  if (back > 0 && bkCloseTop()) { history.go(back); return; }
+  if (back && !bkLeaveOk()) { history.go(back); return; }
+  BK.mem[BK.i] = Object.assign({}, BK.cur, { y: window.scrollY });
+  BK.i = st.bk; BK.prev = st.prev; BK.w = st.w;
+  bkShow(st.w, BK.mem[BK.i] || {});
+});
+document.addEventListener("input", function () { if (BK.on && !BK.hold && !BK.wait) BK.cur = bkKeep(); });
+/* the first page: where the person was, when they come back from another page; otherwise the usual one */
+function bkStart(usual) {
+  const st = history.state, nav = ((performance.getEntriesByType ? performance.getEntriesByType("navigation") : []) || [])[0];
+  try { history.scrollRestoration = "manual"; } catch (e) {}
+  BK.on = true;
+  if (st && st.w) { BK.i = st.bk; BK.prev = st.prev; }
+  if (st && st.w && nav && nav.type === "back_forward") { BK.w = st.w; bkShow(st.w, {}); }
+  else { BK.repl = true; usual(); }
+}
+/* ---- the places of this page ---- */
+function bkWhere() {
+  const s = S.step, c = S.cur;
+  if (s === "review" && c) {
+    const b = c.bk || (c.bk = c.source === "scan" ? { id: c.caseId } : c.source === "new" ? { hand: 1 } : { no: String(c.R.echoNo || "") });
+    return { k: "review:" + (b.id || b.no || "new"), go: "review", b: b, sub: true };
+  }
+  return { k: s || "home", go: s || "home", sub: s === "log" };
+}
+function bkKeep() { return {}; }
+async function bkGo(w) {
+  S.navMore = false; S.cur = null;
+  if (w.go === "review") {
+    if (w.b.id) { S.step = "home"; render(); loadHome(false); await openCase(w.b.id); return; }
+    S.step = "reports"; render(); if (!S.reg.list) loadReports();
+    if (w.b.no) await openReport(w.b.no);
+    return;
+  }
+  if (w.go === "reports") openReports();
+  else if (w.go === "costs") openCosts();
+  else if (w.go === "accuracy") openAccuracy();
+  else if (w.go === "training") openTraining();
+  else if (w.go === "home") goHome();
+  else { S.step = w.go; render(); }
+}
+function bkLeaveOk() { return leaveOk(); }
+function bkHome() { goHome(); }
+function bkHomeKey() { return "home"; }
+function bkCloseTop() { return false; }
 
 /* ---------------- start ---------------- */
 window.addEventListener("DOMContentLoaded", function () {
   loadLocal();
-  if (S.step === "reports") openReports(); else { render(); loadHome(false); }
+  bkStart(function () { if (S.step === "reports") openReports(); else { render(); loadHome(false); } });
   setTimeout(function () { loadShared(false); }, 1500);
   // the lists keep themselves fresh while the front screen is showing
   setInterval(function () { if (S.step === "home" && !document.hidden && !S.home.busy && !S.home.running && !S.home.opening && S.cfg.sheetUrl) loadHome(true); }, 60000);

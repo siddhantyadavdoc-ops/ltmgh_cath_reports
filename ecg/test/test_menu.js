@@ -47,7 +47,9 @@ async function run(cfg, answers) {
   const w = r.w; w.S.D = w.S.D || {};
   w.S.edit = { obj: w.S.D, ptype: "CAG", source: "shared", label: "X", sheetOrig: { id: "CAG 2026!2" }, localOrig: {}, savedAt: "", note: "", warn: "", sheetMsg: "", other: null };
   w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "https://x.test/ecg.html?case=CAG%202026!2" }];
-  ok(/href="ecg\.html\?case=CAG%202026!2"/.test(w.editBanner()), "edit banner has the ECG button");
+  // 14.21: the ECG is in the row "This patient" on the report (nav/test/test_patient_page.js), not a second time in the banner
+  w.eval(require("fs").readFileSync(require("path").join(__dirname, "../../site/patient.js"), "utf8") + ";window.PATIENT=PATIENT");
+  ok(!/ecg\.html/.test(w.editBanner()) && /id="ptCase"/.test(w.eval('ptRow({ name: "TEST NAME", cagNo: "9101/2026" }, "CAG")')), "the ECG is in the patient's row, not in the banner too");
   w.S.shared.cases = [{ id: "CAG 2026!2", ecg: "" }];
   ok(!/ecg\.html/.test(w.editBanner()), "no ECG button for a case without one");
   console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

@@ -20,6 +20,15 @@ The PC holds no edit key: it has its own token, allowed once on the Films page b
 Films are matched afresh from the registry whenever it changes: cath number AND name must agree, or the same name and age within a day of the procedure; the rest wait under "To check". The case's "Films" column links to `site/films.html?film=<id>`, which names the film, not the row.
 Tests (made-up films): `PWSH=/path/to/pwsh node films/test/test_films.js` (python3 with pydicom and numpy, ffmpeg) and `NODE_PATH=$(npm root -g) VP9=1 node films/test/test_page.js`.
 
+## Back button and one patient's links (14.21)
+Back is on every screen, and the phone's or browser's own Back does the same. `BK` in `site/index.html` (and a copy in `site/echo.html`) puts each place into the browser's history when a page is drawn (`bkMark`, `bkWhere`); going back draws that place again. A photo or full-screen sheet closes first; a saved case with unsaved changes asks; an inbox case keeps its draft. A page in its own tab closes, the page it came from is beside it.
+
+"This patient" is one row of links, the same on the report, billing, ECG and film screens (`site/patient.js`): reports, ECG, cath video, billing, utilization sheet, diagram. `apps-script/Patient.gs` (`?app=patient`, edit key needed) finds them: the number and the name must agree, and a film waiting "To check" or an ECG that fits several patients is not offered. It works for a report not saved yet. A random audit shows no report links. `index.html#case=TYPE|number|id` and `#bill=number` open a report or a bill.
+
+In the registry sheet the patient's name links to that row's film (`nameLinks_` in Films.gs, written whenever films are matched; the cell's text does not change). The Films column still has the same link.
+
+Tests (made-up patients): `node nav/test/test_patient_gs.js`; with `NODE_PATH=$(npm root -g)`: `node nav/test/test_back.js`, `node nav/test/test_patient_page.js` (`ONLY=phone`, `computer` or `keys` for a part).
+
 ## Corrected Word files (14.14)
 Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). The same button is inside every opened report. Every file read back keeps its whole text in the case's row (`Word report text`); wording no field holds is also listed in `Word wording without a field`. `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
 A change goes into a field only when printing the report again with it gives the resident's own sentence; otherwise the file's text is kept in the row's "Word report text". No Gemini.

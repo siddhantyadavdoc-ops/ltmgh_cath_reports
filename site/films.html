@@ -40,13 +40,14 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 </head>
 <body>
 <div id="app">
-<header><h1 id="title">Films</h1><nav class="row"><a class="btn" id="allLink" href="films.html" hidden>All films</a><a class="btn" href="index.html">Back to the app</a></nav></header>
+<header><button id="pgBack">← Back</button><h1 id="title" style="flex:1">Films</h1><nav class="row"><a class="btn" id="allLink" href="films.html" hidden>All films</a></nav></header>
 <div id="msg" class="card" role="status"></div>
 <main id="main"></main>
 </div>
+<script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.20", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
+const APP_VERSION = "14.21", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}
@@ -64,6 +65,8 @@ async function api(action, more, ms) {
   let j; try { j = JSON.parse(text); } catch (e) { throw new Error("The registry's script does not have the films part yet."); }
   if (!j.ok) throw new Error(j.error || "The registry refused."); return j;
 }
+
+$("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else if (history.length > 1) history.back(); else location.href = "index.html"; };   // 14.21
 
 /* ---------- one case's films ---------- */
 let F = null, cur = -1, want = 0, asking = 0; const got = new Map();
@@ -170,7 +173,8 @@ async function showFilm() {
   $("main").innerHTML = `<div class="card who"><div class="row between"><div>
       ${named ? `<b>${person(named)}</b><div class="soft">${f.hits.map((c) => esc(c.type + " " + c.no)).join(", ")}, ${esc(day(f.date))}</div>` : `<b>${person(f)}</b><div class="warn">Not linked to a case${f.st === "check" ? ". Someone needs to confirm it under All films, To check" : ""}</div>`}
       <div class="small soft">Name on the film: ${person(f)}${f.n ? ", cath no. " + esc(f.n) : ""}</div></div>
-      ${F.other.length ? `<div class="row"><span class="small soft">Same patient:</span>${F.other.map((o) => `<a class="btn" href="films.html?film=${esc(o.id)}">${esc(day(o.date))}${o.ap ? ", AP " + esc(o.ap) : ""}</a>`).join("")}</div>` : ""}</div></div>
+      ${F.other.length && !named ? `<div class="row"><span class="small soft">Same patient:</span>${F.other.map((o) => `<a class="btn" href="films.html?film=${esc(o.id)}">${esc(day(o.date))}${o.ap ? ", AP " + esc(o.ap) : ""}</a>`).join("")}</div>` : ""}</div></div>
+    ${named && window.PATIENT ? PATIENT.slot("ptFilm", { film: FILM }) : ""}
     <div id="wait" class="card" role="status" hidden></div>
     ${f.list.length ? `<div class="view"><div><div class="stage"><video id="vid" loop muted playsinline></video><p id="over"></p></div>
       <div class="row" style="margin-top:8px"><button id="prev" aria-label="Previous run">Previous</button><button id="pp" class="main" style="min-width:84px;justify-content:center">Play</button><button id="next" aria-label="Next run">Next</button>
@@ -180,6 +184,7 @@ async function showFilm() {
     <div class="card" style="margin-top:12px"><h2>Download videos</h2><div class="picks">${f.list.map((r) => `<label><input type="checkbox" aria-label="Shoot ${r.n}, ${kind(r)}">${r.n}</label>`).join("")}</div>
       <div class="row"><button id="dlSome">Download selected</button><button id="dlAll">Download all</button><button id="dlSave" class="main" hidden></button></div><p id="dlSay" class="small soft" role="status" style="margin:8px 0 0">Tick the shoots you want, or take them all. The files carry the patient's name and the shoot's number.</p></div>` : `<div class="card">This case folder holds no moving films.</div>`}
     <p class="small soft">These are small videos for viewing, kept for the 30 newest cases and for 7 days after an older case is opened. The full-quality originals are on the Cath lab PC${f.copied ? " and on its hard drive" : ""}, folder ${esc(f.folder)}.</p>`;
+  if (named && window.PATIENT) PATIENT.fill("ptFilm", CFG, { film: FILM }, { film: FILM, bill: !!String(CFG.techKey || "").trim() });   // 14.21
   if (!f.list.length) return;
   const v = $("vid");
   document.querySelectorAll(".runs button").forEach((b) => { b.onclick = () => play(Number(b.dataset.i)); });

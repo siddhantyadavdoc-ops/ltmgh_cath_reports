@@ -112,11 +112,11 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <body>
 <div id="app">
 <header>
-  <div><h1>ECG scans</h1><p>Every ECG from the ICU and ward machines · v<span id="ver"></span></p></div>
+  <button class="alt" id="pgBack">← Back</button>
+  <div style="flex:1 1 200px"><h1>ECG scans</h1><p>Every ECG from the ICU and ward machines · v<span id="ver"></span></p></div>
   <div class="acts">
     <button id="upNow">Upload new ECGs</button>
     <button class="alt" id="upPdf">Upload PDFs</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none">
-    <a href="index.html">← Scanner</a>
   </div>
 </header>
 <div id="alerts"></div>
@@ -130,6 +130,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 </div>
 <section id="viewer" class="card" style="display:none">
   <h3 id="vTitle">ECG</h3>
+  <div id="vPt"></div>
   <div class="tabs" id="vTabs"></div>
   <div class="meta" id="vMeta"></div>
   <canvas id="vCanvas" width="1130" height="830"></canvas>
@@ -187,9 +188,10 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 </div></details>
 </div>
 <script src="ecg_decode.js"></script>
+<script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.16";
+const APP_VERSION = "14.21";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -199,7 +201,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</
 
 /* ---------- settings: the scanner's own ---------- */
 function loadCfg() {
-  try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; S.url = c.sheetUrl || ""; S.key = c.editKey || ""; } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; S.url = c.sheetUrl || ""; S.key = c.editKey || ""; S.tech = String(c.techKey || "").trim(); } catch (e) {}
   $("url").value = S.url; $("key").value = S.key;
   $("cfgState").textContent = S.url ? "using the scanner's settings" : "not set — enter the sheet's web-app URL and edit key";
   if (!S.url) $("cfgBox").open = true;
@@ -886,8 +888,11 @@ function showEcgs(rows, first, title) {
   $("vTitle").textContent = title || "ECG";
   $("vTabs").innerHTML = rows.length > 1 ? rows.map((r, i) => '<button class="alt small" data-s="' + esc(r.sha1) + '">' + esc(String(r.recorded || ("ECG " + (i + 1))).slice(0, 16)) + "</button>").join("") : "";
   $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => showWave(b.dataset.s); });
+  // 14.21: the same patient's reports, cath video and billing
+  if (S.url && S.key && window.PATIENT) { const q = { ecg: first || rows[0].sha1 }, cfg = { sheetUrl: S.url, editKey: S.key }, o = { ecg: true, bill: !!S.tech };
+    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o).then((r) => { if (r && !r.cases.length && $("ptEcg") && $("ptEcg").dataset.q === JSON.stringify(q)) $("ptEcg").hidden = true; }); }
   showWave(first || rows[0].sha1);
-  try { $("viewer").scrollIntoView(); } catch (e) {}
+  try { $("viewer").style.scrollMarginTop = document.querySelector("header").offsetHeight + 8 + "px"; $("viewer").scrollIntoView(); } catch (e) {}
 }
 $("vClose").onclick = () => { $("viewer").style.display = "none"; };
 /* ---------- 14.16 · a saved ECG carries the patient's name, the ECG's date and time, the IPD/OPD number and the cath number,
@@ -963,7 +968,7 @@ $("vPdf").onclick = async () => {
   $("vPdf").disabled = false;
 };
 async function openFromAddress() {
-  const q = new URLSearchParams(location.search), cs = q.get("case"), sh = q.get("sha");
+  const q = new URLSearchParams(location.search), cs = q.get("case"), sh = q.get("sha"), some = (q.get("ecgs") || "").split(",").filter((x) => /^[0-9a-f]{40}$/i.test(x));
   if (!S.url) return;
   try {
     if (cs) {
@@ -975,10 +980,14 @@ async function openFromAddress() {
       }
       if (!r.rows.length) { $("viewer").style.display = "block"; $("vTitle").textContent = "ECG for " + cs; $("vNote").textContent = "No ECG is matched to this case yet."; return; }
       showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || cs));
+    } else if (some.length) {
+      const r = await api("ecgForCase", { sha1s: some }); if (!r.rows.length) throw new Error("These ECGs are no longer stored.");
+      showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || "this patient"));
     } else if (sh) showEcgs([{ sha1: sh }], sh, "ECG");
   } catch (e) { $("viewer").style.display = "block"; $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
 }
 
+$("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else if (history.length > 1) history.back(); else location.href = "index.html"; };   // 14.21
 pageAlert(); setTimeout(checkPc, 300);
 loadCfg(); offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
 if (new URLSearchParams(location.search).get("upload")) setTimeout(() => uploadNow(false), 600);

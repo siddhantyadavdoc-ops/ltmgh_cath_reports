@@ -146,9 +146,9 @@ var FILMS = (function () {
   function ageOk_(a, b, by) { a = parseInt(a, 10); b = parseInt(b, 10); return a > 0 && b > 0 ? Math.abs(a - b) <= by : null; }
 
   /* ---------- the registry's cases, and which films are theirs ---------- */
-  function cases_() {
-    return listCases().map(function (c) {
-      var ty = /^(?:CAG|PTCA) (\d{4})!/.exec(c.id), y = ty ? ty[1] : "", num = null, cag = cagParse_(c.cagNo), m;
+  function cases_(list) {
+    return (list || listCases()).map(function (c) {
+      var ty = /^(?:CAG|PTCA) (\d{4})!/.exec(c.id), y = ty ? ty[1] : c.year || "", num = null, cag = cagParse_(c.cagNo), m;
       if (c.ptype === "PTCA") { if ((m = /^\s*(\d{1,5})\s*\W?\s*AP/i.exec(String(c.ptcaNo || "")))) num = { n: String(Number(m[1])), y: y }; }
       else if (cag) num = { n: cag.n, y: cag.y || y };
       return { id: c.id, type: c.ptype, name: c.name, w: words_(c.name), age: c.age, sex: c.sex, no: c.ptype === "PTCA" ? c.ptcaNo || c.cagNo : c.cagNo, date: c.date, day: day_(c.date), num: num, cag: cag ? cag.n + "/" + (cag.y || y) : "" };
@@ -179,12 +179,27 @@ var FILMS = (function () {
     var cand = uniq(doubt.concat(close.map(function (x) { return x.c; })));
     return cand.length ? { st: "check", hits: [], cand: cand.slice(0, 6) } : { st: "no case yet", hits: [], cand: [] };
   }
-  function all_(R) {
-    var cs = cases_(), byNum = {}, byDay = {};
+  function all_(R, list) {
+    var cs = cases_(list), byNum = {}, byDay = {};
     cs.forEach(function (c) { if (c.num) (byNum[c.num.y + "|" + c.num.n] = byNum[c.num.y + "|" + c.num.n] || []).push(c); if (c.day) (byDay[c.day] = byDay[c.day] || []).push(c); });
     return { cases: cs, films: R.v.map(function (r) { var f = film_(r); f.m = decide_(f, byNum, byDay); return f; }) };
   }
 
+  /* 14.21: in the registry, a click on the patient's name offers the film (the Films column is the last of 150). The link sits
+     on the text as a format: the cell's value, which everything here reads, stays the plain name. A saved row loses
+     it, so what each name links to is looked at, not remembered. Other people's links are left alone. */
+  function nameLinks_(want) {
+    var left = 400;
+    regSheets().forEach(function (e) {
+      var sh = e.sh, n = sh.getLastRow() - 1, col = headersOf(sh).indexOf("Name") + 1; if (n < 1 || e.legacy || !col) return;
+      sh.getRange(2, col, n, 1).getRichTextValues().forEach(function (r, i) {
+        var rt = r[0], text = rt ? rt.getText() : ""; if (!text || left < 1) return;
+        var w = want[sh.getName() + "!" + (i + 2)], url = w ? link_(w.id) : "", has = rt.getLinkUrl() || "";
+        if (has === url || (has && has.indexOf("/films.html?film=") < 0)) return;
+        sh.getRange(i + 2, col).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(text).setLinkUrl(url || null).build()); left--;
+      });
+    });
+  }
   /* writes Status and Case in the tab, and the link on each case's own row; only when something changed */
   function link_(id) { return (props_().getProperty("FILM_VIEW_URL") || "https://ltmghcathreportsv13.netlify.app/films.html") + "?film=" + id; }
   function relink_(force) {
@@ -212,6 +227,7 @@ var FILMS = (function () {
         if (st.some(function (x, i) { return x[0] !== String(R.v[i][C.Status]) || x[1] !== String(R.v[i][C.Case]); })) R.sh.getRange(2, C.Status + 1, st.length, 2).setNumberFormat("@").setValues(st);
       }
       if (wrote) dataGenBump_();
+      try { nameLinks_(want); } catch (e) { /* only a shortcut: the Films column has the same link */ }
       SpreadsheetApp.flush();
       cache.put("FILM_LINKED", gen_() + "|" + dataStamp_(), 21600);
       return true;
@@ -372,6 +388,34 @@ var FILMS = (function () {
     var other = A.films.filter(function (x) { return x.id !== id && x.m.hits.some(function (c) { return mine[c.id]; }); }).sort(function (a, b) { return a.day - b.day; });
     return { film: Object.assign(view_(f), { list: f.runs.map(function (x) { return { k: x.k, n: x.n, d: x.d, a: x.a, b: x.b, c: x.c, r: x.r, ok: !!x.f, e: x.f ? "" : x.e || "", kb: Math.round((x.z || 0) / 1024) }; }) }), other: other.map(view_) };
   }
+  /* 14.21: one patient's cases and films, for Patient.gs. q: a film, a registry row, or a case as typed (saved or not).
+     named: for an ECG, whether its name fits the case its row number points at (rows move) */
+  function person(q, list, named) {
+    var A = all_(rows_(), list), me = null, start = [], mine = {}, extra = {}, full = {};
+    list.forEach(function (c) { full[c.id] = c; });
+    if (q.film) { var f0 = A.films.filter(function (x) { return x.id === id_(q.film); })[0]; start = f0 ? f0.m.hits : []; }
+    else if (q.caseId) start = A.cases.filter(function (c) { return c.id === String(q.caseId) && (!named || named(c.name)); });
+    else {
+      var s = function (k, n) { return str_(q[k], n || 40); }, d = day_(q.date), no = s("ptcaNo");
+      if (/^\d{1,5}$/.test(no)) no += " AP";                                    // the cath number alone
+      me = cases_([{ id: "", ptype: q.type === "PTCA" ? "PTCA" : "CAG", year: String(new Date(d || Date.now()).getUTCFullYear()), name: s("name", 80), cagNo: s("cagNo"), ptcaNo: no, age: s("age", 8), sex: s("sex", 8), date: s("date") }])[0];
+      me.ipd = s("ipd"); me.day = d;
+      if (me.w.length) start = A.cases.filter(function (c) {
+        var a = alike_(me.w, c.w), num = me.num && c.num && me.num.n === c.num.n && me.num.y === c.num.y, by = me.cag && c.cag === me.cag;
+        return (num || by) && (a >= 0.7 || (a >= 0.55 && ageOk_(me.age, c.age, 2)));
+      });
+    }
+    var cags = {}; start.forEach(function (c) { mine[c.id] = c; if (c.cag) cags[c.cag] = c; });
+    A.cases.forEach(function (c) { if (c.cag && cags[c.cag] && alike_(c.w, cags[c.cag].w) >= 0.55) mine[c.id] = c; });
+    if (me && me.w.length) {                                                      // not saved yet: a film that fits no saved case may be this one's
+      var bn = {}, bd = {}; if (me.num) bn[me.num.y + "|" + me.num.n] = [me]; if (me.day) bd[me.day] = [me];
+      A.films.forEach(function (f) { if (f.m.st === "no case yet" && decide_(f, bn, bd).st === "linked") extra[f.id] = 1; });
+    }
+    var films = A.films.filter(function (f) { return f.runs.length && (extra[f.id] || (f.m.st === "linked" && f.m.hits.some(function (c) { return mine[c.id]; }))); }).sort(function (a, b) { return a.day - b.day; });
+    return { me: me,
+      cases: Object.keys(mine).map(function (k) { return mine[k]; }).sort(function (a, b) { return a.day - b.day; }).map(function (c) { var r = full[c.id]; return Object.assign(info_(c), { cagNo: r.cagNo, ptcaNo: r.ptcaNo, util: r.util, diagram: r.diagram, planned: /planned/i.test(r.caseStatus) }); }),
+      films: films.map(function (f) { return { id: f.id, date: f.date, runs: f.runs.length, videos: f.videos }; }) };
+  }
   /* the case was opened: its videos are kept, and what is missing is asked of the PC */
   function ask_(req) {
     var id = id_(req.film), now = Date.now(), miss = alone_(function () {
@@ -417,7 +461,7 @@ var FILMS = (function () {
       return out({ ok: false, error: "unknown films action " + a });
     } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
   }
-  return { handle: handle, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
+  return { handle: handle, person: person, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
 })();
 function filmRoute_(e) { return !!(e && e.parameter && e.parameter.app === "films"); }
 function filmHandle_(e) { return FILMS.handle(e); }
