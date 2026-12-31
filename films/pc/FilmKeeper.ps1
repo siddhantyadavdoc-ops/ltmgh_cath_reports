@@ -25,7 +25,9 @@ public static class FilmTool {
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
   [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr h, uint c);
   // lowest priority for the processor and the disk: the angiography programs go first
-  public static void Quiet() { try { SetPriorityClass(GetCurrentProcess(), 0x00100000); } catch { } }
+  [DllImport("ntdll.dll")] static extern int NtSetInformationProcess(IntPtr h, int what, ref int value, int size);
+  // lowest processor priority, low disk priority. Not Windows' background mode: that holds the program at 32 MB of memory, and every round began minutes late
+  public static int Quiet() { int low = 1, r = -1; try { SetPriorityClass(GetCurrentProcess(), 0x40); r = NtSetInformationProcess(GetCurrentProcess(), 33, ref low, 4); } catch { } return r; }
   static FileStream Open(string p) { return new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan); }
   static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
   // how much is in a folder and when it last changed
@@ -392,7 +394,7 @@ $state = LoadState
 if ($Once) { try { [void](Pass $cfg $state); exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
 $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
 try { if (-not $mutex.WaitOne(15000)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
-[FilmTool]::Quiet()
+[void][FilmTool]::Quiet()
 [IO.File]::WriteAllText($PidFile, "$PID"); Log "Started"
 $last = ""
 while ($true) {
