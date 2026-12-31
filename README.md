@@ -11,3 +11,18 @@ The ICU PC's receiver (ecg_win) decodes the EDAN ECG PDFs into `C:\ECG\outbox`; 
 Each new ECG goes to Drive ("ECG scans/<day>/pdf", "ECG data/<day>") and one row of the "ECG" tab, with its ST levels, and is matched to a registry case
 (name words + time window; waiting ECGs are retried and expire after 21 days). Tests: `ecg/test/` (`test_ecg_gs.js`, `test_page.js SRC`, `test_st.js DIR REF.csv`).
 Patient-identifiable data: Drive folders stay private to the department; hospital approval first.
+
+## Corrected Word files (14.14)
+Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). The same button is inside every opened report. Every file read back keeps its whole text in the case's row (`Word report text`); wording no field holds is also listed in `Word wording without a field`. `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
+A change goes into a field only when printing the report again with it gives the resident's own sentence; otherwise the file's text is kept in the row's "Word report text". No Gemini.
+Before comparing, a sentence broken in two with Enter is joined again (`wcGlue`); of a sentence with several changes, the values that can be read for certain go into their fields and the rest stays as wording (`wcPart`, `wcFits`); a value is taken out only when its words are gone from the whole file; CAG findings typed into a PTCA report go under their artery. Numbers match however they were typed (`wcNoKey`).
+Tests (made-up cases): `NODE_PATH=$(npm root -g) node word/test/test_word.js` (needs playwright) and `node word/test/test_word_gs.js`.
+
+Numbers and dates are stored in the registry's own form however they were typed (`wcTidy`); a date far back or after the file was saved, and a file that gives two different numbers, wait for a person. A file whose text the row already holds is never taken a second time, under whatever name it comes back, so later corrections in the app stay. A file prepared outside the app may carry `ok="1"` (checked; saves without a tick) or `hold="reason"` (always needs a tick) in its inside stamp.
+`word/watcher/` is the program for the typing PCs (Windows PowerShell 5.1, nothing to install; `READ ME.txt` there). It sends reports saved again in Word to the sheet's "Word files" tab and the private Drive folder "Corrected Word files". Any app open with the edit key reads them (`wcAuto`), saves them and holds for a person only a number another case has, a value going back, an older file, files from before 14.14 and an uncertain match.
+
+The printed report carries no marks. The resident makes their own name bold at the foot of the report once they have checked it, and the changes are recorded under that name (`wcSigned`); a bold name with nothing changed counts as checked. What waits for a person is in the last tab of the inbox, "To check: Word file changes". A report with no name in bold goes in as "No name in bold".
+
+Changes in the app bear the name set in Settings. A device with the edit key and no real name can only view: the name box stands on every page (`nameLock`), an opened report is locked, and `sheetApi` refuses the writes in `NAME_WRITES`.
+
+Every change keeps the typed value: `_word.log` in the case, a list and a history for each field in the opened report (`wcHistHtml`, `wcPaint`; the scan and the typist come from `_typ`, noted at each save), a *, colour and note on the registry cell (yellow Word, blue changed in the app) (`wordMarks_`, the value itself stays clean), and one line in the "Word changes" tab (`wordLedger_`). A stent that came in by itself says "check against the sticker" until a person confirms it. Tests: `word/test/` (`test_watcher.js` needs PowerShell 7, `PWSH=`).
