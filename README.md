@@ -13,6 +13,12 @@ Each new ECG goes to Drive ("ECG scans/<day>/pdf", "ECG data/<day>") and one row
 A saved ECG (14.16; picture or PDF) is named `NAME dd-mm-yyyy hh.mm IPD n OPD n CAG n PTCA n` from the matched case, or from what was typed on the machine when no case is matched; the picture has the same line printed on top (`saveName`, `pictureOf`; test `NODE_PATH=$(npm root -g) node ecg/test/test_save_name.js`).
 Patient-identifiable data: Drive folders stay private to the department; hospital approval first.
 
+## Cath lab films (14.17)
+`films/pc/FilmKeeper.ps1` runs on the Cath lab PC (Windows PowerShell 5.1, ffmpeg.exe beside it; `READ ME.txt` there). It copies each finished case from the PACS folder to the hard drive, checks the copy (SHA-256, `checksums.txt`), makes an H.264 video of each run and sends it to `apps-script/Films.gs` (`?app=films`). It only reads the films: nothing on the PC or the drive is deleted or overwritten.
+The PC holds no edit key: it has its own token, allowed once on the Films page by its code. Videos go to the private Drive folder "Cath lab films"; their file names carry the cath number, never a name.
+Films are matched afresh from the registry whenever it changes: cath number AND name must agree, or the same name and age within a day of the procedure; the rest wait under "To check". The case's "Films" column links to `site/films.html?film=<id>`, which names the film, not the row.
+Tests (made-up films): `PWSH=/path/to/pwsh node films/test/test_films.js` (python3 with pydicom and numpy, ffmpeg) and `NODE_PATH=$(npm root -g) VP9=1 node films/test/test_page.js`.
+
 ## Corrected Word files (14.14)
 Registry page, "Corrected Word files": residents add the Word reports they corrected (files or a whole folder). The same button is inside every opened report. Every file read back keeps its whole text in the case's row (`Word report text`); wording no field holds is also listed in `Word wording without a field`. `wc…` functions in `site/index.html`, `apps-script/Word.gs`.
 A change goes into a field only when printing the report again with it gives the resident's own sentence; otherwise the file's text is kept in the row's "Word report text". No Gemini.

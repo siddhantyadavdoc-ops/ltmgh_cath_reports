@@ -1,0 +1,22 @@
+LTMGH Film keeper: the program for the Cath lab PC
+
+What it does
+  Copies every finished case from the film folder to the hard drive and checks each copy against the film.
+  Makes a small video of each run and sends it to the registry, so the films open from the case in the app.
+  A case is taken 30 minutes after its last film came in. While a case is coming in, the program keeps still.
+What it never does
+  It never deletes, moves, renames or changes a film on this PC, and never overwrites anything on the hard drive.
+
+To set up (once, no administrator rights)
+  1. Unpack the whole zip into one folder. ffmpeg.exe must lie beside FilmKeeper.ps1.
+  2. Double-click "Set up.cmd". It asks for the registry address, the film folder and the letter of the hard drive.
+  3. It shows a code of 6 characters. In the app open Cath lab films and press Allow beside the same code.
+  From then on it starts with Windows, when this user signs in.
+
+Is it working?       Double-click "Check.cmd". The Films page in the app shows it too.
+To stop it           Double-click "Remove.cmd". Copies and videos stay.
+The hard drive       May be unplugged and plugged in again, under any letter. Keep the file "LTMGH film drive.txt" on it.
+                     Copies are in "LTMGH cath films\<year>\<case folder>", with a checksums.txt in each.
+If the PC is taken away or lost: once it has been silent for 90 minutes, Cath lab films in the app has a button to stop trusting it.
+
+ffmpeg is a separate program (ffmpeg.org, GPL licence).
