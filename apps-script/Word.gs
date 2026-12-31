@@ -52,20 +52,38 @@ function wordRows_() {
   return { sh: sh, rows: v.map(function (r, i) { return { at: i + 2, name: cell(r[1]), pc: cell(r[2]), status: cell(r[5]), note: cell(r[7]), fid: cell(r[9]), sha: cell(r[10]).replace(/^s:/, ""), taken: Number(r[11]) || 0 }; }) };
 }
 function wordSha_(x) { x = String(x || "").toLowerCase(); if (!/^[0-9a-f]{40}$/.test(x)) throw new Error("bad file id"); return x; }
-function wordPcSeen_(pc) {
+function wordPcs_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("WORD_PCS") || "{}") || {}; } catch (e) { return {}; } }
+/* 14.15: with what the PC says of itself: folders watched, folders gone, files refused (nothing from the first version of the program) */
+function wordPcSeen_(pc, info) {
   pc = cathStr_(pc, 40); if (!pc) return;
-  var P = PropertiesService.getScriptProperties(), o = {}; try { o = JSON.parse(P.getProperty("WORD_PCS") || "{}") || {}; } catch (e) {}
-  o[pc] = Date.now(); P.setProperty("WORD_PCS", JSON.stringify(o));
+  var o = wordPcs_(), n = function (x) { return Math.max(0, Math.min(9999, Number(x) || 0)); };
+  o[pc] = info && info.v ? { t: Date.now(), v: n(info.v), folders: n(info.folders), missing: n(info.missing), refused: n(info.refused) } : { t: Date.now() };
+  PropertiesService.getScriptProperties().setProperty("WORD_PCS", JSON.stringify(o));
+}
+function wordPcForget_(req) {
+  var o = wordPcs_(), k = cathStr_(req.pc, 40), had = Object.prototype.hasOwnProperty.call(o, k); delete o[k];
+  PropertiesService.getScriptProperties().setProperty("WORD_PCS", JSON.stringify(o)); return { forgot: had };
+}
+/* 14.15: is it working - each PC's last sign of life, and what became of the files */
+function wordState_(rows) {
+  var now = Date.now(), o = wordPcs_(), late = 0, n = {};
+  rows.forEach(function (r) {
+    n[r.status] = (n[r.status] || 0) + 1;
+    if ((r.status === "waiting" || r.status === "being read") && r.taken && now - r.taken > 60 * 60000) late++;
+  });
+  return { wait: n["needs a person"] || 0, late: late, queue: (n["waiting"] || 0) + (n["being read"] || 0), total: rows.length, done: n["done"] || 0,
+    last: rows.reduce(function (a, r) { return Math.max(a, r.taken || 0); }, 0),
+    pcs: Object.keys(o).sort().map(function (k) { var x = typeof o[k] === "number" ? { t: o[k] } : o[k] || {}; return { pc: k, t: x.t || 0, min: Math.round((now - (x.t || 0)) / 60000), v: x.v || 1, folders: x.folders, missing: x.missing || 0, refused: x.refused || 0 }; }) };
 }
 /* which of these files the sheet does not have yet; also says that the PC is alive */
 function wordKnown_(req) {
-  wordPcSeen_(req.pc);
+  wordPcSeen_(req.pc, req.info);
   var have = {}; wordRows_().rows.forEach(function (r) { have[r.sha] = 1; });
   return { need: (Array.isArray(req.shas) ? req.shas : []).slice(0, 500).map(wordSha_).filter(function (x) { return !have[x]; }) };
 }
 function wordInbox_(req) {
   var sha = wordSha_(req.sha), W = wordRows_();
-  wordPcSeen_(req.pc);
+  wordPcSeen_(req.pc, req.info);
   if (W.rows.some(function (r) { return r.sha === sha; })) return { stored: false, known: true };
   var b64 = String(req.b64 || ""); if (!b64 || b64.length > WORDF_MAX) throw new Error("the file is empty or too big");
   var bytes = Utilities.base64Decode(b64);
@@ -75,7 +93,7 @@ function wordInbox_(req) {
   var f = dir.createFile(Utilities.newBlob(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", name));
   // text only: a name starting with = must not become a formula
   var t = function (v, n) { return cathStr_(v, n).replace(/^[=+\-@]/, "'$&"); };
-  W.sh.appendRow([cathNow_(), t(name, 120), t(req.pc, 40), t(req.savedAt, 30), t(req.savedBy, 60), "waiting", "", "", "", f.getId(), "s:" + sha, ""]);
+  W.sh.appendRow([cathNow_(), t(name, 120), t(req.pc, 40), t(req.savedAt, 30), t(req.savedBy, 60), "waiting", "", "", "", f.getId(), "s:" + sha, Date.now()]);      // the last cell: when it came in, then when an app took it
   return { stored: true };
 }
 /* the app takes a few waiting files; one taken and not finished in 15 minutes is free again */
@@ -86,9 +104,7 @@ function wordClaim_(req) {
     W.sh.getRange(r.at, 6).setValue("being read"); W.sh.getRange(r.at, 12).setValue(now);
     files.push({ sha: r.sha, name: r.name, pc: r.pc });
   });
-  var o = {}; try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty("WORD_PCS") || "{}") || {}; } catch (e) {}
-  return { files: files, wait: W.rows.filter(function (r) { return r.status === "needs a person"; }).length,
-    pcs: Object.keys(o).sort().map(function (k) { return { pc: k, min: Math.round((now - o[k]) / 60000) }; }) };
+  return Object.assign({ files: files }, wordState_(W.rows));
 }
 function wordPend_() {
   return { files: wordRows_().rows.filter(function (r) { return r.status === "needs a person"; }).slice(0, 40).map(function (r) { return { sha: r.sha, name: r.name, pc: r.pc, note: r.note }; }) };

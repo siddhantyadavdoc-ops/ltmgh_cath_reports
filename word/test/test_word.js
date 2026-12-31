@@ -237,6 +237,17 @@ function pageHelpers() {
   eq(r.auto, [{ a: "done", b: "done", c: "needs a person", d: "done" }, "11.5", "No name in bold", "3.0x24", "1 values changed, 0 kept as text", "downloaded before version 14.14", true, "", 1], "every matched file goes in, an old file is held, an unchanged file's text kept");
   eq([r.items, r.end, r.gemini], [["c:ready"], ["ignored", [["2.75x24", "3.0x24", 1]]], 0], "the stent waits for the sticker check, the old file for a person");
 
+  console.log("== is the watcher working");
+  r = await p.evaluate(async () => {
+    const H = 3600000, now = Date.now(), pc = (h, x) => Object.assign({ pc: "PC", t: now - h * H, min: h * 60, v: 2, folders: 3, missing: 0, refused: 0 }, x || {}), day = (h) => ({ savedAt: wcStampNow(new Date(now - h * H)) });
+    const k = (p, c) => { const x = wcPcState(p, c); return x.ok ? "ok" : x.bad ? "bad" : "quiet"; };
+    const out = [k(pc(0)), k(pc(60), []), k(pc(100), [day(1)]), k(pc(100), [day(1), day(49)]), k(pc(0, { missing: 1 })), k(pc(0, { refused: 2 }))];
+    const keep = [S.step, S.shared.cases, S.word.pcs, S.edit]; S.edit = null; S.step = "registry"; S.shared.cases = [day(1), day(49)].map(normCase); S.word.pcs = [pc(0), Object.assign(pc(100), { pc: "PC <b>2" })]; S.word.late = 2; render();
+    const w = document.getElementById("wcwrong"), st = document.getElementById("wcstate"); out.push(/PC <b>2: not heard from/.test(w.textContent) && /2 files came in/.test(w.textContent) && !/PC: working/.test(w.textContent), /✓ PC: working/.test(st.textContent), st.querySelectorAll(".linkbtn").length);
+    S.word.pcs = [pc(0)]; S.word.late = 0; render(); out.push(!document.getElementById("wcwrong")); [S.step, S.shared.cases, S.word.pcs, S.edit] = keep; render(); return out;
+  });
+  eq(r, ["ok", "quiet", "quiet", "bad", "bad", "bad", true, true, 1, true], "a PC switched off is no fault; silence on two working days, a lost folder and unread files are");
+
   console.log("== what came from Word, shown");
   r = await p.evaluate(async () => {
     const o = T.ptca(), LEFT = "Patient had slow flow, treated, then stable"; let P = o; const rd = (u) => wcReadFile(u, "x.docx");
