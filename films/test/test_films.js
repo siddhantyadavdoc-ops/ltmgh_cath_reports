@@ -38,7 +38,9 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   age(IN, 600); age(path.join(IN, "CATH_9104_2026"), 15);                      // arrived 15 minutes ago: not finished
   const before = walk(IN).map((f) => f + fs.statSync(f).mtimeMs + fs.readFileSync(f).toString("base64")).join();
-  let r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK, "-CopyOnly"]); const code = (/code there is\s+([0-9a-f]{6})/.exec(r.o) || [])[1];
+  let r = await ps(["-Setup", "-Source", IN, "-Drive", DISK, "-CopyOnly"]); ok(/Ready\./.test(r.o), "copy only without a registry address", r);
+  r = await ps(["-Once", "-Only", "CATH_9102_2026"]); ok(fs.readdirSync(path.join(DISK, "LTMGH cath films/2026")).join() === "CATH_9102_2026" && !calls.length, "one case by name, and no call to the registry", [r, calls]); fs.rmSync(path.join(DISK, "LTMGH cath films/2026"), { recursive: true }); fs.rmSync(path.join(H, "done.json"));
+  r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK, "-CopyOnly"]); const code = (/code there is\s+([0-9a-f]{6})/.exec(r.o) || [])[1];
   ok(r.code === 0 && code, "set-up gives a code to allow", r);
   const cfg = fs.readFileSync(path.join(H, "settings.json"), "utf8"); ok(!/"plain"/.test(cfg), "settings hold no plain key"); 
   r = await ps(["-Once"]); ok(calls.every((c) => c === "filmPing") && !fs.existsSync(path.join(DISK, "LTMGH cath films", "2026")), "nothing is copied or sent before a person allows it", [r, calls]);
