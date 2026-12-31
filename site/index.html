@@ -13622,16 +13622,18 @@ function accPeriod() {
 function accSetPeriod(k) { const A = S.acc = S.acc || {}; A.period = k; if (k === "custom" && !A.from) { A.from = accPeriodIso(6); A.to = accPeriodIso(0); } render(); if (k === "custom" || k === "last") accLoad(true); }
 function accSetDate(which, v) { const A = S.acc = S.acc || {}; if (!/^\d{4}-\d\d-\d\d$/.test(v)) return; A[which] = v; render(); accLoad(true); }
 function openAcc() { S.step = "accuracy"; S.navMore = false; S.costs = S.costs || {}; S.acc = S.acc || {}; render(); accLoad(false); learnLoad(true).then(render); loadShared(false); }
-function viewAcc() {
+function viewAcc() {   // 14.13: the audits come first, above the accuracy tables
   const A = S.acc || {}, per = accPeriod(), cur = A.period || "24h";
   const pick = function (k, t) { return `<button type="button" class="b${cur === k ? " on" : ""}" onclick="accSetPeriod('${k}')">${t}</button>`; };
   return `<div class="card costs"><h2>Scan accuracy</h2>
+    ${auditHtml()}
+    <h3>Accuracy of the scans</h3>
     <div class="btns">${ACC_PERIODS.map(function (x) { return pick(x[0], x[1]); }).join("")}
       <button class="b" onclick="accLoad(true)" ${A.busy ? "disabled" : ""}>${A.busy ? "Loading…" : "Refresh"}</button></div>
     ${per.custom ? `<div class="row" style="margin:4px 0 8px"><label class="fld" style="flex:1 1 140px"><span>From</span><input type="date" value="${esc2(per.f)}" max="${accPeriodIso(0)}" onchange="accSetDate('from',this.value)"></label>
       <label class="fld" style="flex:1 1 140px"><span>To</span><input type="date" value="${esc2(per.t)}" max="${accPeriodIso(0)}" onchange="accSetDate('to',this.value)"></label></div>` : ""}
     <p class="hint" style="margin:0 0 6px">Showing ${esc2(per.word)}.</p>
-    ${accHtml(per)}${auditHtml()}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
+    ${accHtml(per)}${learnHtml()}${chkListHtml()}${accTrainHtml(A.train)}</div>`;
 }
 function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs || {}; render(); costLoad(false); }
 /* ==== 13.62 — Scan accuracy ====
@@ -14379,7 +14381,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.12", SCRIPT_WANTED = 15;
+const APP_VERSION = "14.13", SCRIPT_WANTED = 15;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16869,10 +16871,9 @@ function auditHtml() {
   let h = `<h3>Checking and audits</h3>
     <p class="hint">About ${rate ? "one saved inbox case in " + Math.round(1 / rate) : "no case (audits are off)"} is picked at random, at its first save, for a doctor to check again blind.</p>`;
   const w = D.waiting || [];
-  h += w.length ? `<div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th>Picked</th><th>Case</th><th>Checked by</th><th></th></tr></thead><tbody>${w.map(function (a) {
+  h += w.length ? `<div class="tblwrap" tabindex="0"><table class="costtbl"><thead><tr><th></th><th>Case</th><th>Checked by</th><th>Picked</th></tr></thead><tbody>${w.map(function (a) {
       const mineCase = me && String(a.resident || "").trim().toLowerCase() === me;
-      return `<tr><td>${esc2(String(a.picked).slice(0, 16))}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident || "")}</td>
-        <td>${mineCase ? `<span class="hint">yours: someone else audits it</span>` : `<button class="b p" onclick="auditStart('${esc2(a.id)}')" ${U.opening ? "disabled" : ""}>${U.opening === a.id ? "Opening…" : "Audit this case"}</button>`}</td></tr>`;
+      return `<tr><td>${mineCase ? `<span class="hint">yours: someone else audits it</span>` : `<button class="b p" onclick="auditStart('${esc2(a.id)}')" ${U.opening ? "disabled" : ""}>${U.opening === a.id ? "Opening…" : "Audit this case"}</button>`}</td><td>${esc2(a.type)} ${esc2(a.no || a.caseId)}</td><td>${esc2(a.resident || "")}</td><td>${esc2(String(a.picked).slice(0, 16))}</td></tr>`;   // 14.13: the button first, so a phone shows it without sideways scrolling
     }).join("")}</tbody></table></div>` : `<p class="hint">No audit waiting.</p>`;
   const P = (D.people || []).filter(function (p) { return p.saves || p.audited; });
   if (P.length) {
