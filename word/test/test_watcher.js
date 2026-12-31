@@ -32,5 +32,13 @@ const old = (f, min) => { const t = Date.now() / 1000 - min * 60; fs.utimesSync(
   r = await once(); ok(got.length === 2, "not sent again"); fs.copyFileSync(path.join(IN, "ptca.docx"), path.join(IN, "ptca copy.docx")); old(path.join(IN, "ptca copy.docx"), 20); await once(); ok(got.length === 2, "a copy of a sent file is not sent");
   zip("ptca2.docx", { "word/document.xml": "<w:t>PTCA &amp; STENTING REPORT again</w:t>", "docProps/core.xml": core }); fs.renameSync(path.join(IN, "ptca2.docx"), path.join(IN, "ptca.docx")); fs.unlinkSync(path.join(IN, "~$ng name open now.docx")); old(path.join(IN, "just saved.docx"), 9);
   await once(); ok(got.length === 5, "corrected again, closed in Word, and left alone for 5 minutes: sent", got.map((x) => x.name));
+  // set-up: each usual folder is watched on its own, a pasted path may have quotes, a wrong one is named and left out
+  const U = path.join(DIR, "user"), H2 = path.join(DIR, "home2"), extra = path.join(DIR, "Dr sir's CAG, PTCA"); [path.join(U, "Downloads"), path.join(U, "Desktop"), path.join(U, "Documents"), extra].forEach((d) => fs.mkdirSync(d, { recursive: true }));
+  const setup = async (folders) => { fs.rmSync(H2, { recursive: true, force: true });
+    const wrap = path.join(DIR, "setup.ps1"); fs.writeFileSync(wrap, "\ufefffunction Read-Host { param([string]$p, [switch]$AsSecureString) if ($AsSecureString) { return (ConvertTo-SecureString 'k' -AsPlainText -Force) }; if ($p -like 'Registry*') { return 'https://script.google.com/macros/s/x/exec' }; if ($p -like 'Other folders*') { return $env:MORE }; return '' }\nfunction Invoke-WebRequest { return @{ Content = '{\"ok\":true,\"need\":[]}' } }\nfunction Start-Process {}\n& '" + SRC + "' -Setup -Home2 '" + H2 + "'\n");
+    Object.assign(env, { HOME: U, USERPROFILE: U, MORE: folders }); const q = await ps(["-File", wrap]); let c = null; try { c = JSON.parse(fs.readFileSync(path.join(H2, "settings.json"), "utf8")).folders; } catch (e) {} return { o: q.o, c }; };
+  const usual = ["Downloads", "Desktop", "Documents"].map((x) => path.join(U, x));
+  r = await setup(""); ok(JSON.stringify(r.c) === JSON.stringify(usual), "Downloads, Desktop and Documents are watched, each as its own folder", r);
+  r = await setup('"' + extra + '"; /not/there ; ' + usual[1]); ok(JSON.stringify(r.c) === JSON.stringify(usual.concat([extra])) && /Not found, left out: \/not\/there/.test(r.o) && /These 4 folders/.test(r.o), "an extra folder with quotes, a comma and an apostrophe; a wrong one is named", r);
   srv.close(); fs.rmSync(DIR, { recursive: true, force: true }); console.log(pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
 })();

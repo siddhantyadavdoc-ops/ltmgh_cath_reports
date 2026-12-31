@@ -121,12 +121,15 @@ if ($Setup) {
   if ($url -notmatch "^https://script\.google\.com/.+/exec$") { Write-Host "That is not the address: it starts with https://script.google.com and ends with /exec"; exit 1 }
   $key = Read-Host "Edit key" -AsSecureString
   $pc = (Read-Host "Name of this PC, for example Typing PC 1 [$env:COMPUTERNAME]").Trim(); if (-not $pc) { $pc = $env:COMPUTERNAME }
-  $def = @([Environment]::GetFolderPath("UserProfile") + "\Downloads", [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("MyDocuments"))
+  $def = @((Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("MyDocuments")) | Where-Object { $_ }
   Write-Host "`nFolders watched (with the folders inside them):"; $def | ForEach-Object { Write-Host "  $_" }
-  $more = (Read-Host "Other folders, for example D:\Reports (separate with ; or leave empty)").Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-  foreach ($m in $more) { if (-not (Test-Path -LiteralPath $m)) { Write-Host "  Not found, left out: $m" } }
+  $more = (Read-Host "Other folders, for example D:\Reports (separate with ; or leave empty)").Split(";") | ForEach-Object { $_.Trim().Trim('"').Trim() } | Where-Object { $_ }
+  foreach ($m in $more) { if (-not (Test-Path -LiteralPath $m -PathType Container)) { Write-Host "  Not found, left out: $m" } }
+  $all = @(@($def) + @($more) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique)
+  if ($all.Count -eq 0) { Write-Host "`nNot set up: none of these folders was found on this PC."; exit 1 }
+  Write-Host "`nThese $($all.Count) folders will be watched:"; $all | ForEach-Object { Write-Host "  $_" }
   $days = 0; [void][int]::TryParse((Read-Host "Also send reports corrected in the last how many days? [0]"), [ref]$days)
-  $cfg = @{ url = $url; key = (ConvertFrom-SecureString $key); pc = $pc; folders = @(@($def) + @($more) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique); since = (Get-Date).AddDays(-[Math]::Abs($days)).ToString("yyyy-MM-dd HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture); quietMinutes = 5 }
+  $cfg = @{ url = $url; key = (ConvertFrom-SecureString $key); pc = $pc; folders = $all; since = (Get-Date).AddDays(-[Math]::Abs($days)).ToString("yyyy-MM-dd HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture); quietMinutes = 5 }
   $test = @{ url = $url; plain = (New-Object System.Net.NetworkCredential("", $key)).Password; pc = $pc }
   try { $a = Call $test "wordKnown" @{ shas = @() }; if (-not $a.ok) { throw $a.error } } catch { Write-Host "`nNot set up. The registry said: $($_.Exception.Message)"; exit 1 }
   StopOld
