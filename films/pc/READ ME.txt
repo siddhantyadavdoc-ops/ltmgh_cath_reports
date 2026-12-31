@@ -2,7 +2,9 @@ LTMGH Film keeper: the program for the Cath lab PC
 
 What it does
   Copies every finished case from the film folder to the hard drive and checks each copy against the film.
-  Makes a small video of each run and sends it to the registry, so the films open from the case in the app.
+  Lists every case in the registry, so the films open from the case in the app.
+  Sends small videos of the 30 newest cases. When someone opens an older case in the app, it makes and sends that one:
+  the first run is there in about half a minute. The PC must be on and signed in for this.
   A case is taken 30 minutes after its last film came in. While a case is coming in, the program keeps still.
 What it never does
   It never deletes, moves, renames or changes a film on this PC, and never overwrites anything on the hard drive.
