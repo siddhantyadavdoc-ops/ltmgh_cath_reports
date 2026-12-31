@@ -428,13 +428,35 @@ var ECG = (function () {
     return n;
   }
   function forCase_(req) {
-    var id = String(req.caseId || ""), rs = rows_(sheet_()), out = [];
+    var id = String(req.caseId || ""), rs = rows_(sheet_()), out = [], some = Array.isArray(req.sha1s) ? req.sha1s.map(String) : null;   // 14.21: or these ECGs
     for (var i = 0; i < rs.length; i++) {
       var s = String(rs[i][C.Status]);
-      if (String(rs[i][C["Case id"]]) === id && (s === "matched" || s === "linked")) out.push(rowObj_(rs[i], i + 2));
+      if (some) { if (s !== "deleted" && some.indexOf(String(rs[i][C.SHA1])) >= 0) out.push(rowObj_(rs[i], i + 2)); }
+      else if (String(rs[i][C["Case id"]]) === id && (s === "matched" || s === "linked")) out.push(rowObj_(rs[i], i + 2));
     }
     out.sort(function (a, b) { return String(a.recorded) < String(b.recorded) ? -1 : 1; });
     return { rows: out };
+  }
+
+  /* 14.21, for Patient.gs: whose ECG this is, and the ECGs of one patient. A case id is a row number and rows move, so
+     the name on the ECG must still fit the case; not where a person made the link. An ECG not matched yet is offered to a case
+     that is not saved yet by the same rules as the matching itself. */
+  function sameName(a, b) { var x = tokens_(typed_(a, "").name), y = tokens_(b); return !x.length || x.some(function (t) { return y.some(function (u) { return sim_(t, u) >= 0.6; }); }); }
+  function owner(sha) {
+    var r = rows_(sheet_()).filter(function (x) { return String(x[C.SHA1]) === sha; })[0], s = r ? String(r[C.Status]) : "";
+    return r && r[C["Case id"]] && (s === "matched" || s === "linked") ? { caseId: String(r[C["Case id"]]), name: String(r[C.Name]), hand: s === "linked" } : null;
+  }
+  function ofPerson(cases, me) {
+    var byId = {}, mine = null, out = []; cases.forEach(function (c) { byId[c.id] = c; });
+    if (me && me.day) mine = { id: "me", t: tokens_(me.name), name: me.name, proc: me.day, dxd: 0, nums: numsOf_(me.ipd) };
+    rows_(sheet_()).forEach(function (r) {
+      var s = String(r[C.Status]), c = byId[String(r[C["Case id"]])], ok = false;
+      if (s === "linked") ok = !!c;
+      else if (s === "matched") ok = !!c && sameName(r[C.Name], c.name);
+      else if (mine && mine.t.length && (s === "waiting" || s === "expired")) { var v = verdict_(typed_(r[C.Name], "").name, r[C.Recorded], [mine], numsOf_(r[C["IPD/OPD on ECG"]])); ok = !!v && v.status === "matched"; }
+      if (ok) { var o = rowObj_(r, 0); out.push({ sha1: String(o.sha1), recorded: o.recorded }); }
+    });
+    return out.sort(function (a, b) { return a.recorded < b.recorded ? -1 : 1; }).slice(-20);
   }
 
   /* ---------- actions ---------- */
@@ -706,7 +728,7 @@ var ECG = (function () {
       return out({ ok: false, error: String(err && err.message || err) });
     }
   }
-  return { handle: handle, _day: day_, _tokens: tokens_, _verdict: verdict_, _dxDay: dxDay_ };
+  return { handle: handle, owner: owner, ofPerson: ofPerson, sameName: sameName, _day: day_, _tokens: tokens_, _verdict: verdict_, _dxDay: dxDay_ };
 })();
 
 function ecgRoute_(e) { return !!(e && e.parameter && e.parameter.app === "ecg"); }

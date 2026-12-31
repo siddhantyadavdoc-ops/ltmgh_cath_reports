@@ -22,6 +22,11 @@ body{background:var(--paper);color:var(--ink);
 #app{max-width:820px;margin:0 auto;padding:16px 14px 70px}
 header{border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:16px}
 header .thm{float:right;padding:7px 9px;line-height:0;margin:0 0 0 10px}
+.bkbtn{display:inline-flex;align-items:center;gap:6px}
+.bkbtn[hidden]{display:none}
+header .bkbtn{float:left;min-height:44px;margin:0 12px 0 0;padding:7px 12px}
+@media (max-width:999px){#appnav .bkbtn{display:none}}
+@media (min-width:1000px){body.hasnav header .bkbtn{display:none}#appnav .bkbtn{border:1px solid var(--hair);margin:0 0 14px;flex:none}}
 header h1{margin:0;font-size:18px;letter-spacing:-.01em}
 header p{margin:2px 0 0;font-size:12px;color:var(--steel)}
 section{margin-bottom:20px}
@@ -1095,6 +1100,7 @@ body.hasnav #appnav{display:flex}
     <button class="b wide" onclick="S.D=BLANK();S.step='review';render()">Skip scan — fill in manually</button>
     <p class="hint" style="text-align:center">Each sheet takes 10–40 seconds. Scanned sheets are held
       until you merge, so you can retry a stubborn sheet as often as you like.</p></div>
+<script src="patient.js"></script>
 <script>
 const LOGO_B64 =
   "iVBORw0KGgoAAAANSUhEUgAAAIQAAACCBAMAAAB1M32JAAAAMFBMVEX//////v////7///r+/v/+/vr6/v38/Pz49fjZyt6sirimWYnqFBUyKK" +
@@ -7244,10 +7250,7 @@ function editBanner() {
       <button class="b" onclick="openOtherCopy()">Open that copy instead</button></p>`;
   }
   if (ed.warn) h += `<p class="bad">${esc2(ed.warn)}</p>`;
-  // 13.86: a case that has an ECG shows its graphs (rebuilt from the stored waveforms)
-  const sc = (S.shared.cases || []).filter(function (x) { return ed.sheetOrig && x.id === ed.sheetOrig.id; })[0];
-  const ecgB = sc ? ecgLink(sc) + filmsLink(sc) : "";
-  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button>${ecgB}</div></div>`;
+  return h + `<div class="btns"><button class="b" onclick="closeEdit()">Back to cases</button></div></div>`;
 }
 
 /* ============================ prompts ============================ */
@@ -8036,7 +8039,8 @@ function loadLocal() {
     if (h.get("sheet")) { S.cfg.sheetUrl = h.get("sheet"); saveCfg(); }
     if (h.get("view") === "ot") S.step = "ot";
     if (h.get("view") === "registry") S.step = "registry";
-    if (h.has("sheet") || h.has("view")) history.replaceState(null, "", location.pathname + location.search);
+    if (h.get("case") || h.get("bill")) S.link = { case: h.get("case") || "", bill: h.get("bill") || "" };   // 14.21
+    if (h.has("sheet") || h.has("view") || S.link) history.replaceState(null, "", location.pathname + location.search);
   } catch (e) {}
   try { const l = localStorage.getItem('cag2.log.v1'); if (l) S.log = JSON.parse(l); } catch (e) {}
   if (!S.reg || !Array.isArray(S.reg.cases)) S.reg = { cases: [] };
@@ -8344,8 +8348,9 @@ function planPtcaFromCag() {
   if (D.exam) { ["pulse", "bp"].forEach(function (k) { if (!has(P.exam[k]) && has(D.exam[k])) P.exam[k] = D.exam[k]; }); if (P.exam.peripheralPulses == null) P.exam.peripheralPulses = D.exam.peripheralPulses; if (P.exam.allensTest == null) P.exam.allensTest = D.exam.allensTest; }
   P.planned = true; P.plannedFrom = D.cagNo || "";
   S.P = P;
+  S.step = "ptcaReview";       // before setMode, which redraws
   setMode("PTCA");
-  S.step = "ptcaReview"; S.err = ""; S.ok = "";
+  S.err = ""; S.ok = "";
   render();
   try { window.scrollTo(0, 0); } catch (e) {}
   flash("ok", "Planned PTCA opened — pre-filled from the CAG. Print the proforma or save it as a planned case.");
@@ -13441,7 +13446,7 @@ function estimateCostCents(modelId, px) { return 0; }
 
 function viewSettings() {
   return `<div class="card">
-    <div class="cardhead"><b>Settings</b><button class="b" onclick="goHome()">Back</button></div><div class="setwrap">${setTabsHtml()}<div class="setbody"><section class="setsec" id="set-gemini"><h3>Scanning with Gemini</h3><div class="setsplit"><div>${(function () { if (S.cfg.sheetUrl && !S.batch.status && !S.batch.busy) setTimeout(function () { loadBatch(true).then(function () { if (S.step === "settings") render(); }); }, 50); return ""; })()}
+    <div class="cardhead"><b>Settings</b></div><div class="setwrap">${setTabsHtml()}<div class="setbody"><section class="setsec" id="set-gemini"><h3>Scanning with Gemini</h3><div class="setsplit"><div>${(function () { if (S.cfg.sheetUrl && !S.batch.status && !S.batch.busy) setTimeout(function () { loadBatch(true).then(function () { if (S.step === "settings") render(); }); }, 50); return ""; })()}
     <label class="fld" style="flex:1 1 100%"><span>Google AI Studio API key</span>
       <input type="password" value="${esc2(S.cfg.apiKey)}" placeholder="AIzaSy..."
         oninput="S.cfg.apiKey=this.value;saveCfg();S.mc.fetchedAt=0;S.mc.ownAt=''"></label>
@@ -14295,8 +14300,7 @@ function viewRegistry() {
   const mine = S.reg.cases.filter(function (c) { return regTypeOf(c) === t; });
   let h = `<div class="cardhead pad"><b>Registry</b>
     <div class="btns"><button class="b primary" onclick="downloadRegistry()" ${n ? "" : "disabled"}>Download .xlsx</button>
-    <button class="b" onclick="openOt()">OT list</button>
-    <button class="b" onclick="goHome()">Back</button></div></div>`;
+    <button class="b" onclick="openOt()">OT list</button></div></div>`;
   if (S.cfg.sheetUrl) {
     const cases = sh.cases || [];
     const q = (S.regQ || "").trim();
@@ -15556,6 +15560,29 @@ async function wcViewText(id) {
   } catch (e) { flash("err", "Could not open it: " + (e.message || e)); }
 }
 
+/* 14.21: one row with everything of the patient on screen (patient.js). Films and ECGs need the edit key, so without it there is no row */
+function ptSlot(id, q, o) {
+  if (typeof PATIENT === "undefined" || !S.cfg.sheetUrl || !String(S.cfg.editKey || "").trim() || String(q.name || "").trim().length < 3) return "";
+  setTimeout(function () { const el = document.getElementById(id); if (el) PATIENT.fill(id, S.cfg, q, o); }, 0);
+  o = Object.assign({ tab: true }, o);
+  return PATIENT.slot(id, q, o);
+}
+function ptRow(X, type) {
+  const s = function (v) { return String(v == null ? "" : v).trim(); };
+  return ptSlot("ptCase", { type: type, cagNo: s(X.cagNo), ptcaNo: s(X.ptcaNo), name: s(X.name), age: s(X.age), sex: s(X.sex), date: s(X.date), ipd: s(X.ipdNo) },
+    { no: type + " " + s(type === "PTCA" ? X.ptcaNo || X.cagNo : X.cagNo), bill: techOn(), reports: !auditOn() });
+}
+/* index.html#case=PTCA|9101AP501|PTCA 2026!12 and #bill=9101AP501, from the ECG and film pages. The number finds the case; the row only when it has none */
+async function openLinked(l) {
+  if (l.bill) { const B = billSt(); B.view = "case"; B.caseKey = B.linked = billCaseKey(l.bill, ""); openTech("billing"); return; }
+  const a = l.case.split("|"), t = a[0] === "PTCA" ? "PTCA" : "CAG", no = a[1] || "";
+  openRegistry();
+  if (!S.shared.cases || !S.shared.at) { for (let i = 0; S.shared.busy && i < 200; i++) await new Promise(function (r) { setTimeout(r, 200); }); if (!S.shared.at) await loadShared(true); }
+  const c = (S.shared.cases || []).filter(function (x) { return regTypeOf(x) === t && (no ? (t === "PTCA" ? x.ptcaNo : x.cagNo) === no : x.id === a[2]); })[0];
+  if (!c) { S.regType = t; flash("err", "This report is no longer in the registry list."); return; }
+  S.regType = t; await editSharedCase(c.id);
+}
+
 function renderList(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; else render(); }
 /* 13.84: the case's ECG graphs (ecg.html redraws them from the stored samples); shown once the registry has matched an ECG to the case */
 function ecgLink(c) {
@@ -15565,7 +15592,7 @@ function ecgLink(c) {
 /* 14.17: the case's angiography films (films.html); the link names the film, so it stays right when registry rows move */
 function filmsLink(c) {
   const m = /^https:\/\/[^?]+\?film=([0-9a-f]{20})$/.exec(String((c && c.films) || ""));
-  return m && S.cfg.editKey ? `<a class="b" href="films.html?film=${m[1]}" target="_blank" rel="noopener">Films</a>` : "";
+  return m && S.cfg.editKey ? `<a class="b" href="films.html?film=${m[1]}" target="_blank" rel="noopener">Cath video</a>` : "";
 }
 /* the stored 1200 px diagram, opened from its Drive link */
 function diagramLink(url) {
@@ -15598,7 +15625,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.20", SCRIPT_WANTED = 20;
+const APP_VERSION = "14.21", SCRIPT_WANTED = 21;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15690,7 +15717,7 @@ function normCase(c) {
     ckTicked: String(c.ckTicked || ""), ckKnown: c.ckKnown === true || !!(c.ckTicked || c.ckMissing),
     approval: apIdOf(c.approval) || (c.ptype === "PTCA" ? apIdOf(c.ckTicked) : ""),
     amount: String(c.amount || ""), nc: String(c.nc || ""), ptcaTo: String(c.ptcaTo || ""),
-    diagram: String(c.diagram || ""), util: String(c.util || ""),
+    diagram: String(c.diagram || ""), util: String(c.util || ""), ecg: String(c.ecg || ""), films: String(c.films || ""),   // 14.21: were dropped here, so the list never showed its ECG and film buttons
     wordAt: String(c.wordAt || ""), wordBy: String(c.wordBy || ""), wordText: c.wordText === true, wordLeft: c.wordLeft === true, wordCheck: c.wordCheck === true, savedBy: String(c.savedBy || "") };
 }
 /* Local cases in the same shape, so the OT list works with no sheet at all. */
@@ -16037,8 +16064,7 @@ function viewOt() {
   const busy = S.ot.busy || S.shared.busy;
   let h = `<div class="cardhead pad"><div><b>OT list</b><p class="hint">${edit ? "Choose the day, search a patient, add them as PTCA or CAG." : "View only on this device"}</p></div>
     <div class="btns"><button class="b" onclick="copyOt()" ${S.ot.list.length ? "" : "disabled"}>Copy as text</button>
-    <button class="b" onclick="window.print()" ${S.ot.list.length ? "" : "disabled"}>Print</button>
-    <button class="b" onclick="goHome()">Back</button></div></div>`;
+    <button class="b" onclick="window.print()" ${S.ot.list.length ? "" : "disabled"}>Print</button></div></div>`;
   h += `<div class="card noprint"><div class="row alignend">
     <label class="fld" style="flex:1 1 160px"><span>Day</span>
       <input type="date" value="${esc2(S.ot.date)}" onchange="setOtDate(this.value)"></label>
@@ -16158,7 +16184,7 @@ function viewReview() {
   if (auditOn() && S.audit.diffs) return auditView();   // 14.12: the comparison has the page to itself
   try { flagReadNote(); } catch (e) {}   // 13.68
   const D = S.D;
-  let h = "";
+  let h = ptRow(D, "CAG");
   const unscanned = SLOTS.filter(function (s) { return S.imgs[s.slot] && !S.res[s.slot]; });
   if (unscanned.length) {
     const names = unscanned.map(function (s) { return s.title; }).join(", ");
@@ -16610,7 +16636,7 @@ function viewPtcaReview() {
   try { ptcaFlagsTidy(S.P); } catch (e) {}   // 14.11
   try { flagReadNote(); } catch (e) {}   // 13.68
   const P = S.P;
-  let h = "";
+  let h = ptRow(P, "PTCA");
   if (P.planned) h += `<div class="warn blue"><b>Planned PTCA</b> — pre-filled from CAG ${esc2(P.plannedFrom || P.cagNo || "")}; the procedure has not been done yet.
     Print the proforma for the cath lab, and save the case so it is listed as a planned PTCA. When the real PTCA proforma is scanned later under the same CAG number, it replaces this entry.
     <div class="btns"><button class="b primary" onclick="downloadPlannedProforma()">Print planned PTCA proforma (.docx)</button>
@@ -16887,8 +16913,7 @@ function viewPtcaReview() {
 
 function viewLogs() {
   let h = `<div class="cardhead pad"><b>Debug Log</b>
-    <div class="btns"><button class="b" onclick="S.log=[];saveLog();render()">Clear</button>
-    <button class="b" onclick="S.step='settings';render()">Back</button></div></div>`;
+    <div class="btns"><button class="b" onclick="S.log=[];saveLog();render()">Clear</button></div></div>`;
   if (!S.log.length) h += `<p class="hint">No logs yet.</p>`;
   [...S.log].reverse().forEach(function(l) {
     const isErr = l.type.indexOf("Error") >= 0;
@@ -17383,7 +17408,7 @@ function navHtml() {
   const main = items.filter(function (x) { return x.main; });
   const rest = items.filter(function (x) { return !x.main; });
   const moreOn = rest.some(function (x) { return x.on; });
-  return `<div class="navbrand"><b>CAG · PTCA Scanner</b><span>Cardiology · LTMGH, Sion</span></div>` +
+  return bkBtn("navi navpc") + `<div class="navbrand"><b>CAG · PTCA Scanner</b><span>Cardiology · LTMGH, Sion</span></div>` +
     items.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
     main.map(function (x) { return one(x, "navph", x.s); }).join("") +
     `<button type="button" class="navph${moreOn || S.navMore ? " on" : ""}" aria-expanded="${!!S.navMore}" onclick="navToggleMore(event)">${navSvg("more")}<span>More</span></button>` +
@@ -19723,6 +19748,7 @@ function billRender() {
   const a = document.activeElement, keep = a && a.id && w.contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   const y = window.scrollY;
   w.innerHTML = billHtml();
+  bkMark();
   if (keep) { const el = document.getElementById(keep.id); if (el) { try { el.focus({ preventScroll: true }); if (keep.s != null && el.setSelectionRange) el.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
   if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
 }
@@ -20060,11 +20086,13 @@ function billCaseHtml() {
   }
   // 14.00: adding a patient hides the patient chosen before (Cancel brings it back)
   if (B.adding) return h;
+  if (!c && B.caseKey && B.linked === B.caseKey) h += `<div class="warn blue">This patient is not on the billing list (it holds the last 3 weeks). Use <b>+ Add a patient</b>.</div>`;
   if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
   const reqs = billCaseReqs(c), devs = billCaseDevs(c);
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
   h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>${B.canBill && !(B.del && B.del.key === c.key) ? `<button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete case…</button>` : ""}</div>`;
   if (B.canBill) h += billDelHtml(c);
+  h += ptSlot("ptBill", { type: "PTCA", ptcaNo: c.ptcaNo, name: c.patient, date: c.date }, {});   // 14.21
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
   if (!B.canBill) return h + `</section></div>`;
@@ -22810,13 +22838,187 @@ function render() {
   </div>`;
   // 13.45: the page's own layout on a PC (wide pages) and on a phone
   app.className = "st-" + S.step;
+  bkMark();
   navPaint();
   const rvKept = rvKeep(), nameHad = document.activeElement && document.activeElement.id === "nameIn";
-  app.innerHTML = `<header><button type="button" class="b thm noprint" onclick="themeToggle()" aria-label="${themeDark() ? "Light mode" : "Dark mode"}" title="${themeDark() ? "Light mode" : "Dark mode"}">${navSvg(themeDark() ? "sun" : "moon", 18)}</button><h1>CAG \u00b7 PTCA Proforma Scanner</h1>
+  app.innerHTML = `<header>${bkBtn("b noprint")}<button type="button" class="b thm noprint" onclick="themeToggle()" aria-label="${themeDark() ? "Light mode" : "Dark mode"}" title="${themeDark() ? "Light mode" : "Dark mode"}">${navSvg(themeDark() ? "sun" : "moon", 18)}</button><h1>CAG \u00b7 PTCA Proforma Scanner</h1>
     <p>Department of Cardiology \u00b7 LTMGH, Sion</p></header>
     ${ticker}${nameLock() ? nameLockHtml() : ""}
     <div id="crashbox" class="warn err" style="display:none;white-space:pre-wrap"></div>${banners}${nameLock() && /eview$/.test(S.step) ? `<div inert>${body}</div>` : body}`;
   rvRestore(rvKept); wcPaint(); if (nameHad) { const e = document.getElementById("nameIn"); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }
+}
+
+/* ============================================================
+   14.21 — Back on every screen
+   ============================================================
+   Every redraw calls bkMark(), which asks bkWhere() what is on the screen. A new place becomes an entry of the
+   browser's own history, so the Back button, the phone's Back and the swipe all do the same thing. An entry holds
+   only what is needed to open the place again (bkGo); BK.mem adds the scroll and the open case while the page lives.
+   A place marked `sub` (an opened case, a bill being checked) that closes onto the page it came from steps back
+   instead of adding an entry, so Back never reopens what was just closed. */
+const BK = { on: false, i: 0, w: null, prev: "", mem: {}, cur: null, hold: 0, wait: 0, repl: false };
+function bkSt(w) { return { bk: BK.i, w: w, prev: BK.prev }; }
+function bkSet(fn, w) { try { history[fn](bkSt(w), ""); } catch (e) {} }
+function bkMark() {
+  if (!BK.on || BK.hold || BK.wait) return;
+  const w = bkWhere(); if (!w) return;
+  if (!BK.w || BK.repl) { BK.repl = false; BK.w = w; BK.cur = bkKeep(); bkSet("replaceState", w); }
+  else if (w.k === BK.w.k) { BK.w = w; BK.cur = bkKeep(); }
+  else if (BK.w.sub && BK.i > 0 && w.k === BK.prev) {
+    BK.w = w;                       // closed: one step back, and the page stays as it is drawn now
+    BK.wait = setTimeout(function () { BK.wait = 0; bkMark(); bkPaint(); }, 1500);
+    try { history.back(); } catch (e) {}
+  } else {
+    BK.mem[BK.i] = Object.assign({}, BK.cur, { y: window.scrollY });
+    BK.prev = BK.w.k; BK.i++; BK.w = w; BK.cur = bkKeep();
+    bkSet("pushState", w);
+  }
+  bkPaint();
+}
+/* opened from another page of the app (echo, ECG, films) in this tab */
+function bkFromPage() {
+  if (window.navigation && "canGoBack" in window.navigation) return window.navigation.canGoBack;
+  try { const r = new URL(document.referrer); return r.origin === location.origin && r.pathname !== location.pathname && history.length > 1; } catch (e) { return false; }
+}
+/* opened by a link in a tab of its own: Back closes it, and the page it came from is still open */
+function bkOwnTab() { try { return history.length === 1 && new URL(document.referrer).origin === location.origin; } catch (e) { return false; } }
+function bkCan() { return !!BK.w && (BK.i > 0 || bkFromPage() || bkOwnTab() || BK.w.k !== bkHomeKey()); }
+function bkBtn(cls) {
+  return `<button type="button" class="${cls} bkbtn" onclick="bkBack()"${bkCan() ? "" : " hidden"}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>Back</span></button>`;
+}
+function bkPaint() { const no = !bkCan(); document.querySelectorAll(".bkbtn").forEach(function (b) { b.hidden = no; }); }
+function bkBack() {
+  if (BK.wait) return;
+  if (BK.i > 0) { history.back(); return; }
+  if (!bkLeaveOk()) return;
+  if (bkFromPage()) { history.back(); return; }
+  const home = function () { BK.repl = true; bkHome(); BK.repl = false; };
+  if (bkOwnTab()) { window.close(); setTimeout(home, 250); } else home();
+}
+/* a page opened by a link is the first place, not the list it is found through */
+async function bkOpen(fn) {
+  const n = BK.hold = (BK.n = (BK.n || 0) + 1);
+  try { await fn(); } catch (e) { console.error(e); }
+  if (BK.hold === n) { BK.hold = 0; BK.repl = true; bkMark(); }
+}
+async function bkShow(w, m) {
+  const n = BK.hold = (BK.n = (BK.n || 0) + 1);
+  try { await bkGo(w, m); } catch (e) { console.error(e); }
+  if (BK.hold !== n) return;                      // Back was pressed again meanwhile
+  BK.hold = 0;
+  const now = bkWhere(), same = now && now.k === w.k;
+  if (now) { BK.w = now; BK.cur = bkKeep(); if (!same) bkSet("replaceState", now); }   // the place is gone: the page shown takes its entry
+  bkPaint();
+  if (same) window.scrollTo(0, m.y || 0);
+}
+window.addEventListener("popstate", function (e) {
+  if (!BK.on) return;
+  const st = e.state, mine = !!(st && st.w);
+  if (BK.wait) {
+    clearTimeout(BK.wait); BK.wait = 0;
+    if (mine) { BK.i = st.bk; BK.prev = st.prev; BK.w = st.w; } else bkSet("replaceState", BK.w);
+    bkMark(); bkPaint(); return;
+  }
+  if (!mine) { bkSet("replaceState", BK.w); return; }       // the leftover entry of a closed photo
+  if (st.bk === BK.i && st.w.k === BK.w.k) return;           // a photo or the camera was closed
+  const back = BK.i - st.bk;
+  if (back > 0 && bkCloseTop()) { history.go(back); return; }
+  if (back && !bkLeaveOk()) { history.go(back); return; }
+  BK.mem[BK.i] = Object.assign({}, BK.cur, { y: window.scrollY });
+  BK.i = st.bk; BK.prev = st.prev; BK.w = st.w;
+  bkShow(st.w, BK.mem[BK.i] || {});
+});
+document.addEventListener("input", function () { if (BK.on && !BK.hold && !BK.wait) BK.cur = bkKeep(); });
+/* the first page: where the person was, when they come back from another page; otherwise the usual one */
+function bkStart(usual) {
+  const st = history.state, nav = ((performance.getEntriesByType ? performance.getEntriesByType("navigation") : []) || [])[0];
+  try { history.scrollRestoration = "manual"; } catch (e) {}
+  BK.on = true;
+  if (st && st.w) { BK.i = st.bk; BK.prev = st.prev; }
+  if (st && st.w && nav && nav.type === "back_forward") { BK.w = st.w; bkShow(st.w, {}); }
+  else { BK.repl = true; usual(); }
+}
+/* ---- the places of this page ---- */
+function bkWhere() {
+  const s = S.step, bc = S.batchCase;
+  if (s === "review" || s === "ptcaReview") {
+    if (bc) {
+      const aud = auditOn() ? S.audit.id : "", cmp = !!(aud && S.audit.diffs);
+      return { k: "case:" + bc.caseId + (aud ? ":audit" : "") + (cmp ? ":cmp" : ""), go: "case", id: bc.caseId, aud: aud, cmp: cmp, sub: true };
+    }
+    if (S.batch.open) return null;                 // the next case is still opening
+    if (S.edit) {
+      const o = S.edit.bk || (S.edit.bk = Object.assign({ from: S.edit.source }, S.edit.source === "shared" ? S.edit.sheetOrig : S.edit.localOrig));
+      return { k: "edit:" + [o.from, o.id, o.type, o.cagNo, o.ptcaNo, o.name].join("|"), go: "edit", o: o, sub: true };
+    }
+    return { k: "new:" + s, go: "new", s: s, sub: true };
+  }
+  if (s === "tech") {
+    const T = S.tech, B = billSt(), w = { k: "tech:" + (T.tab || ""), go: "tech", t: T.tab };
+    if (T.tab === "billing") {
+      w.v = B.view; w.k += ":" + B.view;
+      if (B.view === "case") { w.c = B.caseKey; w.k += ":" + B.caseKey; if (B.chkBack) w.sub = true; }
+      if (B.view === "check" && B.chk) { w.k += ":bill"; w.bill = w.sub = true; }
+    }
+    if (T.caseView) { w.k += ":patient"; w.pt = w.sub = true; }
+    return w;
+  }
+  if (s === "logs") return { k: s, go: s, sub: true };
+  return /^(batch|registry|ot|costs|accuracy|settings)$/.test(s) ? { k: s, go: s } : { k: "capture", go: "capture" };
+}
+function bkKeep() {
+  const B = billSt();
+  return { q: S.step === "batch" ? S.batch.q : S.step === "registry" ? S.regQ : "", obj: S.step === "ptcaReview" ? S.P : S.D, edit: S.edit, chk: B.chk, chkBack: B.chkBack, pt: S.tech.caseView };
+}
+async function bkGo(w, m) {
+  S.navMore = false;
+  if (w.go === "case") {
+    const bc = S.batchCase, on = bc && bc.caseId === w.id && m.obj && (bc.type === "PTCA" ? S.P : S.D) === m.obj && (S.audit && S.audit.caseId === w.id ? S.audit.id : "") === (w.aud || "");
+    if (on) { S.step = bc.type === "PTCA" ? "ptcaReview" : "review"; if (w.aud && !w.cmp) S.audit.diffs = null; render(); return; }
+    if (w.aud) { openAcc(); await auditStart(w.aud); return; }
+    openBatch(); await openBatchCase(w.id); return;
+  }
+  if (w.go === "edit") {
+    if (S.edit && S.edit === m.edit && !S.batchCase && !editDirty()) { S.step = S.edit.ptype === "PTCA" ? "ptcaReview" : "review"; render(); return; }
+    openRegistry();
+    if (w.o.from !== "shared") { const i = S.reg.cases.findIndex(function (c) { return sameCase(c, w.o); }); if (i >= 0) editLocalCase(i); return; }
+    if (!S.shared.cases) await loadShared(false);
+    await editSharedCase(w.o.id); return;
+  }
+  if (w.go === "new") {
+    const on = !S.batchCase && !S.edit && m.obj && (w.s === "ptcaReview" ? S.P : S.D) === m.obj;
+    S.step = on ? w.s : "capture"; render(); return;
+  }
+  if (w.go === "tech") {
+    const T = S.tech, B = billSt();
+    T.caseView = w.pt ? m.pt || null : null;
+    if (w.t === "billing") {
+      if (B.view !== w.v) { B.view = w.v; B.rec = null; }
+      if (w.v === "case" && B.caseKey !== w.c) { B.caseKey = w.c; B.matOpen = undefined; B.matU = null; B.matB = null; }
+      B.adding = false; B.chkSide = ""; B.chkCompose = null;
+      B.chk = w.bill ? m.chk || null : null; B.chkBack = w.sub && w.v === "case" ? m.chkBack || null : null;
+    }
+    openTech(w.t); return;
+  }
+  if (w.go === "batch") { S.step = "batch"; S.batch.q = m.q || ""; render(); loadBatch(false); return; }
+  if (w.go === "registry") { S.step = "registry"; S.regQ = m.q || ""; render(); loadShared(false); return; }
+  if (w.go === "ot") openOt();
+  else if (w.go === "costs") openCosts();
+  else if (w.go === "accuracy") openAcc();
+  else { S.step = w.go; render(); }
+}
+function bkLeaveOk() { return rvLeaveOk(); }
+function bkHome() { goHome(); }
+function bkHomeKey() { return techOn() && !String(S.cfg.editKey || "").trim() ? "tech:billing:case:" : S.cfg.sheetUrl ? "batch" : "capture"; }
+/* the phone's Back closes what lies over the page first */
+function bkCloseTop() {
+  const B = billSt(), z = document.querySelector(".chkzoom");
+  if (z) { z.remove(); return true; }
+  if (S.step === "tech" && S.tech.tab === "billing" && (B.chkCompose || B.chkSide)) { if (B.chkCompose) B.chkCompose = null; else B.chkSide = ""; billRender(); return true; }
+  if (S.step === "tech" && S.tech.boxShow) { S.tech.boxShow = null; render(); return true; }
+  if (rvOn() && S.rv && S.rv.big) { rvBig(false); return true; }
+  if (auditOn() && !rvWide() && S.audit.pic && S.audit.pic.open) { auditPic({ open: false }); return true; }
+  return false;
 }
 
 function setDominanceArg(path, val) {
@@ -22833,7 +23035,7 @@ function goHome() {
 }
 window.addEventListener("DOMContentLoaded", function () {
   loadLocal();
-  if (S.step === "registry") openRegistry(); else if (S.step === "ot") openOt(); else goHome();
+  bkStart(function () { if (S.link) bkOpen(function () { return openLinked(S.link); }); else if (S.step === "registry") openRegistry(); else if (S.step === "ot") openOt(); else goHome(); });
   // the day's model list: on opening, on coming back to the app, and every few
   // minutes while it is open — each only acts when a new 5 a.m. list is due
   setTimeout(mcMaybeRefresh, 800);
@@ -22858,7 +23060,7 @@ window.addEventListener("error", function (ev) {
 });
 
 /* expose for inline handlers */
-Object.assign(window,{wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcCheckNow,wcPcForget,wcPcState,wcTroubles,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
+Object.assign(window,{bkBack,wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcCheckNow,wcPcForget,wcPcState,wcTroubles,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
 diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
 setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
