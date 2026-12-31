@@ -91,6 +91,10 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
     await new Promise((q) => setTimeout(q, 1500)); sim.clock.now += 5000; post("filmAsk", { film: id }); const t0 = Date.now(); while (Date.now() - t0 < 40000 && !post("filmState", { film: id }).runs[0].ok) await new Promise((q) => setTimeout(q, 300)); const took = (Date.now() - t0) / 1000;
     ok(took < 26, "a waiting person gets the first run", took); console.log("  first run after " + took.toFixed(1) + " s"); live.kill("SIGKILL"); await new Promise((q) => setTimeout(q, 300)); }
 
+  // a new program started while the old one is still closing waits for it
+  { const run = () => spawn(PS, ["-NoProfile", "-File", wrap, "-Home2", H], { env, stdio: "ignore" }), started = () => (log().match(/  Started/g) || []).length, until = async (f, ms) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((q) => setTimeout(q, 150)); return f(); };
+    const n = started(), one = run(); await until(() => started() > n, 15000); const two = run(); await new Promise((q) => setTimeout(q, 3000)); const waits = started() === n + 1; one.kill("SIGKILL"); ok(waits && await until(() => started() === n + 2, 12000), "the new program waits for the old one to close", started() - n); two.kill("SIGKILL"); await new Promise((q) => setTimeout(q, 300)); }
+
   // registry away: copying goes on
   age(path.join(IN, "CATH_9104_2026"), 45); down = true; r = await ps(["-Once"]); ok(r.code === 2 && fs.existsSync(path.join(D, "CATH_9104_2026", rel)), "registry not reachable: the copying goes on", r); down = false;
   r = await ps(["-Once"]); j = post("filmList"); ok(by("STILL COMING").runs === 1 && by("STILL COMING").copied, "listed when it is back", [r, by("STILL COMING")]);

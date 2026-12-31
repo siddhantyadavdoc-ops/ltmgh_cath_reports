@@ -11,7 +11,7 @@
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
 param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 2
+$Version = 3
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
@@ -28,6 +28,12 @@ public static class FilmTool {
   public static void Quiet() { try { SetPriorityClass(GetCurrentProcess(), 0x00100000); } catch { } }
   static FileStream Open(string p) { return new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan); }
   static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+  // how much is in a folder and when it last changed
+  public static long[] Mark(FileInfo[] files) {
+    long bytes = 0; DateTime last = DateTime.MinValue, now = DateTime.UtcNow;
+    foreach (FileInfo f in files) { bytes += f.Length; if (f.LastWriteTimeUtc > last) last = f.LastWriteTimeUtc; if (f.CreationTimeUtc > last && f.CreationTimeUtc <= now) last = f.CreationTimeUtc; }
+    return new long[] { bytes, last.Ticks };
+  }
   public static string Sha256(string p) { using (var f = Open(p)) using (var h = SHA256.Create()) return Hex(h.ComputeHash(f)); }
   public static string Id(string s) { using (var h = SHA1.Create()) return Hex(h.ComputeHash(Encoding.UTF8.GetBytes(s))).Substring(0, 20); }
   // copy to a name that does not exist yet, read the copy back, and only then give it its name
@@ -173,11 +179,12 @@ function FreeGB([string]$path) { try { return [math]::Round((New-Object IO.Drive
 # every case folder: its files, and a mark that changes when a file is added
 function Scan($cfg) {
   $list = New-Object Collections.ArrayList
+  $n = 0
   foreach ($d in [IO.Directory]::GetDirectories($cfg.source)) {
+    $n++; if ($n % 25 -eq 0) { Tend }                                         # someone may be waiting
     try {
       $files = @((New-Object IO.DirectoryInfo($d)).GetFiles("*", [IO.SearchOption]::AllDirectories)); if (-not $files.Count) { continue }
-      $bytes = 0L; $new = [datetime]::MinValue
-      foreach ($f in $files) { $bytes += $f.Length; if ($f.LastWriteTimeUtc -gt $new) { $new = $f.LastWriteTimeUtc }; if ($f.CreationTimeUtc -gt $new -and $f.CreationTimeUtc -le [datetime]::UtcNow) { $new = $f.CreationTimeUtc } }
+      $m = [FilmTool]::Mark($files); $bytes = $m[0]; $new = New-Object DateTime($m[1], [DateTimeKind]::Utc)
       [void]$list.Add(@{ name = [IO.Path]::GetFileName($d); path = $d; files = $files; bytes = $bytes; newest = $new; mark = "$($files.Count)|$bytes|$($new.Ticks)" })
     } catch { Log "Cannot look into $([IO.Path]::GetFileName($d)): $($_.Exception.Message)" }
   }
@@ -327,7 +334,7 @@ function StartIt() { Start-Process powershell.exe -ArgumentList "-NoProfile -Exe
 function Shortcut() { return (Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Film keeper.lnk") }
 
 if ($Remove) {
-  $p = Running; if ($p) { Stop-Process -Id $p.Id -Force }
+  $p = Running; if ($p) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(15000) }
   if (Test-Path -LiteralPath (Shortcut)) { Remove-Item -LiteralPath (Shortcut) }
   Write-Host "Stopped. It no longer starts with Windows. The films, the copies on the hard drive and the videos stay as they are."; exit 0
 }
@@ -368,7 +375,7 @@ if ($Setup) {
   $to = Join-Path $Drive $Top; $m = Join-Path $to $Marker
   if ([IO.File]::Exists($m)) { $id = [regex]::Match([IO.File]::ReadAllText($m), "[0-9a-f]{32}").Value } else { $id = [guid]::NewGuid().ToString("N"); [void][IO.Directory]::CreateDirectory($to); [IO.File]::WriteAllText($m, "Copies of the Cath lab's films, made by the LTMGH Film keeper. Keep this file: the program knows the drive by it.`r`n$id`r`n", $Utf8) }
   $roots = @(); if ($Home2) { $roots = @($Drive) }
-  $p = Running; if ($p) { Stop-Process -Id $p.Id -Force }
+  $p = Running; if ($p) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(15000) }
   SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 30; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly })
   $me = Join-Path $Dir "FilmKeeper.ps1"; if ($PSCommandPath -ne $me) { Copy-Item -LiteralPath $PSCommandPath -Destination $me -Force }
   Write-Host "`nHard drive: $to, $(FreeGB $to) GB free."
@@ -384,7 +391,7 @@ try { $cfg = LoadCfg } catch { Log $_.Exception.Message; exit 1 }
 $state = LoadState
 if ($Once) { try { [void](Pass $cfg $state); exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
 $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
-try { if (-not $mutex.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
+try { if (-not $mutex.WaitOne(15000)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
 [FilmTool]::Quiet()
 [IO.File]::WriteAllText($PidFile, "$PID"); Log "Started"
 $last = ""
