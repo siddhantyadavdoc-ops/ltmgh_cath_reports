@@ -10,6 +10,7 @@ then run `setupEchoScanner` once from the Apps Script editor.
 The ICU PC's receiver (ecg_win) decodes the EDAN ECG PDFs into `C:\ECG\outbox`; on that PC open ecg.html in Edge, choose the outbox folder and press Upload.
 Each new ECG goes to Drive ("ECG scans/<day>/pdf", "ECG data/<day>") and one row of the "ECG" tab, with its ST levels, and is matched to a registry case
 (name words + time window; waiting ECGs are retried and expire after 21 days). Tests: `ecg/test/` (`test_ecg_gs.js`, `test_page.js SRC`, `test_st.js DIR REF.csv`).
+A saved ECG (14.16; picture or PDF) is named `NAME dd-mm-yyyy hh.mm IPD n OPD n CAG n PTCA n` from the matched case, or from what was typed on the machine when no case is matched; the picture has the same line printed on top (`saveName`, `pictureOf`; test `NODE_PATH=$(npm root -g) node ecg/test/test_save_name.js`).
 Patient-identifiable data: Drive folders stay private to the department; hospital approval first.
 
 ## Corrected Word files (14.14)
