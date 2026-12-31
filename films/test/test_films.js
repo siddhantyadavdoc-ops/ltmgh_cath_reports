@@ -29,6 +29,8 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "films-")), IN = path.join(DIR
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const age = (d, min) => walk(d).forEach((f) => { const t = Date.now() / 1000 - min * 60; fs.utimesSync(f, t, t); });
 const calls = []; let down = false;
+/* Drive's upload address: a whole file, a cut one, or refused */
+let drive = "ok", ups = 0; { const F = G.UrlFetchApp, old = F.fetchAll; F.fetchAll = (q) => (/upload\/drive/.test(q[0].url) ? q.map((x, n) => { const m = /\r\n\r\n(\{.*?\})\r\n--[\s\S]*?base64\r\n\r\n([A-Za-z0-9+\/=]+)\r\n--/.exec(x.payload), o = JSON.parse(m[1]); let b = Buffer.from(m[2], "base64"); if (drive === "refused" || (drive === "mixed" && n === 0)) return { getResponseCode: () => 403, getContentText: () => "no" }; if (drive === "mixed" && n === 1) b = b.slice(0, 50); ups++; const f = sim.allFolders[o.parents[0]].createFile(G.Utilities.newBlob(sim.toSigned(b), o.mimeType, o.name)); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: f.getId(), size: String(b.length) }) }; }) : old(q)); }
 const srv = http.createServer((q, s) => { let b = ""; q.on("data", (d) => { b += d; }); q.on("end", () => { if (down) { s.statusCode = 503; return s.end("busy"); } calls.push(JSON.parse(b).action); s.end(G.doPost({ parameter: { app: new URL(q.url, "http://x").searchParams.get("app") }, postData: { contents: b } }).getContent()); }); });
 const wrap = path.join(DIR, "aged.ps1");   // Linux gives every file "made now" as its creation time; Windows' own copy keeps it. The test's ages are the write times.
 fs.writeFileSync(wrap, "\ufeff" + fs.readFileSync(SRC, "utf8").replace("$f.CreationTimeUtc -gt $new -and", "$false -and").replace(/function StartIt\(\) \{.*\}/, "function StartIt() { }").replace("Start-Sleep 6;", ""));
@@ -65,7 +67,7 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
   j = post("filmGet", { film: id }); const k = j.film.list[0]; ok(k.r === 15 && k.a === 31 && k.b === -3 && k.c === 8 && j.film.list.map((x) => x.n).join() === "1,3", "runs with speed and angles", j.film.list);
   j = post("filmRun", { film: id, k: k.k }); const mp4 = path.join(DIR, "x.mp4"); fs.writeFileSync(mp4, Buffer.from(j.b64, "base64"));
   const pr = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_streams", "-of", "json", mp4])); ok(pr.streams[0].codec_name === "h264" && pr.streams[0].nb_read_frames === "8" && pr.streams[0].pix_fmt === "yuv420p" && pr.streams[0].r_frame_rate === "15/1", "the video plays: H.264, every frame, right speed", pr.streams[0]);
-  calls.length = 0; r = await ps(["-Once"]); ok(!calls.includes("filmVideo") && !calls.includes("filmFail"), "nothing is sent twice, a damaged run is not tried again", calls);
+  calls.length = 0; r = await ps(["-Once"]); ok(!calls.includes("filmVideos") && !calls.includes("filmFail"), "nothing is sent twice, a damaged run is not tried again", calls);
 
   // thirty newer cases come in: the older ones' videos go, and only theirs
   const other = sim.DriveApp.createFolder("Something else").createFile(G.Utilities.newBlob([1, 2, 3], "video/mp4", "other_run01_abcd.mp4")), pcTok = "b".repeat(64), pcCode = post("filmPing", { token: pcTok, pc: "SECOND" }).code; post("filmPc", { code: pcCode, allow: true });
@@ -79,7 +81,7 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
 
   // an older case is opened: asked of the PC, made and sent; taken from the hard drive when the PC no longer has it
   s = post("filmAsk", { film: id }); ok(s.missing === 2 && s.pc >= 0 && s.runs.every((x) => !x.ok), "opened: asked of the PC", s);
-  calls.length = 0; r = await ps(["-Once"]); j = post("filmState", { film: id }); ok(j.runs.every((x) => x.ok) && calls.indexOf("filmVideo") < calls.indexOf("filmStudies") + (calls.includes("filmStudies") ? 0 : 1e9) && /opened in the app/.test(log()), "made and sent before anything else", [calls, r.o]);
+  calls.length = 0; r = await ps(["-Once"]); j = post("filmState", { film: id }); ok(j.runs.every((x) => x.ok) && calls.indexOf("filmVideos") < calls.indexOf("filmStudies") + (calls.includes("filmStudies") ? 0 : 1e9) && /opened in the app/.test(log()), "made and sent before anything else", [calls, r.o]);
   { const seq = vids().filter((f) => /9101/.test(f._f.name)).sort((a, b) => a._f.created - b._f.created || (a._f.id < b._f.id ? -1 : 1)); ok(seq[0]._f.name.includes("run01"), "the angiogram before the fluoroscopy"); }
   s = post("filmWant", { token: pcTok, trim: true }); ok(s.trimmed === 0, "an opened case is kept"); sim.clock.now += 8 * 86400000; s = post("filmWant", { token: pcTok, trim: true }); ok(s.trimmed === 1 && vids().length === 1, "and goes 7 days later", [s, vids().length]);
   j = post("filmList"); const raw0 = by("RAW SAMPLE"); fs.renameSync(path.join(IN, "CATH_9102_2026"), path.join(DIR, "gone")); post("filmAsk", { film: raw0.id }); r = await ps(["-Once"]); ok(post("filmState", { film: raw0.id }).runs[0].ok, "gone from the PC: taken from the hard drive", r);
@@ -95,13 +97,20 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
   { const run = () => spawn(PS, ["-NoProfile", "-File", wrap, "-Home2", H], { env, stdio: "ignore" }), started = () => (log().match(/  Started/g) || []).length, until = async (f, ms) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((q) => setTimeout(q, 150)); return f(); };
     const n = started(), one = run(); await until(() => started() > n, 15000); const two = run(); await new Promise((q) => setTimeout(q, 3000)); const waits = started() === n + 1; one.kill("SIGKILL"); ok(waits && await until(() => started() === n + 2, 12000), "the new program waits for the old one to close", started() - n); two.kill("SIGKILL"); await new Promise((q) => setTimeout(q, 300)); }
 
+  // several runs in one call: side by side, and the plain way where Drive refuses or cuts one short
+  { const pcs = post("filmPing", { token: "d".repeat(64), pc: "THIRD" }); post("filmPc", { code: pcs.code, allow: true }); const T = "d".repeat(64), mk = (n) => String(n).padStart(20, "0"), good = fs.readFileSync(mp4).toString("base64"), size = fs.statSync(mp4).size;
+    const go = (f, how) => { drive = how; ups = 0; const ks = [1, 2, 3, 4].map((x) => mk(f * 10 + x)); post("filmStudies", { token: T, studies: [{ id: mk(f), folder: "CATH_" + (9300 + f % 100) + "_2026", pid: "CATH/" + (9300 + f % 100) + "/2026", name: "BATCH SAMPLE M/50", date: "20261209", runs: ks.map((k, n) => ({ k, n: n + 1, d: "Left Coronary", a: 1, b: 1, f: 30, r: 15 })) }] });
+      const a = post("filmVideos", { token: T, id: mk(f), runs: ks.slice(0, 3).map((k) => ({ k, b64: good })).concat([{ k: ks[0], b64: good }, { k: ks[3], b64: "AAAAAAAAAAAAAAAAAAAAAAAA" }, { k: mk(999999), b64: good }]) }), live = vids().filter((x) => x._f.name.startsWith("CATH_" + (9300 + f % 100))); drive = "ok"; return { a, live, st: post("filmState", { film: mk(f) }).runs.map((x) => (x.ok ? 1 : 0)).join("") }; };
+    for (const [f, how, want] of [[7001, "ok", 3], [7002, "refused", 0], [7003, "mixed", 2]]) { const x = go(f, how); ok(x.a.ok && x.a.stored.length === 3 && x.a.bad.length === 2 && x.st === "1110" && x.live.length === 3 && x.live.every((v) => v._f.bytes.length === size) && ups === want, "three runs in one call, Drive " + how, [x.a, x.st, x.live.length, ups]); }
+    ok(post("filmVideos", { token: "e".repeat(64), id: mk(7001), runs: [] }).ok === false, "only an allowed PC"); }
+
   // registry away: copying goes on
   age(path.join(IN, "CATH_9104_2026"), 45); down = true; r = await ps(["-Once"]); ok(r.code === 2 && fs.existsSync(path.join(D, "CATH_9104_2026", rel)), "registry not reachable: the copying goes on", r); down = false;
   r = await ps(["-Once"]); j = post("filmList"); ok(by("STILL COMING").runs === 1 && by("STILL COMING").copied, "listed when it is back", [r, by("STILL COMING")]);
   // something else already under that name on the drive
   fs.writeFileSync(path.join(D, "CATH_9102_2026", rel), "another file"); fs.rmSync(path.join(H, "done.json")); r = await ps(["-Once"]);
   ok(fs.readFileSync(path.join(D, "CATH_9102_2026", rel), "utf8") === "another file" && fs.readFileSync(path.join(D, "CATH_9102_2026", rel + " (2)")).equals(fs.readFileSync(path.join(IN, "CATH_9102_2026", rel))), "a different file of that name is never overwritten", r);
-  fs.utimesSync(path.join(IN, "CATH_9104_2026", rel), new Date(), new Date()); fs.rmSync(path.join(H, "done.json")); calls.length = 0; await ps(["-Once"]); ok(!calls.includes("filmStudies") && !calls.includes("filmVideo"), "while a case is coming in, the program keeps still", calls);
+  fs.utimesSync(path.join(IN, "CATH_9104_2026", rel), new Date(), new Date()); fs.rmSync(path.join(H, "done.json")); calls.length = 0; await ps(["-Once"]); ok(!calls.includes("filmStudies") && !calls.includes("filmVideos"), "while a case is coming in, the program keeps still", calls);
   ok(walk(IN).map((f) => f + fs.readFileSync(f).toString("base64")).sort().join() === whole, "the films on the PC are untouched");
   r = await ps(["-Check"]); ok(/The hard drive is .*GB free/.test(r.o) && /The registry answers/.test(r.o), "Check says how it stands", r);
   // a person's decision, and the registry changing under it
