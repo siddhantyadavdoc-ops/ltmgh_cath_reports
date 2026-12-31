@@ -133,7 +133,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
   <div class="tabs" id="vTabs"></div>
   <div class="meta" id="vMeta"></div>
   <canvas id="vCanvas" width="1130" height="830"></canvas>
-  <div class="row" style="margin-top:10px;margin-bottom:0"><button class="alt small" id="vPng">Save as picture</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
+  <div class="row" style="margin-top:10px;margin-bottom:0"><button class="alt small" id="vPng" disabled>Save as picture</button><button class="alt small" id="vPdf" style="display:none">Save PDF</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
 </section>
 <section class="card">
   <h3><span>ECGs</span><span id="sumLine"></span></h3>
@@ -189,7 +189,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="ecg_decode.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "13.99";
+const APP_VERSION = "14.16";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -665,7 +665,7 @@ async function refresh(more) {
     if (me !== refreshNo) return;                                   // a newer search has started: drop this answer
     if (!more) tb.innerHTML = "";
     markRepeats(r.rows);
-    r.rows.forEach((x) => tb.appendChild(rowHtml(x)));
+    r.rows.forEach((x) => { ROWS.set(x.sha1, x); tb.appendChild(rowHtml(x)); });
     shown += r.rows.length;
     if (!shown) tb.innerHTML = '<tr><td colspan="8" class="empty">No ECGs found.</td></tr>';
     $("found").textContent = r.total + " found" + (r.total > shown ? ", showing " + shown : "");
@@ -864,15 +864,22 @@ async function getWave(sha) {
   WAVES.set(sha, w);
   return { w, from, ms: performance.now() - t0 };
 }
+let CUR = null, waveNo = 0;                                        // 14.16: the ECG on screen, the one Save saves
 async function showWave(sha) {
+  const me = ++waveNo;
   $("vNote").textContent = "Loading…";
+  CUR = null; $("vPng").disabled = true; $("vPdf").style.display = "none";
   try {
     const g = await getWave(sha), t1 = performance.now();
+    if (me !== waveNo) return;                                      // another ECG was opened meanwhile
     drawEcg($("vCanvas"), g.w);
+    CUR = { sha, w: g.w }; $("vPng").disabled = false;
+    if (g.w.ecg.pdf) $("vPdf").style.display = "";
+    saveRow(CUR);                                                   // looked up now, so Save does not wait for it
     $("vMeta").innerHTML = "<b>" + esc(g.w.ecg.name) + "</b> — " + ecgMeta(g.w.ecg);
     $("vNote").textContent = "Read from " + g.from + " in " + (g.ms < 1000 ? Math.round(g.ms) + " ms" : (g.ms / 1000).toFixed(1) + " s") + ", drawn in " + Math.max(1, Math.round(performance.now() - t1)) + " ms.";
     document.querySelectorAll("#vTabs button").forEach((b) => b.classList.toggle("on", b.dataset.s === sha));
-  } catch (e) { $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+  } catch (e) { if (me === waveNo) $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
 }
 function showEcgs(rows, first, title) {
   $("viewer").style.display = "block";
@@ -883,7 +890,78 @@ function showEcgs(rows, first, title) {
   try { $("viewer").scrollIntoView(); } catch (e) {}
 }
 $("vClose").onclick = () => { $("viewer").style.display = "none"; };
-$("vPng").onclick = () => { const a = document.createElement("a"); a.href = $("vCanvas").toDataURL("image/png"); a.download = "ecg.png"; a.click(); };
+/* ---------- 14.16 · a saved ECG carries the patient's name, the ECG's date and time, the IPD/OPD number and the cath number,
+   in its file name and (for the picture) printed above the graph ---------- */
+const ROWS = new Map();                                             // the list's rows by sha1: they come with the matched case
+const isMatched = (x) => !!x && (x.status === "matched" || x.status === "linked") && !!x.caseId;
+/* The row with its case. A row opened from a case or an address has only the case's id, so the day's list is asked for. */
+function saveRow(cur) {
+  const sha = cur.sha, x = ROWS.get(sha) || cur.w.ecg;
+  if (!isMatched(x) || x.case) return Promise.resolve({ x });
+  if (cur.look) return cur.look;
+  const p = (async () => {
+    const day = (/^\d{4}-\d{2}-\d{2}/.exec(String(x.recorded || "")) || [])[0];
+    if (day) try {
+      const hit = (await api("ecgList", { from: day, to: day, limit: 500 }, 20000)).rows.find((y) => y.sha1 === sha);
+      if (hit) { ROWS.set(sha, hit); return { x: hit }; }
+    } catch (e) {}
+    const off = OFF.byId.get(sha);
+    if (off && off.case && off.caseId === x.caseId) return { x: off };
+    cur.look = null;                                                // asked again at the next press
+    return { x, missing: true };
+  })();
+  cur.look = p;
+  return p;
+}
+function numLabel(n) { n = String(n).trim(); return /^(\d{5}|2\d{6})$/.test(n) ? "IPD " + n : /^\d{6}$/.test(n) ? "OPD " + n : /^[IO]PD/i.test(n) ? n : "IPD-OPD " + n; }
+/* The registry's name and numbers when the ECG is matched to a case; otherwise what was typed on the ECG machine. */
+function saveParts(x) {
+  const c = isMatched(x) && x.case || {}, m = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(x.recorded || ""));
+  const typed = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();
+  const ipd = String(c.ipd || "").trim(), opd = String(c.opd || "").trim();
+  const nums = ipd || opd ? [ipd && numLabel(ipd), opd && opd !== ipd && (/^OPD/i.test(opd) ? opd : "OPD " + opd)] : [String(x.nums || "").trim()];
+  return { name: String(c.name || "").trim() || typed || "No name", date: m ? m[3] + "-" + m[2] + "-" + m[1] : "", time: m && m[4] ? m[4].padStart(2, "0") + ":" + m[5] : "",
+    nums: nums.filter(Boolean), cath: [c.cag && "CAG " + String(c.cag).trim(), c.ptca && "PTCA " + String(c.ptca).trim()].filter(Boolean) };
+}
+function saveName(x, ext) {
+  const p = saveParts(x);
+  return [p.name, p.date, p.time.replace(":", "."), ...p.nums, ...p.cath].filter(Boolean).join(" ")
+    .replace(/[\\/]/g, "-").replace(/[:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150).replace(/^[. ]+|[. ]+$/g, "") + ext;
+}
+function saveAs(href, name) { const a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function savedNote(name, missing) { $("vNote").textContent = "Saved as " + name + (missing ? ". The registry did not answer, so the case's own numbers are not in the name; press Save again to retry." : ""); }
+/* the graph with a line of details above it; the one on screen stays as it is */
+function pictureOf(w, x) {
+  const p = saveParts(x), g = document.createElement("canvas"); drawEcg(g, w);
+  const cv = document.createElement("canvas"), top = 54, ctx = cv.getContext("2d");
+  cv.width = g.width; cv.height = g.height + top;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#000"; ctx.font = "bold 18px system-ui,sans-serif"; ctx.fillText(p.name, 6, 24, cv.width - 12);
+  ctx.font = "14px system-ui,sans-serif"; ctx.fillText([[p.date, p.time].filter(Boolean).join(" "), ...p.nums, ...p.cath].filter(Boolean).join("  ·  "), 6, 45, cv.width - 12);
+  ctx.drawImage(g, 0, top);
+  return cv;
+}
+$("vPng").onclick = async () => {
+  const cur = CUR; if (!cur) return;
+  $("vPng").disabled = true;
+  try {
+    const { x, missing } = await saveRow(cur), name = saveName(x, ".png");
+    saveAs(pictureOf(cur.w, x).toDataURL("image/png"), name);
+    if (CUR === cur) savedNote(name, missing);
+  } catch (e) { if (CUR === cur) $("vNote").textContent = "Could not save: " + e.message; }
+  if (CUR === cur) $("vPng").disabled = false;
+};
+$("vPdf").onclick = async () => {
+  const cur = CUR; if (!cur) return;
+  $("vPdf").disabled = true; $("vNote").textContent = "Fetching the PDF…";
+  try {
+    const [{ x, missing }, r] = await Promise.all([saveRow(cur), api("ecgPdf", { sha1: cur.sha }, 120000)]), name = saveName(x, ".pdf");
+    const url = URL.createObjectURL(new Blob([b64bytes(r.pdfB64)], { type: "application/pdf" }));
+    saveAs(url, name); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (CUR === cur) savedNote(name, missing);
+  } catch (e) { if (CUR === cur) $("vNote").textContent = "Could not save the PDF: " + e.message; }
+  $("vPdf").disabled = false;
+};
 async function openFromAddress() {
   const q = new URLSearchParams(location.search), cs = q.get("case"), sh = q.get("sha");
   if (!S.url) return;
