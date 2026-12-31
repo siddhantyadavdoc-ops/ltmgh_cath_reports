@@ -38,12 +38,14 @@ const ps = (args) => new Promise((r) => { const c = spawn(PS, ["-NoProfile", "-F
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   age(IN, 600); age(path.join(IN, "CATH_9104_2026"), 15);                      // arrived 15 minutes ago: not finished
   const before = walk(IN).map((f) => f + fs.statSync(f).mtimeMs + fs.readFileSync(f).toString("base64")).join();
-  let r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK]); const code = (/code there is\s+([0-9a-f]{6})/.exec(r.o) || [])[1];
+  let r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK, "-CopyOnly"]); const code = (/code there is\s+([0-9a-f]{6})/.exec(r.o) || [])[1];
   ok(r.code === 0 && code, "set-up gives a code to allow", r);
   const cfg = fs.readFileSync(path.join(H, "settings.json"), "utf8"); ok(!/"plain"/.test(cfg), "settings hold no plain key"); 
   r = await ps(["-Once"]); ok(calls.every((c) => c === "filmPing") && !fs.existsSync(path.join(DISK, "LTMGH cath films", "2026")), "nothing is copied or sent before a person allows it", [r, calls]);
   ok(post("filmList", {}, "wrong").ok === false && post("filmPc", { code, allow: true }, "wrong").ok === false, "the page needs the edit key");
   let j = post("filmPc", { code, allow: true }); ok(j.ok && j.pcs.length === 1 && j.pcs[0].ok && j.pcs[0].pc === "TEST PC", "allowed from the app", j);
+  r = await ps(["-Once"]); ok(calls.every((c) => c === "filmPing") && fs.existsSync(path.join(DISK, "LTMGH cath films/2026/CATH_9102_2026/checksums.txt")) && !Object.values(sim.allFiles).some((f) => f._f.mime === "video/mp4"), "copy only: copied, and nothing sent", [r, calls]);
+  r = await ps(["-Setup", "-Url", "http://127.0.0.1:" + srv.address().port + "/", "-Source", IN, "-Drive", DISK]); ok(/Ready\./.test(r.o), "set up again: still allowed", r);
   r = await ps(["-Once"]);
   const D = path.join(DISK, "LTMGH cath films", "2026"), rel = "001/SERIES001/HDNXA000";
   ok(["CATH_9101_AP-501_2026", "CATH_9102_2026", "CATH_9103_2026", "CATH_9105_2026"].every((c) => fs.readFileSync(path.join(D, c, rel)).equals(fs.readFileSync(path.join(IN, c, rel)))) && fs.existsSync(path.join(D, "CATH_9101_AP-501_2026/001/DICOMDIR")), "whole copies on the hard drive", r);

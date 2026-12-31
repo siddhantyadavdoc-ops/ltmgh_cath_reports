@@ -2,11 +2,13 @@
 # Copies each finished case to the hard drive, checks the copy, and sends a small video of each run to the registry.
 # Windows PowerShell 5.1, no administrator rights; ffmpeg.exe lies beside this file. See READ ME.txt.
 #   -Setup      ask what is needed, then start with Windows   (-Url, -Source, -Drive answer the questions beforehand)
+#               -CopyOnly: copies to the hard drive only, no videos are made or sent; set up again without it to send them
+#               (copy only needs no registry address)
 #   -Remove     stop, and no longer start with Windows
 #   -Check      say whether it is working, and start it again if it is not running
-#   -Once       one pass, then end (for testing)
+#   -Once       one pass, then end (for testing); -Only NAME takes that one case folder
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
-param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Home2 = "")
+param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
 $Version = 1
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
@@ -146,7 +148,7 @@ function Call($cfg, [string]$action, $more) {
 function LoadCfg() {
   if (-not (Test-Path -LiteralPath $CfgFile)) { throw "not set up yet: double-click 'Set up.cmd'" }
   $c = ConvertFrom-Json ([IO.File]::ReadAllText($CfgFile, $Utf8))
-  return @{ url = $c.url; plain = (New-Object System.Net.NetworkCredential("", (ConvertTo-SecureString $c.token))).Password; pc = $c.pc; source = $c.source; drive = $c.drive; quiet = [double]$c.quietMinutes; crf = [int]$c.crf; ffmpeg = $c.ffmpeg; roots = @($c.roots) }
+  return @{ url = $c.url; plain = (New-Object System.Net.NetworkCredential("", (ConvertTo-SecureString $c.token))).Password; pc = $c.pc; source = $c.source; drive = $c.drive; quiet = [double]$c.quietMinutes; crf = [int]$c.crf; ffmpeg = $c.ffmpeg; roots = @($c.roots); copyOnly = [bool]$c.copyOnly }
 }
 function LoadState() {
   $h = @{}
@@ -245,7 +247,7 @@ function SendCase($cfg, $s, [bool]$copied) {
 }
 function Pass($cfg, $state) {
   if (-not [IO.Directory]::Exists($cfg.source)) { throw "the film folder $($cfg.source) was not found" }
-  $all = @(Scan $cfg); $now = [datetime]::UtcNow; $drive = FindDrive $cfg; $free = if ($drive) { FreeGB $drive } else { -1 }
+  $all = @(Scan $cfg | Where-Object { -not $Only -or $_.name -eq $Only }); $now = [datetime]::UtcNow; $drive = FindDrive $cfg; $free = if ($drive) { FreeGB $drive } else { -1 }
   $full = $drive -and $free -ge 0 -and $free -lt 5
   $ready = @($all | Where-Object { ($now - $_.newest).TotalMinutes -ge $cfg.quiet })
   $receiving = $all.Count -and ($now - $all[0].newest).TotalMinutes -lt [math]::Min(10, $cfg.quiet)
@@ -253,7 +255,7 @@ function Pass($cfg, $state) {
   $toSend = @($ready | Where-Object { (Entry $state $_.name).sent -ne $_.mark })
   $gone = @($state.Values | Where-Object { $_.tries -ge 3 }).Count
   $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toSend = $toSend.Count; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = $gone; receiving = [bool]$receiving }
-  $a = Call $cfg "filmPing" @{ info = $info }
+  $a = if ($cfg.url) { Call $cfg "filmPing" @{ info = $info } } else { @{ allowed = $true } }     # no address: copy only
   if (-not $a.allowed) { $script:Waiting = "allow"; Log "Waiting to be allowed in the app: Films page, code $($a.code)"; return $false }
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
   $start = Get-Date
@@ -268,6 +270,7 @@ function Pass($cfg, $state) {
       if (-not $Once -and ((Get-Date) - $start).TotalMinutes -gt 5) { return $true }
     }
   }
+  if ($cfg.copyOnly) { return $false }
   if ($a.driveFull) { throw "Google Drive is nearly full: no more videos are sent" }
   foreach ($s in $toSend) {
     $e = Entry $state $s.name; if ($e.tries -ge 3 -and $e.why -eq $s.mark) { continue }
@@ -299,7 +302,8 @@ if ($Check) {
     Write-Host "[ !! ]  The program was not running. Starting it now."; StartIt; Start-Sleep 6; if (Running) { Write-Host "[ ok ]  It is running now." } else { $bad++; Write-Host "[ !! ]  It did not start." } }
   if ([IO.Directory]::Exists($cfg.source)) { Write-Host "[ ok ]  Films are read from $($cfg.source)" } else { $bad++; Write-Host "[ !! ]  The film folder $($cfg.source) was not found." }
   $d = FindDrive $cfg; if ($d) { Write-Host "[ ok ]  The hard drive is $d, $(FreeGB $d) GB free." } else { $bad++; Write-Host "[ !! ]  The hard drive is not connected. Films are not being copied." }
-  try { $a = Call $cfg "filmPing" @{}; if ($a.allowed) { Write-Host "[ ok ]  The registry answers." } else { $bad++; Write-Host "[ !! ]  Not allowed yet. In the app open Films and allow the code $($a.code)" } } catch { $bad++; Write-Host "[ !! ]  $($_.Exception.Message)" }
+  if ($cfg.copyOnly) { Write-Host "[ ok ]  Set to copy only: no videos are made or sent." }
+  if ($cfg.url) { try { $a = Call $cfg "filmPing" @{}; if ($a.allowed) { Write-Host "[ ok ]  The registry answers." } else { $bad++; Write-Host "[ !! ]  Not allowed yet. In the app open Films and allow the code $($a.code)" } } catch { $bad++; Write-Host "[ !! ]  $($_.Exception.Message)" } }
   $st = LoadState; Write-Host "`nCases copied to the hard drive: $(@($st.Values | Where-Object { $_.copied }).Count). Cases with videos: $(@($st.Values | Where-Object { $_.sent }).Count). Could not be made into videos: $(@($st.Values | Where-Object { $_.tries -ge 3 }).Count)."
   try { Write-Host "The last lines of the log:"; [IO.File]::ReadAllLines($LogFile, $Utf8) | Select-Object -Last 6 | ForEach-Object { Write-Host "  $_" } } catch {}
   if ($bad) { Write-Host "`nNOT RIGHT: see the lines marked [ !! ]."; exit 2 }
@@ -307,8 +311,8 @@ if ($Check) {
 }
 if ($Setup) {
   Write-Host "LTMGH Film keeper`n"
-  if (-not $Url) { $Url = Read-Host "Registry address (the web-app URL from the app's Settings)" }; $Url = $Url.Trim()
-  if ($Url -notmatch "^https://script\.google\.com/.+/exec$" -and -not $Home2) { Write-Host "That is not the address: it starts with https://script.google.com and ends with /exec"; exit 1 }
+  if (-not $Url -and -not $CopyOnly) { $Url = Read-Host "Registry address (the web-app URL from the app's Settings)" }; $Url = $Url.Trim()
+  if ($Url -and $Url -notmatch "^https://script\.google\.com/.+/exec$" -and -not $Home2) { Write-Host "That is not the address: it starts with https://script.google.com and ends with /exec"; exit 1 }
   if (-not $Source) { $Source = Read-Host "Film folder [D:\HCPImages_V5]"; if (-not $Source.Trim()) { $Source = "D:\HCPImages_V5" } }
   $Source = $Source.Trim().Trim('"').TrimEnd("\"); if (-not [IO.Directory]::Exists($Source)) { Write-Host "Not found: $Source"; exit 1 }
   if (-not $Drive) { $Drive = Read-Host "Letter of the hard drive, for example F" }; $Drive = $Drive.Trim()
@@ -323,12 +327,13 @@ if ($Setup) {
   $old = $null; try { $old = LoadCfg } catch {}
   if ($old -and $old.url -eq $Url) { $plain = $old.plain } else { $b = New-Object byte[] 32; $g = [Security.Cryptography.RandomNumberGenerator]::Create(); $g.GetBytes($b); $plain = ([BitConverter]::ToString($b) -replace "-", "").ToLower() }
   $pc = $env:COMPUTERNAME; if (-not $pc) { $pc = "Cath lab PC" }
-  try { $a = Call @{ url = $Url; plain = $plain; pc = $pc } "filmPing" @{} } catch { Write-Host "`nNot set up. $($_.Exception.Message)"; exit 1 }
+  if (-not $Url -and -not $CopyOnly) { Write-Host "No address given."; exit 1 }
+  if (-not $Url) { $a = @{ allowed = $true } } else { try { $a = Call @{ url = $Url; plain = $plain; pc = $pc } "filmPing" @{} } catch { Write-Host "`nNot set up. $($_.Exception.Message)"; exit 1 } }
   $to = Join-Path $Drive $Top; $m = Join-Path $to $Marker
   if ([IO.File]::Exists($m)) { $id = [regex]::Match([IO.File]::ReadAllText($m), "[0-9a-f]{32}").Value } else { $id = [guid]::NewGuid().ToString("N"); [void][IO.Directory]::CreateDirectory($to); [IO.File]::WriteAllText($m, "Copies of the Cath lab's films, made by the LTMGH Film keeper. Keep this file: the program knows the drive by it.`r`n$id`r`n", $Utf8) }
   $roots = @(); if ($Home2) { $roots = @($Drive) }
   $p = Running; if ($p) { Stop-Process -Id $p.Id -Force }
-  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 30; crf = 23; ffmpeg = $ff; roots = $roots })
+  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 30; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly })
   $me = Join-Path $Dir "FilmKeeper.ps1"; if ($PSCommandPath -ne $me) { Copy-Item -LiteralPath $PSCommandPath -Destination $me -Force }
   Write-Host "`nHard drive: $to, $(FreeGB $to) GB free."
   if (-not $Home2) {
