@@ -134,12 +134,13 @@ const use = (inT, ans, th) => ({ promptTokenCount: inT, candidatesTokenCount: an
   await page.goto(SITE + "index.html");
   await page.waitForTimeout(2500);
   await snap(page, "08-phone-cag-ptca-inbox");
-  await page.locator("#appnav a.navph", { hasText: "Echo" }).click();
+  await page.locator("#appnav button.navph", { hasText: "More" }).click();
+  await page.locator("#appnav .navmore a", { hasText: "Echo" }).click();
   await page.waitForFunction(() => typeof S !== "undefined" && S.home && S.home.cases && !S.home.busy, null, { timeout: 15000 });
   await snap(page, "09-phone-echo-scans");
   await page.locator("#appnav button.navph", { hasText: "More" }).click();
   await snap(page, "10-phone-echo-more-menu");
-  await page.locator(".navmore button", { hasText: "Echo costs" }).click();
+  await page.locator("#subnav button", { hasText: "Echo costs" }).click();
   await page.waitForFunction(() => S.books.costs.rows && !S.books.costs.busy, null, { timeout: 15000 });
   await snap(page, "11-phone-echo-costs");
   await c.close();

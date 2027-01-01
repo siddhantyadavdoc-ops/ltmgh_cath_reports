@@ -68,7 +68,7 @@ function openApp(sim, cfg, o) {
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errors.push("jsdom: " + (e && (e.detail && e.detail.stack || e.stack || e.message) || e)));
   vc.on("error", (...a) => errors.push("console.error: " + a.join(" ")));
-  const dom = new JSDOM(fs.readFileSync(HTML, "utf8"), {
+  const dom = new JSDOM(fs.readFileSync(HTML, "utf8").replace('<script src="nav.js"></script>', () => "<script>" + fs.readFileSync(path.join(__dirname, "../../site/nav.js"), "utf8") + "</script>"), {
     runScripts: "dangerously", url: "https://echo.example/echoscanner.html" + (o.hash || ""), pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       if (cfg) w.localStorage.setItem("echo.cfg.v1", JSON.stringify(cfg));
@@ -313,7 +313,7 @@ function openApp(sim, cfg, o) {
   app.click("Save only");
   await app.until(() => app.ev("S.cur.saved") && !app.ev("S.cur.saving"), "the save");
   eq(app.ev("S.cur.R.echoNo"), "E-091126-002", "it gets the next number of its date");
-  app.click("← Back");
+  app.ev("bkBack()"); await app.until(() => app.ev("S.step") !== "review", "Back leaves the sheet");
   await app.until(() => app.ev("S.step") === "reports" && app.ev("S.reg.list") && !app.ev("S.reg.busy"), "the reports screen again");
   eq(app.ev("S.reg.list.map(function (c) { return c.echoNo; })"), ["E-091126-002", "E-091126-001", "E-111126-001"], "three reports, newest first");
   app.$("#dayDate").value = "2026-11-09";
@@ -346,7 +346,7 @@ function openApp(sim, cfg, o) {
   drop(sim, "other.jpg", 10 * 60000);
   drop(sim, "B_front.jpg", 10 * 60000);
   drop(sim, "H_front.jpg", 10 * 60000);
-  app.click("Echo scans");
+  app.ev("goHome()");
   await app.until(() => app.ev("S.step") === "home" && !app.ev("S.home.busy"), "the front screen");
   app.click("Scan the inbox now");
   await app.until(() => !app.ev("S.home.running") && !app.ev("S.home.busy") && app.ev("S.home.pages.length") >= 1 && app.ev("S.home.cases.length") === 4, "the scan", 8000);
@@ -384,7 +384,7 @@ function openApp(sim, cfg, o) {
   const hariNo = app.ev("S.cur.R.echoNo");
   let hari = sim.table("Echo 2026").filter((r) => r["Echo No"] === hariNo)[0];
   ok(/BACK side/.test(hari["Scanner notes"]) && hari["Unsure fields"] === "LA 4C (mm); MV (2D)", "notes and flags are in the registry row", [hari["Scanner notes"], hari["Unsure fields"]]);
-  app.click("← Back");
+  app.ev("bkBack()"); await app.until(() => app.ev("S.step") !== "review", "Back leaves the sheet");
   await app.until(() => app.ev("S.step") === "home" && !app.ev("S.home.busy"), "the front screen");
   app.click("Echo reports");
   await app.until(() => app.ev("S.step") === "reports" && app.ev("S.reg.list") && !app.ev("S.reg.busy"), "the reports screen");
@@ -395,11 +395,11 @@ function openApp(sim, cfg, o) {
   await app.until(() => !app.ev("S.cur.saving") && /Saved in the registry/.test(app.text("#bar")), "the edit saved");
   hari = sim.table("Echo 2026").filter((r) => r["Echo No"] === hariNo)[0];
   ok(/BACK side/.test(hari["Scanner notes"]) && hari["Unsure fields"] === "LA 4C (mm); MV (2D)" && hari.Advice === "Repeat echo after 6 months" && hari.Edits === "1", "the edit keeps the scanner's notes and flags", hari);
-  app.click("← Back");
+  app.ev("bkBack()"); await app.until(() => app.ev("S.step") !== "review", "Back leaves the sheet");
   await app.until(() => app.ev("S.step") === "reports" && app.ev("S.reg.list") && !app.ev("S.reg.busy"), "the reports screen");
 
   section("settings shared through the sheet");
-  app.click("Settings");
+  app.ev("go('settings')");
   await app.until(() => app.ev("S.shared.loaded") && /Doctors on the report/.test(app.text("#app")) && app.$("#schFrom"), "the settings screen");
   ok(/Reads with/.test(app.text("#app")) && /At any hour/.test(app.text("#app")) && /Kept for the latest 1500 checked cases/.test(app.text("#app")), "the scanner's settings are shown", app.text("#app").slice(0, 300));
   await app.ev("testSheet()");
@@ -484,7 +484,7 @@ function openApp(sim, cfg, o) {
   await app.until(() => app.ev("S.home.err") && !app.ev("S.home.busy"), "the failure");
   ok(/Could not reach the sheet/.test(app.text("#app")) && app.ev("S.home.cases.length") >= 1, "a failed refresh says so and keeps the list", app.text(".warn.err"));
   app.w.__offline = false;
-  app.click("Settings");
+  app.ev("go('settings')");
   const urlBox = app.$('input[placeholder^="https://script.google.com"]');
   urlBox.value = "https://script.google.com/home/projects/abc/edit"; urlBox.dispatchEvent(new app.w.Event("input", { bubbles: true }));
   await app.ev("testSheet()");
@@ -500,10 +500,10 @@ function openApp(sim, cfg, o) {
   app = openApp(sim, null, { cathCfg: { sheetUrl: SHEET_URL, editKey: "edit", userName: "Dr Cath", model: "x" } });
   await app.until(() => app.ev("S.home.cases") && !app.ev("S.home.busy"), "the list, with only the CAG · PTCA settings on this device");
   ok(app.ev("S.cfg.sheetUrl") === SHEET_URL && app.ev("S.cfg.editKey") === "edit" && app.ev("S.cfg.userName") === "Dr Cath", "the sheet URL, key and name come from the CAG · PTCA pages");
-  ok(app.$("#appnav") && app.$('#appnav a[href="index.html"]') && /CAG · PTCA scanner/.test(app.text("#appnav")), "the menu leads back to the CAG · PTCA scanner");
-  eq(app.$$("#appnav .navi.navpc").map((x) => x.textContent.replace(/\d+$/, "").trim()), ["CAG · PTCA scanner", "Echo scans", "Upload echo sheets", "Echo reports", "Echo costs & thinking", "Echo scan accuracy", "Echo training data", "Settings"], "the PC menu");
-  eq(app.$$("#appnav .navph").map((x) => x.textContent.trim()), ["Echo", "Upload", "Reports", "CAG·PTCA", "More"], "the phone's bottom bar");
-  app.click("Settings");
+  ok(app.$("#appnav") && app.$('#appnav a[href="index.html#view=batch"]') && /CAG · PTCA Scanner/.test(app.text("#appnav")), "the menu leads back to the CAG · PTCA scanner");
+  eq(app.$$("#appnav .navi.navpc.sub").map((x) => x.textContent.replace(/\d+$/, "").trim()), ["Echo inbox", "Upload echo sheets", "Echo reports", "Echo costs & thinking", "Echo scan accuracy", "Echo training data", "Echo settings"], "the echo pages in the PC menu");
+  eq(app.$$("#appnav .navph").map((x) => x.textContent.trim()), ["Inbox", "ECG", "ECG upload", "Films", "Scan", "Cases", "More"], "the phone's bottom bar");
+  app.ev("go('settings')");
   const nameBox = app.$('input[placeholder="e.g. Dr Priyanka"]');
   nameBox.value = "Dr Echo"; nameBox.dispatchEvent(new app.w.Event("input", { bubbles: true }));
   const cathCfg = JSON.parse(app.w.localStorage.getItem("cag2.config.gemini.v2"));

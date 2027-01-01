@@ -26,6 +26,7 @@ header{position:relative}
 header:has(.bkbtn:not([hidden])){justify-content:flex-start;align-items:center}
 .bkbtn{display:inline-flex;align-items:center;gap:6px}
 .bkbtn[hidden]{display:none}
+header .bkbtn:not([hidden]){display:inline-flex}
 header .bkbtn{min-height:44px;padding:7px 12px}
 @media (max-width:999px){#appnav .bkbtn{display:none}}
 @media (min-width:1000px){body.hasnav header .bkbtn{display:none}#appnav .bkbtn{border:1px solid var(--hair);margin:0 0 14px;flex:none}}
@@ -186,34 +187,10 @@ code{background:#eef0f3;border-radius:4px;padding:1px 5px;font-size:12.5px}
 @media print{header,.actions,.btns,#banners{display:none!important}}
 
 /* 13.74 — the menu shared with the CAG · PTCA pages */
-#appnav{display:none}
-body.hasnav #appnav{display:flex}
-.navi{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;color:var(--ink);text-decoration:none;font:500 14px inherit;font-family:inherit;border:0;background:transparent;cursor:pointer;width:100%;text-align:left;box-sizing:border-box}
-.navi svg{flex:none;color:var(--steel)}
-.navi.on{background:var(--ink);color:#fff;font-weight:600}.navi.on svg{color:#fff}
-.navi:not(.on):hover{background:#eceef2}
-.navi .nb{margin-left:auto;background:#fff3cd;color:#7a5a00;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:10px}
-.navi.on .nb{background:#fff;color:var(--ink)}
-.navsec{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--wine);font-weight:700;padding:14px 12px 4px;border-top:1px solid var(--hair);margin-top:8px}
-.navbrand{padding:0 10px 16px}.navbrand b{display:block;font-size:15px}.navbrand span{font-size:12px;color:var(--steel)}
-.navfoot{margin-top:auto;border-top:1px solid var(--hair);padding:12px 10px 0;font-size:12px;color:var(--steel);display:flex;flex-direction:column;gap:4px}
-.navfoot .dot{width:8px;height:8px;border-radius:50%;background:var(--live);display:inline-block;flex:none}
-.navfoot .dot.off{background:#b9bec8}
 @media (max-width:999px){
-  body.hasnav{padding-bottom:64px}
-  #appnav{position:fixed;left:0;right:0;bottom:0;z-index:40;height:64px;background:#fff;border-top:1px solid var(--hair);padding:0 4px env(safe-area-inset-bottom);box-sizing:content-box}
-  #appnav .navbrand,#appnav .navfoot,#appnav .navpc{display:none}
-  .navph{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:0;background:transparent;color:var(--steel);font:500 11px inherit;font-family:inherit;text-decoration:none;position:relative;cursor:pointer}
-  .navph.on{color:var(--ink);font-weight:700}
-  .navph .nb{position:absolute;top:3px;left:50%;margin-left:5px;background:var(--wine);color:#fff;font-size:10px;font-weight:700;padding:0 5px;border-radius:8px;line-height:16px}
-  .navmore{position:fixed;right:8px;bottom:72px;z-index:41;background:#fff;border:1px solid var(--hair);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;min-width:240px;display:flex;flex-direction:column}
-  .navmore .navi{min-height:48px}
   body.hasnav .actions{bottom:64px}
 }
 @media (min-width:1000px){
-  body.hasnav{padding-left:236px}
-  #appnav{position:fixed;left:0;top:0;bottom:0;width:236px;box-sizing:border-box;z-index:40;background:var(--panel);border-right:1px solid var(--hair);padding:18px 12px;flex-direction:column;gap:2px;overflow-y:auto}
-  #appnav .navph,#appnav .navmore{display:none}
   body.hasnav #app>header{display:none}
   body.hasnav #app{padding-top:22px}
 }
@@ -234,7 +211,9 @@ body.hasnav #appnav{display:flex}
 .thinkbox{border:1px solid var(--hair);border-radius:10px;padding:2px 14px 6px;margin:12px 0;background:#fcfcfd}
 .thinkbox h3{margin-top:12px}
 .b.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+html.dark{--amber:#f0c36a;--blue:#8ab4ff}
 </style>
+<script src="nav.js"></script>
 </head>
 <body>
 <div id="app"><header><div><h1>Echo Report Scanner</h1><p>Department of Cardiology · LTMGH, Sion</p></div></header>
@@ -1622,7 +1601,7 @@ function wordChanges(R, values) {
 /* ============================================================
    State, storage and the shared sheet
    ============================================================ */
-const APP_VERSION = "13.82";          // one release with the CAG · PTCA scanner: index.html, echo.html, Code.gs and Echo.gs
+const APP_VERSION = "13.81";          // one release with the CAG · PTCA scanner: index.html, echo.html, Code.gs and Echo.gs
 const LS_CATH = "cag2.config.gemini.v2";   // the CAG · PTCA scanner's settings: the same sheet URL, edit key and name
 const LS_CFG = "echo.cfg.v1", LS_DRAFTS = "echo.drafts.v1", LS_SHARED = "echo.shared.v1";
 const IMG_SIZES = [{ px: 2200, label: "High — 2200 px" }, { px: 1800, label: "Standard — 1800 px" }, { px: 1400, label: "Economy — 1400 px" }];
@@ -2370,68 +2349,28 @@ function shareLink() {
 S.books = { costs: { period: "7d", perDay: 25 }, acc: { period: "365d" }, train: {} };
 
 /* ---------- the menu: the same one as the CAG · PTCA pages ---------- */
-const NAV_ICON = {
-  back: "M15 18l-6-6 6-6",
-  echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",   // an echo image: the ultrasound sector, apex at the top
-  up: "M12 16V4M6 10l6-6 6 6M4 20h16",
-  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-  cost: "M4 20V11M10 20V5M16 20v-6M21 20H3",
-  acc: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9",
-  train: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5",
-  gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
-  cath: "M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z",
-};
-function navSvg(k, size) {
-  return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + NAV_ICON[k] + '"/></svg>';
-}
+/* 14.25: the app's one menu (nav.js), with the echo pages under "Echo scans"; on a phone they are the row at the top */
 function navItems() {
   const s = S.step, toCheck = ((S.home.cases || []).filter(function (c) { return c.status === "scanned"; })).length;
   const out = [
-    { k: "echo", t: "Echo scans", s: "Echo", on: s === "home" || (s === "review" && S.cur && S.cur.source === "scan"), go: "goHome()", n: toCheck, main: true },
-    { k: "up", t: "Upload echo sheets", s: "Upload", on: s === "upload", go: "openUpload()", main: true },
-    { k: "list", t: "Echo reports", s: "Reports", on: s === "reports" || (s === "review" && S.cur && S.cur.source !== "scan"), go: "openReports()", main: true },
-    { k: "cath", t: "CAG · PTCA scanner", s: "CAG·PTCA", href: "index.html", main: true },
+    { k: "echo", t: "Echo inbox", on: s === "home" || (s === "review" && S.cur && S.cur.source === "scan"), go: "goHome()", n: toCheck },
+    { k: "up", t: "Upload echo sheets", on: s === "upload", go: "openUpload()" },
+    { k: "list", t: "Echo reports", on: s === "reports" || (s === "review" && S.cur && S.cur.source !== "scan"), go: "openReports()" },
   ];
   if (S.cfg.editKey) {
-    out.push({ k: "cost", t: "Echo costs & thinking", s: "Costs", on: s === "costs", go: "openCosts()" });
-    out.push({ k: "acc", t: "Echo scan accuracy", s: "Accuracy", on: s === "accuracy", go: "openAccuracy()" });
-    out.push({ k: "train", t: "Echo training data", s: "Training", on: s === "training", go: "openTraining()" });
+    out.push({ k: "cost", t: "Echo costs & thinking", on: s === "costs", go: "openCosts()" });
+    out.push({ k: "acc", t: "Echo scan accuracy", on: s === "accuracy", go: "openAccuracy()" });
+    out.push({ k: "train", t: "Echo training data", on: s === "training", go: "openTraining()" });
   }
-  out.push({ k: "gear", t: "Settings", s: "Settings", on: s === "settings" || s === "log", go: "go('settings')" });
+  out.push({ k: "gear", t: "Echo settings", on: s === "settings" || s === "log", go: "go('settings')" });
   return out;
 }
-function navHtml() {
-  const items = navItems();
-  const one = function (x, cls, label) {
-    const badge = x.n ? '<span class="nb">' + x.n + "</span>" : "";
-    if (x.href) return '<a class="' + cls + '" href="' + esc(x.href) + '">' + navSvg(x.k) + "<span>" + esc(label) + "</span></a>";
-    return '<button type="button" class="' + cls + (x.on ? " on" : "") + '" ' + (x.on ? 'aria-current="page" ' : "") + 'onclick="S.navMore=false;' + x.go + '">' + navSvg(x.k) + "<span>" + esc(label) + "</span>" + badge + "</button>";
-  };
-  const st = S.home.status;
-  const foot = '<div class="navfoot">' + (st ? '<span><span class="dot' + (st.scheduled ? "" : " off") + '"></span> Echo scanner ' + (st.scheduled ? "on" : "off") +
-    (st.last && st.last.at ? " · last run " + esc(niceInstant(st.last.at)) : "") + "</span>" : "") + (S.cfg.userName ? "<span>" + esc(S.cfg.userName) + "</span>" : "") + "<span>App v" + APP_VERSION + "</span></div>";
-  const cath = items.filter(function (x) { return x.href; }), echo = items.filter(function (x) { return !x.href; });
-  const main = items.filter(function (x) { return x.main; }), rest = items.filter(function (x) { return !x.main; });
-  const moreOn = rest.some(function (x) { return x.on; });
-  return bkBtn("navi navpc") + '<div class="navbrand"><b>CAG · PTCA · Echo</b><span>Cardiology · LTMGH, Sion</span></div>' +
-    cath.map(function (x) { return one(x, "navi navpc", x.t); }).join("") +
-    '<div class="navsec navpc">Echo</div>' + echo.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
-    main.map(function (x) { return one(x, "navph", x.s); }).join("") +
-    '<button type="button" class="navph' + (moreOn || S.navMore ? " on" : "") + '" aria-expanded="' + !!S.navMore + '" onclick="event.stopPropagation();S.navMore=!S.navMore;navPaint()">' + navSvg("more") + "<span>More</span></button>" +
-    (S.navMore ? '<div class="navmore">' + rest.map(function (x) { return one(x, "navi", x.t); }).join("") + "</div>" : "");
-}
 function navPaint() {
-  const on = !!S.cfg.sheetUrl;
-  document.body.classList.toggle("hasnav", on);
-  let el = document.getElementById("appnav");
-  if (!on) { if (el) el.remove(); return; }
-  if (!el) { el = document.createElement("nav"); el.id = "appnav"; el.setAttribute("aria-label", "Pages"); document.body.appendChild(el); }
-  el.innerHTML = navHtml();
+  if (!window.NAV) return;
+  const st = S.home.status;
+  NAV.paint({ on: "echo", back: bkBtn("navi navpc navback"), sub: navItems(),
+    foot: (st ? '<span><span class="dot' + (st.scheduled ? "" : " off") + '"></span> Echo scanner ' + (st.scheduled ? "on" : "off") + (st.last && st.last.at ? " · last run " + esc(niceInstant(st.last.at)) : "") + "</span>" : "") + (S.cfg.userName ? "<span>" + esc(S.cfg.userName) + "</span>" : "") });
 }
-document.addEventListener("click", function (e) {
-  if (S.navMore && !(e.target.closest && e.target.closest("#appnav"))) { S.navMore = false; navPaint(); }
-});
 
 /* ---------- accuracy of one saved report: the scan against what was saved ---------- */
 function accOf(scanned, R, readBy) {
@@ -2665,8 +2604,8 @@ function render() {
   const keep = act && (act.id === "homeQ" || act.id === "regQ") ? { id: act.id, a: act.selectionStart, b: act.selectionEnd } : null;
   bkMark();
   navPaint();
-  app.innerHTML = '<header>' + bkBtn("b") + '<div><h1>Echo Report Scanner</h1><p>Department of Cardiology · LTMGH, Sion</p></div>' + (S.cfg.sheetUrl ? "" : '<nav>' +
-    nav("home", "Scans", "goHome()") + nav("settings", "Settings", "go('settings')") + "</nav>") +
+  app.innerHTML = '<header>' + bkBtn("b") + '<div><h1>Echo Report Scanner</h1><p>Department of Cardiology · LTMGH, Sion</p></div>' + (document.body.classList.contains("hasnav") ? "" : '<nav>' +      // 14.25: no menu (a stent-only device, or nav.js missing): the pages are in the header
+    nav("home", "Scans", "goHome()") + (S.cfg.sheetUrl ? nav("upload", "Upload", "openUpload()") + nav("reports", "Reports", "openReports()") : "") + nav("settings", "Settings", "go('settings')") + "</nav>") +
     '</header><div id="crashbox" class="warn err" style="display:none;white-space:pre-wrap"></div><div id="banners">' + bannersHtml() + "</div>" + body;
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (e) {} } }
   if (S.step === "review") hints();

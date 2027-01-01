@@ -77,10 +77,10 @@ const SITE = path.join(__dirname, "../../site"), SHOTS = process.argv[2];
     for (const f of ["openReports()", "go('settings')", "go('log')", "openUpload()"]) { await go(f); ok(await vis().count() === 1, "Back shows after " + f); }
     for (const k of ["log", "settings", "reports", "home"]) { await back(); await at(k, "echo: Back to " + k); }
     await back(); await page.waitForTimeout(600); ok(/index\.html/.test(page.url()), "Back from echo to the scanner", page.url()); await at("registry", "on the page it was left from");
-    for (const f of ["ecg.html", "films.html"]) { await page.evaluate((u) => { location.href = u; }, f); await page.waitForTimeout(700); await shot(f.slice(0, 4)); await page.click("#pgBack"); await page.waitForTimeout(700); await at("registry", "Back from " + f); }
+    for (const f of ["ecg.html", "films.html"]) { await page.evaluate((u) => { location.href = u; }, f); await page.waitForTimeout(700); await shot(f.slice(0, 4)); await page.click("#pgBack:visible,.navback:visible"); await page.waitForTimeout(700); await at("registry", "Back from " + f); }
     // opened in its own tab
     const [tab] = await Promise.all([ctx.waitForEvent("page"), page.evaluate(() => { const a = document.createElement("a"); a.href = "films.html"; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); })]);
-    await tab.waitForLoadState(); await tab.click("#pgBack").catch(() => {}); await page.waitForTimeout(700); ok(tab.isClosed() || /index\.html/.test(tab.url()), "Back in its own tab closes it", tab.isClosed() || tab.url());
+    await tab.waitForLoadState(); await tab.click("#pgBack:visible,.navback:visible").catch(() => {}); await page.waitForTimeout(700); ok(tab.isClosed() || /index\.html/.test(tab.url()), "Back in its own tab closes it", tab.isClosed() || tab.url());
     // reload keeps the way back
     await page.reload(); await page.waitForTimeout(700); ok(errs.length === 0, "no script errors", errs);
     // a page opened by a link, with nothing before it
