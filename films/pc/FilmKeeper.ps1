@@ -311,7 +311,7 @@ function SendRuns($cfg, $item) {
   return $false
 }
 # has someone opened a case since the last look? asked at most every 20 seconds
-$script:Q = ""; $script:Polled = [datetime]::MinValue; $script:Busy = $false; $script:Net = 0; $script:PollEvery = 20
+$script:Q = ""; $script:Polled = [datetime]::MinValue; $script:Busy = $false; $script:Net = 0; $script:Left = 0; $script:PollEvery = 20
 function Asked($cfg) {
   if ($cfg.copyOnly -or ((Get-Date) - $script:Polled).TotalSeconds -lt $script:PollEvery) { return $false }
   $script:Polled = Get-Date; $a = Call $cfg "filmPoll" @{}; if (-not $a.allowed) { return $false }
@@ -469,6 +469,7 @@ function Pass($cfg, $state) {
   # first of all the new cases go to the hard drive: nothing the registry does, or does not, may hold that up. A long copy pauses every 5 minutes for the rest
   $can = $drive -and -not $full; $more = $false
   if ($can -and -not $receiving) { $more = CopyCases $cfg $state $toCopy $drive ([bool]$script:Talk); $toCopy = @($ready | Where-Object { (Entry $state $_.name).copied -ne $_.mark }); $free = FreeGB $drive }
+  $script:Left = [int]($more -or [bool]$receiving)                             # not every case was tried yet; one that cannot be read does not hold up the backup
   $toList = @($ready | Where-Object { $e = Entry $state $_.name; $e.listed -ne "$($_.mark)|$($e.copied -eq $_.mark)" })
   $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving; guard = (GuardInfo $cfg) }
   $a = @{ allowed = $true }
@@ -564,9 +565,10 @@ while ($true) {
   $wait = 300; $script:Waiting = ""; $began = [datetime]::UtcNow
   try { if (Pass $cfg $state) { $wait = 2 } elseif ($script:Waiting) { $wait = 60 }; if ($last) { Log "Working again"; $last = "" } }
   catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 300 }
-  try { Nightly $cfg $false } catch { Log "The film viewer was NOT backed up: $($_.Exception.Message)" }
+  $until = (Get-Date).AddSeconds($wait)                                      # counted from here, not from the end of a long backup
+  # the backup comes after the films, and someone who opens a case meanwhile is looked for once a minute
+  if (-not $script:Left) { $script:PollEvery = 60; try { Nightly $cfg $false } catch { Log "The film viewer was NOT backed up: $($_.Exception.Message)" } finally { $script:PollEvery = 20 } }
   # between passes: look for opened cases every 20 seconds
-  $until = (Get-Date).AddSeconds($wait)
   do { Start-Sleep -Seconds ([math]::Max(1, [math]::Min(20, ($until - (Get-Date)).TotalSeconds))); if (-not $script:Waiting) { Tend }
     $seen = [FilmTool]::Seen(); $t = [datetime]::UtcNow
     if ($seen -gt $handled -and $wait -le 300 -and (($t.Ticks - $seen) / 600000000 -ge ($cfg.quiet + 0.05) -or ($t - $began).TotalSeconds -ge 90)) { break }   # something new came in: when it is complete, or every 90 s while many cases come one after another
