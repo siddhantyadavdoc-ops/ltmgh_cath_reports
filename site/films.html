@@ -48,7 +48,7 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 <script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.26", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
+const APP_VERSION = "14.27", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}

@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ECG scans</title>
+<style>
+:root{--ink:#14161a;--slate:#3b3f47;--steel:#646a75;--dim:#9aa0ab;--hair:#e4e6eb;--hair2:#eef0f3;--panel:#f6f7f9;--paper:#fff;--bg:#f3f4f6;
+  --wine:#a11d33;--wineSoft:#fdf0f2;--live:#167a52;--liveSoft:#e8f5ee;--amber:#b7790b;--amberSoft:#fff6e0;--blue:#2457c5;--blueSoft:#eef3fd;
+  --r:12px;--shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+#app{max-width:1120px;margin:0 auto;padding:0 18px 80px}
+header{position:sticky;top:0;z-index:5;background:rgba(243,244,246,.92);backdrop-filter:blur(8px);display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:14px 0 12px;margin-bottom:6px}
+header h1{margin:0;font-size:20px;letter-spacing:-.01em}
+header p{margin:1px 0 0;font-size:12.5px;color:var(--steel)}
+header .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header a{font-size:13px;color:var(--steel);text-decoration:none;padding:7px 10px;border-radius:8px}
+header a:hover{background:var(--hair2);color:var(--ink)}
+.card{background:var(--paper);border:1px solid var(--hair);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:14px}
+section{margin-bottom:14px}
+h3{font-size:13px;color:var(--slate);font-weight:650;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h3 small{font-size:12px;color:var(--dim);font-weight:500}
+button{font:600 13.5px inherit;font-family:inherit;padding:8px 14px;border-radius:9px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s;white-space:nowrap}
+button:hover{background:#2a2e35}
+button.alt{background:var(--paper);color:var(--slate);border-color:var(--hair)}
+button.alt:hover{background:var(--panel);border-color:#d3d6dc}
+button.small{padding:4px 10px;font-size:12px;border-radius:7px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input,select{font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--hair);border-radius:9px;min-width:0;background:var(--paper);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.note{font-size:12.5px;color:var(--steel)}
+.warn{font-size:12px;color:var(--steel);display:flex;gap:8px;align-items:center;margin:2px 0 14px}
+.warn:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wine);flex:none}
+.alert{border-radius:var(--r);padding:12px 14px;font-size:13.5px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--shadow)}
+.alert.red{background:#fdecee;border:1px solid #f0b8c1;border-left:4px solid var(--wine);color:#7d1426}
+.alert.amber{background:var(--amberSoft);border:1px solid #f1dca6;border-left:4px solid var(--amber);color:#6b4600}
+.alert b{display:block;margin-bottom:2px}
+.ok{color:var(--live);font-weight:600}.bad{color:var(--wine);font-weight:600}
+.bar{height:8px;border-radius:999px;background:var(--hair2);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--live);border-radius:999px;transition:width .25s}
+.bar>i.check{background:var(--steel)}
+/* summary tiles */
+#sumLine{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--steel)}
+.chip{display:inline-flex;align-items:baseline;gap:5px;padding:5px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--hair2)}
+.chip b{font-size:14px;color:var(--ink)}
+button.chip{font:inherit;color:inherit;cursor:pointer;height:auto;line-height:normal}button.chip:hover{border-color:var(--steel)}
+button.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}button.chip.on b{color:#fff}
+.chip.g b{color:var(--live)}.chip.a b{color:var(--amber)}.chip.r b{color:var(--wine)}
+/* search */
+.search{display:grid;grid-template-columns:minmax(160px,1.4fr) auto auto minmax(150px,1fr) minmax(140px,.9fr) auto auto;gap:8px;align-items:center;margin-bottom:10px}
+.search label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--steel)}
+@media (max-width:900px){.search{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.search label input{flex:1;width:0}.search button{width:100%}.search #sq{grid-column:1/-1}}
+.listbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.listbar .l,.listbar .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--hair);border-radius:9px;overflow:hidden;background:var(--paper)}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--steel);padding:5px 11px;font-size:12.5px}
+.seg button+button{border-left:1px solid var(--hair)}
+.seg button.on{background:var(--ink);color:#fff}
+/* table */
+.tablewrap{overflow-x:auto;border:1px solid var(--hair);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--paper)}
+th{position:sticky;top:0;background:var(--panel);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--steel);text-align:left;border-bottom:1px solid var(--hair);padding:8px 10px;font-weight:600;white-space:nowrap}
+td{border-bottom:1px solid var(--hair2);padding:9px 10px;vertical-align:top}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:#fafbfc}
+tbody tr:last-child td{border-bottom:0}
+td.when{white-space:nowrap;color:var(--slate);font-variant-numeric:tabular-nums}
+td.when small{display:block;color:var(--dim)}
+td.who{min-width:100px}td.who b{font-weight:600}
+td.case{min-width:180px;max-width:320px}
+td.case .dx{margin-top:4px;font-size:12px;line-height:1.35;color:#334;border-left:3px solid #cfe3d6;padding-left:6px}
+td.case .cand+.cand{margin-top:6px;padding-top:6px;border-top:1px dashed #ddd}
+.num{display:inline-block;margin-top:3px;font-size:11px;padding:1px 7px;border-radius:6px;background:var(--blueSoft);color:var(--blue);font-weight:600}
+td.read{color:var(--slate);min-width:160px;max-width:300px}
+td.read div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+td.read:hover div{-webkit-line-clamp:unset}
+td.acts{width:1%;text-align:right}
+@media (max-width:860px){#tbl th:nth-child(3),#tbl td:nth-child(3){display:none}}
+.loading{color:var(--steel);text-align:center;padding:26px 10px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--hair);border-top-color:var(--blue);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.actbox{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;min-width:96px;max-width:190px;margin-left:auto}
+td.acts a{font-size:12px;color:var(--blue);text-decoration:none}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pill.matched,.pill.linked{background:var(--liveSoft);color:var(--live)}
+.pill.ambiguous{background:var(--amberSoft);color:var(--amber)}
+.pill.waiting{background:var(--panel);color:var(--steel)}
+.pill.expired,.pill.deleted{background:var(--wineSoft);color:var(--wine)}
+.empty{padding:28px;text-align:center;color:var(--dim)}
+/* viewer */
+#viewer canvas{max-width:100%;height:auto;border:1px solid var(--hair);border-radius:10px;background:#fff}
+#viewer .meta{font-size:13px;margin:4px 0 10px;color:var(--slate)}
+#viewer .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+#viewer .tabs button.on{background:var(--ink);color:#fff}
+/* tools */
+details.card{padding:0}
+details.card>summary{list-style:none;cursor:pointer;padding:14px 18px;font-weight:650;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:after{content:"›";font-size:18px;color:var(--dim);transition:transform .15s}
+details.card[open]>summary:after{transform:rotate(90deg)}
+details.card>summary small{font-weight:500;color:var(--dim);font-size:12px;margin-left:6px}
+details.card>.in{padding:0 18px 16px;border-top:1px solid var(--hair2)}
+details.card>.in>*:first-child{margin-top:14px}
+h4{font-size:13px;margin:16px 0 6px}
+pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;padding:9px 11px;font-size:12px;max-height:200px;overflow:auto;margin:0;white-space:pre-wrap}
+#upPanel{margin:12px 0 4px;padding:12px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--panel)}
+html.dark{--bg:#16181d;--paper:#1c1f25;--hair2:#2b303a;--amber:#f0c36a;--amberSoft:#3a3018;--blue:#8ab4ff;--blueSoft:#1f2a40;--liveSoft:#173227;--shadow:none}
+html.dark header{background:rgba(22,24,29,.96)!important}
+@media (min-width:1000px) and (max-width:1300px){body.hasnav .search{grid-template-columns:repeat(4,minmax(0,1fr))}body.hasnav .search label input{flex:1;width:0}}
+html.dark button.alt,html.dark .seg button:not(.on),html.dark button.chip:not(.on){background:transparent;color:var(--slate);border-color:var(--hair)}
+html.dark button.alt:hover{background:var(--panel)}
+html.dark #viewer canvas{background:#fff!important}
+@media (max-width:999px){body.hasnav #app{padding-bottom:24px}}
+</style>
+<script src="nav.js"></script>
+</head>
+<body>
+<div id="app">
+<header>
+  <button class="alt" id="pgBack">← Back</button>
+  <div style="flex:1 1 200px"><h1>ECG scans</h1><p>Every ECG from the ICU and ward machines · v<span id="ver"></span></p></div>
+  <div class="acts">
+    <button id="upNow">Upload new ECGs</button>
+    <button class="alt" id="upPdf">Upload PDFs</button><input id="pdfIn" type="file" accept=".pdf,application/pdf" multiple style="display:none">
+  </div>
+</header>
+<div id="alerts"></div>
+<p class="note" id="pcLine"></p>
+<div class="warn">Patient ECGs — use only on the hospital PC, signed in to the department's account.</div>
+<p class="note" id="upNote" style="margin:-6px 0 10px">“Upload new ECGs” sends what is waiting in the ICU PC's outbox now; “Upload PDFs” sends EDAN PDFs from any computer. You can also drop PDFs onto this page.</p>
+<div id="upPanel" style="display:none">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:8px"><b id="upStage">Uploading</b><span id="upCount"></span></div>
+  <div class="bar" style="height:10px"><i id="upBar"></i></div>
+  <div class="note" id="upDetail" style="margin-top:8px"></div>
+</div>
+<section id="viewer" class="card" style="display:none">
+  <h3 id="vTitle">ECG</h3>
+  <div id="vPt"></div>
+  <div class="tabs" id="vTabs"></div>
+  <div class="meta" id="vMeta"></div>
+  <canvas id="vCanvas" width="1130" height="830"></canvas>
+  <div class="row" style="margin-top:10px;margin-bottom:0"><button class="alt small" id="vPng" disabled>Save as picture</button><button class="alt small" id="vPdf" style="display:none">Save PDF</button><button class="alt small" id="vClose">Close</button><span class="note" id="vNote"></span></div>
+</section>
+<section class="card">
+  <h3><span>ECGs</span><span id="sumLine"></span></h3>
+  <div class="search">
+    <input id="sq" placeholder="Search a name">
+    <label>From <input id="sfrom" type="date"></label>
+    <label>to <input id="sto" type="date"></label>
+    <input id="snum" placeholder="IPD / OPD / CAG / PTCA no.">
+    <select id="flt"><option value="">All ECGs</option><option value="matched">Matched to a case</option><option value="unmatched">Not matched</option><option value="ambiguous">Ambiguous</option><option value="waiting">Waiting for a case</option><option value="expired">Expired</option><option value="deleted">Deleted</option></select>
+    <button id="search">Search</button><button class="alt" id="clearS">Clear</button>
+  </div>
+  <div class="listbar">
+    <div class="l"><span class="note" id="found"></span><span class="note" id="rmNote"></span></div>
+    <div class="r">
+      <span class="note">Show</span>
+      <div class="seg" id="sizeSeg"><button data-n="20">20</button><button data-n="50">50</button><button data-n="100">100</button></div>
+      <button class="alt small" id="refresh">Refresh</button><button class="alt small" id="rematch">Match again</button>
+    </div>
+  </div>
+  <div class="tablewrap"><table id="tbl"><thead><tr><th>Recorded</th><th>Patient</th><th>Age</th><th>HR</th><th>Machine reading</th><th>Status</th><th>Case</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="row" style="margin:12px 0 0;justify-content:center"><button class="alt" id="more" style="display:none">Show more</button></div>
+  <p class="note" style="margin:12px 0 0">Click a row for its graph. An IPD / OPD number finds the ECGs it was typed on and the ECGs of the case that has it; ECGs not yet matched are all kept and found by name and date.</p>
+</section>
+<details id="upBox" class="card"><summary><span>Upload from a folder <small>normally not needed — the ICU PC sends ECGs by itself</small></span></summary><div class="in">
+  <p class="note">Choose a folder of ECGs (the ICU PC's C:\ECG\outbox, or any folder of EDAN PDFs). PDFs are read in the browser the same way the ICU PC reads them; an ECG already in the registry is skipped.</p>
+  <div class="row"><button id="pick">Choose a folder</button><span class="note" id="picked"></span></div>
+  <div class="row"><button id="go" disabled>Upload new ECGs</button><button class="alt" id="clean" disabled>Remove uploaded files from the folder</button></div>
+  <div class="bar"><i id="barfill"></i></div>
+  <p class="note" id="prog">Choose the folder first. Each ECG is sent once; ones already in the registry are skipped.</p>
+  <pre id="log" style="display:none"></pre>
+  <h4>Check the browser decoder</h4>
+  <div class="row"><button class="alt small" id="chk">Check against the ICU PC's files</button><span class="note" id="chkNote">Choose a folder that holds ECG PDFs and the PC's decoded files (*.pdf.json, any sub-folder). Each PDF is read here and compared, value by value, with the PC's result; nothing is uploaded.</span></div>
+</div></details>
+<details class="card"><summary><span>Storage, duplicates and offline copy</span></summary><div class="in">
+  <p class="note" id="stor">…</p>
+  <h4>Delete old ECGs</h4>
+  <p class="note">ECGs are kept for ever unless you delete them here. A deleted ECG's PDF and waveform go to the Drive bin (recoverable there for 30 days) and its row stays marked "deleted", so the same ECG is not stored again if the machine sends it again. ECGs matched to a case are only deleted if you untick the box.</p>
+  <div class="row">Older than <input id="pDays" type="number" min="30" value="365" style="width:90px"> days
+    <label class="note"><input id="pUn" type="checkbox" checked> only ECGs not matched to a case</label>
+    <button class="alt" id="pCount">Count them</button><button id="pGo" disabled>Delete these</button><span class="note" id="pNote"></span></div>
+  <h4>Duplicates</h4>
+  <div class="row"><button class="alt" id="dupCount">Find ECGs stored twice</button><button id="dupGo" disabled>Delete the extra copies</button><span class="note" id="dupNote">The same ECG sent again is recognised by its recording time, patient ID and name. This finds copies stored before that; the first copy of each is kept.</span></div>
+  <h4>Offline copy</h4>
+  <p class="note">Keep all ECG data in a folder on this computer. Graphs are then drawn from it first (instantly, with no internet), and the list can be searched from it when the registry cannot be reached. Needs Edge or Chrome.</p>
+  <div class="row"><button class="alt" id="oConnect">Connect an offline folder</button><button class="alt" id="oAllow" style="display:none">Allow access to the folder</button><button id="oDown" disabled>Download all ECG data to it</button>
+    <label class="note"><input id="oPdf" type="checkbox" checked> also the PDFs still kept</label></div>
+  <div class="bar"><i id="oBar"></i></div><p class="note" id="oNote">No offline folder connected.</p>
+</div></details>
+<details id="cfgBox" class="card"><summary><span>Connection <small id="cfgState"></small></span></summary><div class="in" id="cfg">
+  <div class="row"><input id="url" size="48" placeholder="Google Sheet web-app URL (set in the scanner's Settings)"><input id="key" size="16" type="password" placeholder="edit key"><button class="alt" id="saveCfg">Save</button></div>
+</div></details>
+</div>
+<script src="ecg_decode.js"></script>
+<script src="patient.js"></script>
+<script>
+"use strict";
+const APP_VERSION = "14.27";
+const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
+const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
+const $ = (id) => document.getElementById(id);
+const S = { url: "", key: "", dir: null, files: null, pairs: [], busy: false };
+$("ver").textContent = APP_VERSION;
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/* ---------- settings: the scanner's own ---------- */
+function loadCfg() {
+  try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; S.url = c.sheetUrl || ""; S.key = c.editKey || ""; S.tech = String(c.techKey || "").trim(); } catch (e) {}
+  $("url").value = S.url; $("key").value = S.key;
+  $("cfgState").textContent = S.url ? "using the scanner's settings" : "not set — enter the sheet's web-app URL and edit key";
+  if (!S.url) $("cfgBox").open = true;
+}
+$("saveCfg").onclick = () => {
+  S.url = $("url").value.trim(); S.key = $("key").value.trim();
+  try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; c.sheetUrl = S.url; c.editKey = S.key; localStorage.setItem(LS_CATH, JSON.stringify(c)); } catch (e) {}
+  $("cfgState").textContent = "saved"; refresh(); if (window.NAV) NAV.paint({ on: "ecg", v: APP_VERSION });
+};
+function log(msg) { const p = $("log"); p.style.display = "block"; p.textContent += msg + "\n"; p.scrollTop = p.scrollHeight; }
+
+/* ---------- the script (plain-text POSTs, no preflight) ---------- */
+async function api(action, payload, ms) {
+  if (!S.url) throw new Error("No web-app URL: set it in the scanner's Settings or above.");
+  const u = S.url + (S.url.indexOf("?") >= 0 ? "&" : "?") + "app=ecg";
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 60000);
+  let text;
+  try { text = await (await fetch(u, { method: "POST", body: JSON.stringify(Object.assign({ action, key: S.key }, payload || {})), signal: ctrl.signal })).text(); }
+  catch (e) { throw new Error("Could not reach the sheet (" + (e && e.name === "AbortError" ? "no answer in time" : "network") + ")."); }
+  finally { clearTimeout(t); }
+  let j; try { j = JSON.parse(text); } catch (e) { throw new Error("The script answered with something other than data — it has not been updated with the ECG part yet (13.82)."); }
+  if (!j.ok) throw new Error(j.error || "refused");
+  return j;
+}
+
+/* ---------- ST level, measured in the browser (the same method as the offline analysis) ---------- */
+function median(a) { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
+function mean(a, i, j) { let s = 0; for (let k = i; k < j; k++) s += a[k]; return s / (j - i); }
+function stLevels(d) {
+  const W = d && d.waveform && d.waveform.leads, fs = (d.waveform && d.waveform.fs) || 500, out = {};
+  if (!W || !LEADS.every((l) => W[l] && W[l].length > 1000)) return out;
+  const qrsMs = Math.min(160, Math.max(70, Number(d.measurements && d.measurements.qrs_ms) || 90));
+  const ms = (x) => Math.round(x * fs / 1000);
+  [LEADS.slice(0, 6), LEADS.slice(6)].forEach((group) => {
+    const n = W[group[0]].length, e = new Float64Array(n);
+    group.forEach((l) => { const x = W[l]; for (let i = 1; i < n; i++) e[i] += Math.abs(x[i] - x[i - 1]); });
+    const w = ms(80), sm = new Float64Array(n), cs = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + e[i];
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - (w >> 1)), b = Math.min(n, a + w); sm[i] = (cs[b] - cs[a]) / (b - a); }
+    const sorted = Array.from(sm).sort((x, y) => x - y), thr = 0.4 * sorted[Math.floor(0.99 * (n - 1))], gap = ms(300);
+    const peaks = [];
+    for (let i = 1; i < n - 1; i++) {
+      if (sm[i] < thr || sm[i] < sm[i - 1] || sm[i] < sm[i + 1]) continue;
+      if (peaks.length && i - peaks[peaks.length - 1] < gap) { if (sm[i] > sm[peaks[peaks.length - 1]]) peaks[peaks.length - 1] = i; }
+      else peaks.push(i);
+    }
+    group.forEach((l) => {
+      const x = W[l], v = [];
+      peaks.forEach((p) => {
+        const j0 = p + ms(qrsMs / 2) + ms(52), j1 = p + ms(qrsMs / 2) + ms(68);
+        const b0 = p - ms(qrsMs / 2) - ms(45), b1 = p - ms(qrsMs / 2) - ms(25);
+        if (b0 < 0 || j1 >= n || b1 <= b0 || j1 <= j0) return;
+        v.push((mean(x, j0, j1) - mean(x, b0, b1)) / 1000);
+      });
+      if (v.length >= 3) out[l] = median(v);
+    });
+  });
+  return out;
+}
+
+/* ---------- reading the folder ---------- */
+async function walk(dir, path, acc) {
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === "directory") await walk(h, path + name + "/", acc);
+    else acc.push({ name, path: path + name, dir, handle: h });
+  }
+}
+function pairUp(files) {
+  const by = {}; files.forEach((f) => { by[f.path] = f; });
+  const pairs = [];
+  files.forEach((f) => {
+    if (!/\.pdf\.json$/i.test(f.name)) return;
+    const pdfPath = f.path.replace(/\.json$/i, "");
+    pairs.push({ stem: f.name.replace(/\.pdf\.json$/i, ""), json: f, pdf: by[pdfPath] || null });
+  });
+  // 13.88: a PDF without the PC's decoded file is read in the browser
+  files.forEach((f) => { if (/\.pdf$/i.test(f.name) && !by[f.path + ".json"]) pairs.push({ stem: f.name.replace(/\.pdf$/i, ""), json: null, pdf: f }); });
+  return pairs;
+}
+async function readFolderFiles(list) {   // fallback: <input webkitdirectory>
+  return Array.from(list).map((f) => ({ name: f.name, path: f.webkitRelativePath || f.name, file: f }));
+}
+async function getFile(f) { return f.file || (await f.handle.getFile()); }
+async function sha1hex(buf) { return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", buf)), (b) => b.toString(16).padStart(2, "0")).join(""); }
+function b64(buf) { let s = ""; const u = new Uint8Array(buf), n = 0x8000; for (let i = 0; i < u.length; i += n) s += String.fromCharCode.apply(null, u.subarray(i, i + n)); return btoa(s); }
+
+$("pick").onclick = async () => {
+  try {
+    let files;
+    if (window.showDirectoryPicker) {
+      S.dir = await window.showDirectoryPicker({ mode: "readwrite" });
+      try { await idbSet("outbox", S.dir); } catch (e) {}
+      files = []; await walk(S.dir, "", files);
+    } else {
+      const inp = document.createElement("input"); inp.type = "file"; inp.webkitdirectory = true; inp.multiple = true;
+      files = await new Promise((res) => { inp.onchange = () => res(readFolderFiles(inp.files)); inp.click(); });
+      S.dir = null;
+    }
+    S.pairs = pairUp(files);
+    $("picked").textContent = S.pairs.length + " decoded ECG" + (S.pairs.length === 1 ? "" : "s") + " in the folder";
+    $("go").disabled = !S.pairs.length; $("clean").disabled = !S.dir || !S.pairs.length;
+    $("prog").textContent = S.pairs.length ? "Ready. Press Upload." : "No decoded ECGs (*.pdf.json) found there. Choose the outbox folder, C:\\ECG\\outbox.";
+  } catch (e) { if (e && e.name !== "AbortError") $("prog").textContent = "Could not open the folder: " + e.message; }
+};
+
+/* ---------- 13.87 · "Upload new ECGs": the outbox folder is remembered, one press uploads ---------- */
+async function loadFolder(h) {
+  S.dir = h; const files = []; await walk(h, "", files);
+  S.pairs = pairUp(files);
+  $("picked").textContent = S.pairs.length + " decoded ECG" + (S.pairs.length === 1 ? "" : "s") + " in the folder";
+  $("go").disabled = !S.pairs.length; $("clean").disabled = !S.pairs.length;
+}
+async function outboxHandle(ask) {
+  let h = hasIDB() ? await idbGet("outbox") : null;
+  if (h) {
+    try {
+      let p = await h.queryPermission({ mode: "readwrite" });
+      if (p !== "granted" && ask) p = await h.requestPermission({ mode: "readwrite" });
+      if (p === "granted") return h;
+    } catch (e) { h = null; }
+    if (!ask) return null;
+  }
+  if (!ask || !window.showDirectoryPicker) return null;
+  h = await window.showDirectoryPicker({ mode: "readwrite" });
+  await idbSet("outbox", h);
+  return h;
+}
+async function uploadNow(ask) {
+  if (S.busy) return;
+  if (!window.showDirectoryPicker) { $("upBox").open = true; $("upNote").textContent = "This browser cannot remember a folder: use “Choose a folder” under “Upload from a folder”, or open this page in Edge or Chrome."; return; }
+  try {
+    const h = await outboxHandle(ask);
+    if (!h) { $("upNote").textContent = "Press “Upload new ECGs” to start."; return; }
+    await loadFolder(h);
+    checkPc();
+    if (!S.pairs.length) { $("upNote").textContent = "No new ECGs in “" + h.name + "” — the PC may already have sent them."; $("prog").textContent = ""; return; }
+    $("upNote").textContent = "Uploading from “" + h.name + "”…";
+    await doUpload();
+    $("upNote").textContent = $("prog").textContent;
+  } catch (e) { if (e && e.name !== "AbortError") $("upNote").textContent = "Could not open the folder: " + e.message; }
+}
+$("upNow").onclick = () => uploadNow(true);
+/* ---------- 13.88 · ECG PDFs from any computer: chosen or dropped, read in the browser ---------- */
+async function uploadFiles(list) {
+  const pdfs = Array.from(list).filter((f) => /\.pdf$/i.test(f.name));
+  if (!pdfs.length) { $("upNote").textContent = "No PDF among those files."; return; }
+  if (S.busy) return;
+  S.dir = null; S.pairs = pdfs.map((f) => ({ stem: f.name.replace(/\.pdf$/i, ""), json: null, pdf: { name: f.name, path: f.name, file: f } }));
+  $("picked").textContent = pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + " chosen"; $("clean").disabled = true;
+  $("upNote").textContent = "Reading and uploading " + pdfs.length + " PDF" + (pdfs.length === 1 ? "" : "s") + "…";
+  await doUpload();
+  $("upNote").textContent = $("prog").textContent;
+}
+$("upPdf").onclick = () => $("pdfIn").click();
+$("pdfIn").onchange = () => { const f = $("pdfIn").files; if (f && f.length) uploadFiles(f); $("pdfIn").value = ""; };
+document.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); uploadFiles(e.dataTransfer.files); });
+
+/* the check: every PDF read here against the PC's decoded file with the same fingerprint */
+function sameEcg(a, b) {
+  const d = [];
+  for (const k of ["recorded", "machine_id", "name", "age"]) if (String(a[k] || "") !== String(b[k] || "")) d.push(k);
+  if (JSON.stringify(a.measurements || {}) !== JSON.stringify(b.measurements || {})) d.push("measurements");
+  if (JSON.stringify(a.machine_reading || []) !== JSON.stringify(b.machine_reading || [])) d.push("machine reading");
+  let n = 0, mx = 0; const A = (a.waveform || {}).leads || {}, B = (b.waveform || {}).leads || {};
+  for (const l of EcgDecode.LEADS) { const x = A[l] || [], y = B[l] || []; if (x.length !== y.length) { d.push(l + " length"); continue; } for (let i = 0; i < y.length; i++) if (x[i] !== y[i]) { n++; mx = Math.max(mx, Math.abs(x[i] - y[i])); } }
+  if (n) d.push(n + " samples (max " + mx + " µV)");
+  return d;
+}
+$("chk").onclick = async () => {
+  if (!window.showDirectoryPicker) { $("chkNote").textContent = "Needs Edge or Chrome."; return; }
+  let h; try { h = await window.showDirectoryPicker({ mode: "read" }); } catch (e) { return; }
+  const files = []; await walk(h, "", files);
+  const pcBySha = new Map(), pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
+  $("chkNote").textContent = "Reading the PC's decoded files…";
+  for (const f of files.filter((f) => /\.pdf\.json$/i.test(f.name))) { try { const d = JSON.parse(await (await getFile(f)).text()); if (d.sha1) pcBySha.set(d.sha1, d); } catch (e) {} }
+  let same = 0, diff = 0, alone = 0, failed = 0, ms = 0, n = 0; const notes = [];
+  for (const f of pdfs) {
+    const buf = await (await getFile(f)).arrayBuffer(), sha = await sha1hex(buf), pc = pcBySha.get(sha);
+    if (!pc) { alone++; continue; }
+    const t0 = performance.now(); let d;
+    try { d = await EcgDecode.decodePdfBytes(buf, f.name); } catch (e) { failed++; notes.push(f.name + ": " + e.message); continue; }
+    ms += performance.now() - t0; n++;
+    const dd = sameEcg(d, pc); if (dd.length) { diff++; if (notes.length < 20) notes.push(f.name + ": " + dd.join(", ")); } else same++;
+    $("chkNote").textContent = "Checked " + n + "…";
+  }
+  $("chkNote").textContent = n + " ECGs compared: " + same + " identical, " + diff + " different" + (failed ? ", " + failed + " could not be read" : "") + (alone ? " (" + alone + " PDFs had no PC file to compare with)" : "") + (n ? ". Reading took " + Math.round(ms / n) + " ms per ECG here." : ".");
+  if (notes.length) log("Decoder check:\n" + notes.join("\n"));
+};
+$("go").onclick = () => doUpload();
+/* 13.90: the progress panel under "Upload new ECGs": stage, bar, counts, time left */
+const UP = { t0: 0, phase: "" };
+function upShow(stage, done, total, sent, dup, bad, cur) {
+  $("upPanel").style.display = "block";
+  const pct = total ? Math.round(100 * done / total) : 0;
+  $("upBar").style.width = pct + "%"; $("upBar").className = UP.phase === "check" ? "check" : "";
+  $("upStage").textContent = stage;
+  $("upCount").textContent = done + " of " + total + " (" + pct + "%)";
+  let left = "";
+  if (UP.phase === "send" && done > 2 && done < total) {
+    const per = (performance.now() - UP.t0) / done, s = Math.round(per * (total - done) / 1000);
+    left = " · about " + (s >= 90 ? Math.round(s / 60) + " min" : s + " s") + " left";
+  }
+  $("upDetail").textContent = sent + " uploaded · " + dup + " already there" + (bad ? " · " + bad + " failed" : "") + left + (cur ? " · " + cur : "");
+  $("barfill").style.width = pct + "%";
+}
+/* ---------- 13.91 · alerts: the ICU PC's receiver and this page's last upload ----------
+   13.96: each receiver reports its status to the registry with every upload run (and every 10 minutes), so the alerts
+   come from there — on any computer, with no "Let site edit files?" prompt. The outbox folder is read only if this
+   browser already has permission, and only for a receiver that does not report yet. */
+const ALERT = { pcs: [], page: null };
+const fmtT = (d) => d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+function alertsRender() {
+  const box = $("alerts"); box.innerHTML = "";
+  for (const a of ALERT.pcs.concat([ALERT.page])) {
+    if (!a) continue;
+    const d = document.createElement("div"); d.className = "alert " + a.level;
+    d.innerHTML = "<div><b>" + esc(a.title) + "</b>" + esc(a.text) + "</div>";
+    if (a.btn) { const b = document.createElement("button"); b.className = "alt small"; b.textContent = a.btn; b.onclick = a.act; d.appendChild(b); }
+    box.appendChild(d);
+  }
+  const red = ALERT.pcs.some((a) => a.level === "red") || (ALERT.page && ALERT.page.level === "red");
+  document.title = red ? "⚠ ECG uploads failing" : "ECG scans";
+}
+const FAIL_AFTER_MIN = 30;     // failing this long, with ECGs waiting, is red
+const QUIET_AFTER_MIN = 30;    // a receiver silent this long with ECGs waiting: it is off, asleep, or the cable is on the machine
+const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+/* one receiver's status → an alert (or null); `heard` is when the registry last heard from it */
+function pcAlert(name, st, heard, now) {
+  const up = st.upload || {}, waiting = up.waiting_in_outbox || 0, who = name ? name + ": " : "";
+  if (up.state === "off") return { level: "amber", title: who + "automatic upload is not set up", text: "Run  python C:\\ECG\\app\\ecg_win.py --set-upload  once on that PC, then restart the receiver." };
+  if (now - heard > QUIET_AFTER_MIN * 60000) {
+    if (!waiting) return null;                                   // PC off with nothing to send: normal
+    return { level: "amber", title: who + "last heard from " + ago(now - heard) + " (" + fmtT(new Date(heard)) + ")",
+             text: waiting + " ECG" + (waiting === 1 ? " was" : "s were") + " waiting to upload then. The PC may be off or asleep, or its cable is still on the ECG machine. Nothing is lost: they go up by themselves once it is back on the hospital network." };
+  }
+  if ((up.state === "offline" || up.state === "error") && waiting) {
+    const since = up.failing_since ? new Date(up.failing_since).getTime() : now;
+    const why = up.state === "offline" ? "the registry cannot be reached (is the cable back in the wall socket? is the hospital internet up?)" : "the registry refused them" + (up.last_error ? " (" + up.last_error + ")" : "");
+    if (now - since >= FAIL_AFTER_MIN * 60000) return { level: "red", title: who + "ECG uploads have been failing since " + fmtT(new Date(since)), text: waiting + " ECG" + (waiting === 1 ? " is" : "s are") + " waiting: " + why + ". Nothing is lost; the PC keeps trying." };
+    return { level: "amber", title: who + "not uploading right now", text: waiting + " ECG" + (waiting === 1 ? "" : "s") + " waiting: " + why + ". This turns red after " + FAIL_AFTER_MIN + " minutes." };
+  }
+  if (up.held) {
+    const h0 = (up.held_list || [])[0] || {};
+    return { level: "amber", title: who + up.held + " ECG" + (up.held === 1 ? "" : "s") + " could not be uploaded today", text: "Each was tried 3 times; the PC tries " + (up.held === 1 ? "it" : "them") + " again tomorrow, by itself." + (h0.ecg ? " First: " + h0.ecg + (h0.error ? " (" + h0.error + ")" : "") + "." : "") };
+  }
+  return null;
+}
+function pcLine(pcs, now) {
+  const el = $("pcLine"); if (!el) return;
+  if (!pcs || !pcs.length) { el.textContent = ""; return; }
+  el.textContent = pcs.map((p) => { const w = (p.status.upload || {}).waiting_in_outbox || 0; return p.pc + ": reported " + ago(now - new Date(p.at).getTime()) + (w ? ", " + w + " waiting" : ", nothing waiting"); }).join(" · ");
+}
+let PCS = null, pcsAt = 0;
+function setPcs(list) { PCS = list || []; pcsAt = Date.now(); }
+async function checkPc() {
+  const now = Date.now();
+  if (S.url && (!PCS || now - pcsAt > 110000)) { try { setPcs((await api("ecgSummary")).pcs); } catch (e) {} }
+  const out = [];
+  (PCS || []).forEach((p) => { const a = pcAlert(p.pc, p.status || {}, new Date(p.at).getTime(), now); if (a) out.push(a); });
+  pcLine(PCS, now);
+  if (PCS && !PCS.length && window.showDirectoryPicker && hasIDB()) {
+    /* no receiver reports yet (one not updated to 13.96): fall back to the remembered outbox, without asking */
+    let h = null; try { h = await idbGet("outbox"); } catch (e) {}
+    let perm = "prompt"; if (h) { try { perm = await h.queryPermission({ mode: "readwrite" }); } catch (e) {} }
+    if (h && /outbox/i.test(h.name) && perm === "granted") {
+      let st = null; try { st = JSON.parse(await (await (await h.getFileHandle("ecg_status.json")).getFile()).text()); } catch (e) {}
+      if (st) { const a = pcAlert("", st, new Date(st.pc_time).getTime(), now); if (a) out.push(a); }
+    }
+  }
+  ALERT.pcs = out;
+  alertsRender();
+}
+function pageResult(sent, dup, bad) {
+  try {
+    if (bad) localStorage.setItem("ecgLastFail", JSON.stringify({ at: Date.now(), bad, sent }));
+    else localStorage.removeItem("ecgLastFail");
+  } catch (e) {}
+  pageAlert();
+}
+function pageAlert() {
+  let f = null; try { f = JSON.parse(localStorage.getItem("ecgLastFail") || "null"); } catch (e) {}
+  ALERT.page = f ? { level: "red", title: f.bad + " ECG" + (f.bad === 1 ? "" : "s") + " failed to upload from this page (" + fmtT(new Date(f.at)) + ")", text: (f.sent ? f.sent + " were uploaded. " : "") + "The reasons are listed under “Upload from a folder”. Press Retry to send only what is missing.", btn: "Retry", act: () => uploadNow(true) } : null;
+  alertsRender();
+}
+setInterval(checkPc, 60000);   // the registry is asked at most every 2 minutes
+window.addEventListener("beforeunload", (e) => { if (S.busy) { e.preventDefault(); e.returnValue = ""; } });
+async function doUpload() {
+  if (S.busy) return; S.busy = true; $("go").disabled = true; $("upNow").disabled = true; $("upPdf").disabled = true;
+  const fill = $("barfill"); let sent = 0, dup = 0, bad = 0;
+  try {
+    $("prog").textContent = "Asking the registry which ECGs it already has…";
+    const known = new Set((await api("ecgKnown")).shas);
+    const todo = [];
+    let decMs = 0, decN = 0, seen = 0;
+    UP.phase = "check";
+    for (const p of S.pairs) {
+      seen++; if (seen % 5 === 0 || seen === S.pairs.length) upShow("Checking which ECGs are new", seen, S.pairs.length, 0, dup, bad, p.stem);
+      if (!p.json) {                                            // 13.88: a bare PDF
+        let buf; try { buf = await (await getFile(p.pdf)).arrayBuffer(); } catch (e) { log("✗ " + p.stem + ": cannot read the PDF"); bad++; continue; }
+        if (known.has(await sha1hex(buf))) { dup++; continue; }
+        $("prog").textContent = "Reading " + p.stem + "…";
+        const t0 = performance.now(); let d;
+        try { d = await EcgDecode.decodePdfBytes(buf, p.pdf.name); } catch (e) { log("✗ " + p.stem + ": not an EDAN ECG PDF (" + e.message + ")"); bad++; continue; }
+        decMs += performance.now() - t0; decN++;
+        if (d.problems.length) { log("✗ " + p.stem + ": " + d.problems.join("; ")); bad++; continue; }
+        todo.push({ p, d, buf });
+        continue;
+      }
+      const jf = await getFile(p.json); let d;
+      try { d = JSON.parse(await jf.text()); } catch (e) { log("✗ " + p.stem + ": the decoded file is unreadable"); bad++; continue; }
+      if (!d.sha1) { log("✗ " + p.stem + ": no checksum in the decoded file"); bad++; continue; }
+      if (known.has(d.sha1)) { dup++; continue; }
+      if (!d.waveform || d.kind !== "pdf") { log("– " + p.stem + ": no waveform (skipped)"); continue; }
+      todo.push({ p, d });
+    }
+    let i = 0;
+    UP.phase = "send"; UP.t0 = performance.now();
+    upShow(todo.length ? "Uploading new ECGs" : "Nothing new to upload", 0, todo.length, sent, dup, bad, "");
+    for (const t of todo) {
+      i++; fill.style.width = Math.round(100 * i / Math.max(1, todo.length)) + "%";
+      upShow("Uploading new ECGs", i - 1, todo.length, sent, dup, bad, t.d.name || t.p.stem);
+      if (i > 1 && (i - 1) % 25 === 0) refreshSummary();
+      $("prog").textContent = "Uploading " + i + " of " + todo.length + " (" + (t.d.name || t.p.stem) + ")…";
+      let pdfB64 = "";
+      if (t.buf) pdfB64 = b64(t.buf);
+      else if (t.p.pdf) {
+        const buf = await (await getFile(t.p.pdf)).arrayBuffer();
+        if ((await sha1hex(buf)) !== t.d.sha1) { log("✗ " + t.p.stem + ": the PDF does not match its decoded file"); bad++; continue; }
+        pdfB64 = b64(buf);
+      }
+      const payload = { sha1: t.d.sha1, stem: t.p.stem, decoded: t.d, pdfB64, st: stLevels(t.d) };
+      let r, err;
+      for (let a = 0; a < 2 && !r; a++) { try { r = await api("ecgUpload", payload, 120000); } catch (e) { err = e; } }
+      if (!r) { log("✗ " + t.p.stem + ": " + (err && err.message)); bad++; continue; }
+      if (r.duplicate) dup++; else sent++;
+    }
+    UP.phase = "done"; upShow("Finished", todo.length, todo.length, sent, dup, bad, "");
+    pageResult(sent, dup, bad);
+    $("upBar").style.width = "100%";
+    $("prog").innerHTML = "Done: <b>" + sent + "</b> uploaded, " + dup + " already there" + (bad ? ', <span class="bad">' + bad + " failed (see below)</span>" : "") + "." + (decN ? " " + decN + " PDF" + (decN === 1 ? "" : "s") + " read in the browser, " + Math.round(decMs / decN) + " ms each." : "");
+    if (sent) { try { await api("ecgRematch"); } catch (e) {} }
+  } catch (e) { $("prog").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+  S.busy = false; $("go").disabled = false; $("upNow").disabled = false; $("upPdf").disabled = false; refresh();
+}
+async function refreshSummary() {
+  try { const sm = await api("ecgSummary"); $("sumLine").innerHTML = sumHtml(sm); } catch (e) {}
+}
+
+$("clean").onclick = async () => {
+  if (!S.dir) return;
+  try {
+    const known = new Set((await api("ecgKnown")).shas); let n = 0;
+    const list = S.pairs.slice();
+    const sure = [];
+    for (const p of list) {
+      if (!p.json) continue;                                    // 13.88: bare PDFs in someone's folder are never removed
+      const d = JSON.parse(await (await getFile(p.json)).text());
+      if (known.has(d.sha1)) sure.push(p);
+    }
+    if (!sure.length) { $("prog").textContent = "Nothing in the folder is confirmed uploaded yet."; return; }
+    if (!confirm("Delete " + sure.length + " ECGs (their PDF and decoded files) from this folder? Each is already stored in the registry.\n\nThis cannot be undone.")) return;
+    for (const p of sure) {
+      for (const f of [p.json, p.pdf].filter(Boolean)) { try { await f.dir.removeEntry(f.name); n++; } catch (e) { log("✗ could not remove " + f.name); } }
+    }
+    $("prog").textContent = "Removed " + n + " files that are safely stored. Choose the folder again to refresh the list.";
+    S.pairs = []; $("go").disabled = true; $("clean").disabled = true;
+  } catch (e) { $("prog").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+};
+
+/* ---------- review ---------- */
+/* 13.93: 20 rows by default; 50 or 100 on request (remembered); "Show more" adds the same number again */
+let PAGE = 20;
+try { const n = Number(localStorage.getItem("ecgPageSize")); if ([20, 50, 100].includes(n)) PAGE = n; } catch (e) {}
+function paintSize() { document.querySelectorAll("#sizeSeg button").forEach((b) => b.classList.toggle("on", Number(b.dataset.n) === PAGE)); }
+document.querySelectorAll("#sizeSeg button").forEach((b) => { b.onclick = () => { PAGE = Number(b.dataset.n); try { localStorage.setItem("ecgPageSize", String(PAGE)); } catch (e) {} paintSize(); refresh(); }; });
+paintSize();
+let shown = 0, lastQ = null;
+function queryNow() {
+  return { q: $("sq").value.trim(), from: $("sfrom").value, to: $("sto").value, ipd: $("snum").value.trim(), status: $("flt").value };
+}
+function sumHtml(sm) {
+  /* 13.96: each count is a button that shows those ECGs (the same as choosing it in the status list) */
+  const n = (sm.stored != null ? sm.stored : sm.total), cur = $("flt").value;
+  const chip = (v, t, f, c) => '<button type="button" class="chip' + (c ? " " + c : "") + (cur === f ? " on" : "") + '" data-f="' + f + '" title="Show ' + (f ? t : "all") + ' ECGs"><b>' + v + "</b> " + t + "</button>";
+  return chip(n, "stored", "") + chip(sm.matched + sm.linked, "matched", "matched", "g") + (sm.ambiguous ? chip(sm.ambiguous, "ambiguous", "ambiguous", "a") : "") + chip(sm.waiting, "waiting", "waiting") +
+    (sm.expired ? chip(sm.expired, "expired", "expired") : "") + (sm.deleted ? chip(sm.deleted, "deleted", "deleted", "r") : "");
+}
+function whenHtml(rec) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/.exec(String(rec || ""));
+  if (!m) return esc(rec);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1];
+  return esc(Number(m[3]) + " " + mon + " " + m[1]) + "<small>" + esc(m[4].padStart(2, "0") + ":" + m[5]) + "</small>";
+}
+/* 13.99: the case cell: name, numbers, and a few lines of diagnosis (clinical, CAG finding / final, plan) */
+function caseHtml(cc) {
+  if (!cc.name) return '<span class="note">' + esc(cc.id || "") + "</span>";
+  const nums = [cc.cag ? "CAG " + cc.cag : (cc.ptca ? "" : cc.type), cc.ptca && "PTCA " + cc.ptca, cc.ipd && "IPD/OPD " + cc.ipd, cc.opd && cc.opd !== cc.ipd && "OPD " + cc.opd].filter(Boolean).map(esc).join(" · ");
+  const fin = cc.fdx || cc.vd, dx = [cc.dx, fin && fin !== cc.dx ? fin : "", cc.plan && !String(fin || "").includes(cc.plan) ? "Plan: " + cc.plan : ""].filter(Boolean);
+  return "<b>" + esc(cc.name) + '</b><br><span class="note">' + nums + "</span>" + (dx.length ? '<div class="dx">' + dx.map((l) => "<div>" + esc(l) + "</div>").join("") + "</div>" : "");
+}
+function rowHtml(x) {
+  const tr = document.createElement("tr"); tr.style.cursor = "pointer";
+  const cands = String(x.cand || "").split(" | ").filter(Boolean);
+  let act = "";
+  if (x.status === "ambiguous") act = cands.map((c) => '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="' + esc(c) + '">' + esc(c) + "</button>").join(" ");
+  else if (x.status === "linked") act = '<button class="alt small" data-l="' + esc(x.sha1) + '" data-c="">Unlink</button>';
+  if (x.status !== "deleted") act += ' <button class="alt small" data-v="' + esc(x.sha1) + '">Graph</button>';
+  if (x.pdf) act += ' <a href="' + esc(x.pdf) + '" target="_blank" rel="noopener">PDF</a>';
+  if (x.status !== "deleted") act += ' <button class="alt small" data-d="' + esc(x.sha1) + '" title="Delete this ECG">Delete</button>';
+  const ambig = x.status === "ambiguous" && x.cands && x.cands.length ? x.cands.map((k) => '<div class="cand">' + caseHtml(k) + "</div>").join("") : "";   // 13.99: each candidate with its diagnosis
+  const c = x.case ? caseHtml(x.case) : ambig || '<span class="note">' + esc(x.caseId) + "</span>";
+  const shownName = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();   // the number shows as its own tag
+  const nm = shownName ? "<b>" + esc(shownName) + "</b>" : '<span class="note">no name</span>';
+  const rep = x.repeatAfter ? '<br><span class="note" title="The technician took this patient\'s ECG again within a few minutes; both are kept (serial ECGs)">repeat ECG, ' + esc(x.repeatAfter) + " after the one below</span>" : "";   // 13.99
+  tr.innerHTML = '<td class="when">' + whenHtml(x.recorded) + '</td><td class="who">' + nm + (x.nums ? '<br><span class="num">' + esc(x.nums) + "</span>" : "") + rep + "</td><td>" + esc(x.age) + "</td><td>" + esc(x.hr) +
+    '</td><td class="read" title="' + esc(x.machine) + '"><div>' + esc(x.machine) + '</div></td><td><span class="pill ' + esc(x.status) + '">' + esc(x.status) + '</span></td><td class="case">' + c + '</td><td class="acts"><div class="actbox">' + act.trim() + "</div></td>";
+  if (x.status !== "deleted") tr.onclick = (ev) => { if (ev.target.closest("button,a")) return; showEcgs([{ sha1: x.sha1 }], x.sha1, "ECG of " + x.name); };
+  tr.querySelectorAll("button[data-v]").forEach((b) => { b.onclick = () => showEcgs([{ sha1: b.dataset.v }], b.dataset.v, "ECG of " + x.name); });
+  tr.querySelectorAll("button[data-l]").forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api("ecgLink", { sha1: b.dataset.l, caseId: b.dataset.c }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
+  tr.querySelectorAll("button[data-d]").forEach((b) => { b.onclick = async () => {
+    if (!confirm("Delete this ECG (" + x.name + ", " + x.recorded + ")?\n\nIts PDF and waveform go to the Drive bin. The row stays, marked deleted.")) return;
+    b.disabled = true; try { await api("ecgDelete", { sha1s: [b.dataset.d] }); refresh(); } catch (e) { alert(e.message); b.disabled = false; } }; });
+  return tr;
+}
+/* 13.99: the same patient's ECG taken again within 30 minutes (a repeat or serial ECG) is marked, so it does not look
+   like the same ECG stored twice. rows: newest first. */
+function recMs(rec) { const m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2}):?(\d{2})?/.exec(String(rec || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : 0; }
+function nameKey(n) { return String(n || "").toUpperCase().replace(/[^A-Z ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !["EMS", "STK", "TNK", "RIGHT", "POST", "REPEAT", "RPT", "IPD", "OPD"].includes(w)).join(" "); }
+function markRepeats(rows) {
+  rows.forEach((x, i) => {
+    const k = nameKey(x.name), t = recMs(x.recorded);
+    if (!k || !t) return;
+    for (let j = i + 1; j < rows.length; j++) {
+      const y = rows[j], dt = t - recMs(y.recorded);
+      if (dt > 30 * 60000) break;
+      if (dt >= 0 && nameKey(y.name) === k) { const s = Math.round(dt / 1000); x.repeatAfter = s < 90 ? s + " s" : Math.round(s / 60) + " min"; break; }
+    }
+  });
+}
+let refreshNo = 0;
+async function refresh(more) {
+  if (!S.url) return;
+  const me = ++refreshNo, tb = $("tbl").tBodies[0];
+  try {
+    if (!more) {
+      shown = 0; lastQ = queryNow();
+      tb.innerHTML = '<tr><td colspan="8" class="empty loading"><span class="spin"></span> Loading ECGs…</td></tr>';
+    }
+    /* 13.95: the counts and the list are asked for together, so the list no longer waits for the counts */
+    const pSum = api("ecgSummary").then((sm) => sm, () => null);
+    const pList = api("ecgList", Object.assign({}, lastQ, { limit: PAGE, offset: shown }));
+    pSum.then((sm) => {
+      if (me !== refreshNo) return;
+      if (!sm) { if (OFF.dir && OFF.index.length) $("sumLine").textContent = "Registry not reachable — searching the offline copy (" + OFF.index.length + " ECGs)"; return; }
+      $("sumLine").innerHTML = sumHtml(sm);
+      if (sm.pcs) { setPcs(sm.pcs); checkPc(); }
+      $("stor").textContent = (sm.stored != null ? sm.stored : sm.total) + " ECGs stored. Each takes about 0.85 MB for its first 90 days (PDF 0.7 MB + waveform 0.15 MB), then about 0.15 MB (waveform only).";
+    });
+    let r;
+    try { r = await pList; }
+    catch (e) { if (!OFF.dir || !OFF.index.length) throw e; r = searchOffline(lastQ, PAGE, shown); }
+    if (me !== refreshNo) return;                                   // a newer search has started: drop this answer
+    if (!more) tb.innerHTML = "";
+    markRepeats(r.rows);
+    r.rows.forEach((x) => { ROWS.set(x.sha1, x); tb.appendChild(rowHtml(x)); });
+    shown += r.rows.length;
+    if (!shown) tb.innerHTML = '<tr><td colspan="8" class="empty">No ECGs found.</td></tr>';
+    $("found").textContent = r.total + " found" + (r.total > shown ? ", showing " + shown : "");
+    $("more").style.display = r.more ? "inline-block" : "none";
+    $("more").textContent = "Show " + Math.min(PAGE, Math.max(0, r.total - shown)) + " more";
+    await pSum;
+  } catch (e) { if (me === refreshNo) { $("sumLine").textContent = e.message; if (!more) tb.innerHTML = '<tr><td colspan="8" class="empty">Could not load the list.</td></tr>'; } }
+}
+$("refresh").onclick = () => refresh();
+$("sumLine").addEventListener("click", (e) => {
+  const b = e.target.closest("button.chip"); if (!b) return;
+  const f = b.dataset.f, el = $("flt");
+  el.value = el.value === f ? "" : f;                                   // a second click shows all again
+  $("sumLine").querySelectorAll("button.chip").forEach((x) => x.classList.toggle("on", x.dataset.f === el.value && !!el.value));
+  refresh();
+}); $("search").onclick = () => refresh(); $("flt").onchange = () => refresh(); $("more").onclick = () => refresh(true);
+["sq", "snum"].forEach((id) => { $(id).onkeydown = (ev) => { if (ev.key === "Enter") refresh(); }; });
+$("clearS").onclick = () => { ["sq", "sfrom", "sto", "snum", "flt"].forEach((id) => { $(id).value = ""; }); refresh(); };
+$("rematch").onclick = async () => { $("rmNote").textContent = "…"; try { const r = await api("ecgRematch"); $("rmNote").textContent = r.changed + " changed, " + r.expired + " expired"; refresh(); } catch (e) { $("rmNote").textContent = e.message; } };
+
+/* ---------- delete old ECGs: count first, then confirm ---------- */
+let pending = null;
+$("pCount").onclick = async () => {
+  $("pGo").disabled = true; pending = null;
+  const days = Number($("pDays").value);
+  if (!(days >= 30)) { $("pNote").textContent = "Choose 30 days or more."; return; }
+  try {
+    const r = await api("ecgPurge", { days, onlyUnmatched: $("pUn").checked, dry: true });
+    $("pNote").textContent = r.count + " ECGs (about " + r.estMB + " MB) would be deleted.";
+    if (r.count) { pending = { days, onlyUnmatched: $("pUn").checked, count: r.count }; $("pGo").disabled = false; }
+  } catch (e) { $("pNote").textContent = e.message; }
+};
+$("dupCount").onclick = async () => {
+  $("dupGo").disabled = true;
+  try { const r = await api("ecgDedupe", { dry: true }); $("dupNote").textContent = r.count + " extra cop" + (r.count === 1 ? "y" : "ies") + " found."; $("dupGo").disabled = !r.count; } catch (e) { $("dupNote").textContent = e.message; }
+};
+$("dupGo").onclick = async () => {
+  if (!confirm("Delete the extra copies? The first copy of each ECG is kept; the extra copies' files go to the Drive bin and their rows stay, marked deleted.")) return;
+  $("dupGo").disabled = true; let n = 0;
+  try { for (let g = 0; g < 50; g++) { const r = await api("ecgDedupe", {}, 120000); n += r.deleted; if (!r.remaining) break; } $("dupNote").textContent = n + " extra copies deleted."; refresh(); }
+  catch (e) { $("dupNote").textContent = e.message + " (" + n + " deleted so far)"; }
+};
+$("pGo").onclick = async () => {
+  if (!pending) return;
+  if (!confirm("Delete " + pending.count + " ECGs older than " + pending.days + " days" + (pending.onlyUnmatched ? " that are not matched to a case" : ", INCLUDING ones matched to cases") + "?\n\nTheir PDFs and waveforms go to the Drive bin; the rows stay marked deleted.")) return;
+  $("pGo").disabled = true; let n = 0;
+  try {
+    for (let g = 0; g < 200; g++) { const r = await api("ecgPurge", { days: pending.days, onlyUnmatched: pending.onlyUnmatched }, 120000); n += r.deleted; $("pNote").textContent = n + " deleted…"; if (!r.remaining) break; }
+    $("pNote").textContent = n + " ECGs deleted."; pending = null; refresh();
+  } catch (e) { $("pNote").textContent = e.message + " (" + n + " deleted so far)"; }
+};
+
+/* ---------- 13.84 · the graph: redrawn from the stored raw samples, nothing is kept as a picture ---------- */
+const WAVES = new Map();
+const LIMB = ["I", "II", "III", "aVR", "aVL", "aVF"], CHEST = ["V1", "V2", "V3", "V4", "V5", "V6"];
+function drawEcg(cv, w) {
+  const ctx = cv.getContext("2d"), mm = 4.4, fs = w.fs || 500, colW = 5 * 25 * mm, rowH = 30 * mm, padL = 6, top = 26;
+  const W = Math.round(padL * 2 + colW * 2 + 14), H = Math.round(top + rowH * 6 + 24);
+  cv.width = W; cv.height = H;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+  const gx = [padL, padL + colW + 14];
+  for (let c = 0; c < 2; c++) {
+    const x0 = gx[c], y0 = top, wd = colW, ht = rowH * 6;
+    for (let i = 0; i <= wd / mm; i++) { ctx.strokeStyle = i % 5 === 0 ? "#f1a9a9" : "#fbe0e0"; ctx.lineWidth = i % 5 === 0 ? 0.9 : 0.5; ctx.beginPath(); ctx.moveTo(x0 + i * mm, y0); ctx.lineTo(x0 + i * mm, y0 + ht); ctx.stroke(); }
+    for (let j = 0; j <= ht / mm; j++) { ctx.strokeStyle = j % 5 === 0 ? "#f1a9a9" : "#fbe0e0"; ctx.lineWidth = j % 5 === 0 ? 0.9 : 0.5; ctx.beginPath(); ctx.moveTo(x0, y0 + j * mm); ctx.lineTo(x0 + wd, y0 + j * mm); ctx.stroke(); }
+  }
+  ctx.fillStyle = "#333"; ctx.font = "12px system-ui,sans-serif";
+  ctx.fillText("25 mm/s · 10 mm/mV · limb leads 0–5 s (left), chest leads 5–10 s (right)", padL, 16);
+  const sets = [LIMB, CHEST], sec = [w.limbSeconds || [0, 5], w.chestSeconds || [5, 10]];
+  sets.forEach((names, c) => names.forEach((nm, r) => {
+    const a = w.leads[nm]; if (!a || !a.length) return;
+    const x0 = gx[c], yTop = top + r * rowH, yMid = yTop + rowH / 2;
+    const sorted = Array.from(a).sort((p, q) => p - q), base = sorted[sorted.length >> 1];   // a lead sits on its own median
+    ctx.save();                                           // no clipping: tall complexes overlap the next lead, as on paper, so no peak is cut off
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.beginPath();
+    const pxPerUv = 10 * mm / 1000;                      // 10 mm per mV, samples in microvolts
+    for (let i = 0; i < a.length; i++) {
+      const x = x0 + (i / fs) * 25 * mm, y = yMid - (a[i] - base) * pxPerUv;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "#000"; ctx.font = "bold 13px system-ui,sans-serif"; ctx.fillText(nm, x0 + 4, yTop + 14);
+  }));
+}
+function ecgMeta(e) {
+  const m = e.measurements || {}, bits = [];
+  if (e.recorded) bits.push(esc(e.recorded));
+  if (e.age) bits.push("age " + esc(e.age));
+  if (m.hr_bpm) bits.push("HR " + esc(m.hr_bpm));
+  if (m.pr_ms) bits.push("PR " + esc(m.pr_ms) + " ms");
+  if (m.qrs_ms) bits.push("QRS " + esc(m.qrs_ms) + " ms");
+  if (m.qtc_ms) bits.push("QTc " + esc(m.qtc_ms) + " ms");
+  const reading = (e.reading && e.reading.length ? e.reading.join(" ; ") : e.machine) || "";
+  return bits.join(" · ") + (reading ? "<br>Machine reading: " + esc(reading) : "") + '<br><span class="note">The machine\'s own reading is shown for reference; it is not a diagnosis.</span>';
+}
+/* ---------- 13.86 · the offline folder: index.json, waveforms/<sha1>.json, pdf/<sha1>.pdf, index.csv ---------- */
+const OFF = { dir: null, index: [], byId: new Map(), name: "" };
+const hasIDB = () => typeof indexedDB !== "undefined";
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open("ecg-offline", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k) { try { const d = await idb(); return await new Promise((res) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } }
+async function idbSet(k, v) { try { const d = await idb(); await new Promise((res) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
+async function subDir(name, create) { return OFF.dir.getDirectoryHandle(name, { create: !!create }); }
+async function readJson(dir, name) { try { return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text()); } catch (e) { return null; } }
+async function writeFile(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }
+async function hasFile(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { return false; } }
+async function offlineAttach(handle) {
+  OFF.dir = handle; OFF.name = handle.name;
+  const idx = await readJson(handle, "index.json");
+  OFF.index = Array.isArray(idx) ? idx : []; OFF.byId = new Map(OFF.index.map((x) => [x.sha1, x]));
+  $("oDown").disabled = false; $("oAllow").style.display = "none";
+  $("oNote").textContent = "Connected: folder “" + handle.name + "” — " + OFF.index.length + " ECGs listed in it.";
+}
+async function offlineRestore() {
+  if (!hasIDB()) return;
+  const h = await idbGet("dir"); if (!h) return;
+  try {
+    const p = await h.queryPermission({ mode: "readwrite" });
+    if (p === "granted") await offlineAttach(h);
+    else { OFF.pending = h; $("oAllow").style.display = "inline-block"; $("oNote").textContent = "An offline folder (“" + h.name + "”) was connected before — press Allow to use it again."; }
+  } catch (e) {}
+}
+$("oConnect").onclick = async () => {
+  if (!window.showDirectoryPicker) { $("oNote").textContent = "This browser cannot open a folder — use Edge or Chrome."; return; }
+  try { const h = await window.showDirectoryPicker({ mode: "readwrite" }); await idbSet("dir", h); await offlineAttach(h); } catch (e) { if (e && e.name !== "AbortError") $("oNote").textContent = e.message; }
+};
+$("oAllow").onclick = async () => { try { if ((await OFF.pending.requestPermission({ mode: "readwrite" })) === "granted") await offlineAttach(OFF.pending); } catch (e) { $("oNote").textContent = e.message; } };
+async function offlineWave(sha) {
+  if (!OFF.dir) return null;
+  try { const d = await subDir("waveforms"); return await readJson(d, sha + ".json"); } catch (e) { return null; }
+}
+function csvCell(v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+async function writeIndex() {
+  OFF.index.sort((a, b) => String(b.recorded).localeCompare(String(a.recorded)));
+  await writeFile(OFF.dir, "index.json", JSON.stringify(OFF.index));
+  const head = ["recorded", "name", "age", "hr", "status", "case", "ipd", "opd", "cag", "ptca", "machine reading", "waveform file"];
+  const lines = [head.join(",")].concat(OFF.index.map((x) => [x.recorded, x.name, x.age, x.hr, x.status, x.case && x.case.name, x.case && x.case.ipd, x.case && x.case.opd, x.case && x.case.cag, x.case && x.case.ptca, x.machine, "waveforms/" + x.sha1 + ".json"].map(csvCell).join(",")));
+  await writeFile(OFF.dir, "index.csv", lines.join("\r\n"));
+}
+const b64bytes = (t) => { const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+$("oDown").onclick = async () => {
+  if (!OFF.dir) return;
+  const bar = $("oBar"), note = $("oNote"); $("oDown").disabled = true; const t0 = performance.now();
+  try {
+    note.textContent = "Reading the list…";
+    const rows = []; let off = 0;
+    for (;;) { const r = await api("ecgList", { limit: 500, offset: off }); rows.push(...r.rows); off += r.rows.length; if (!r.more || !r.rows.length) break; }
+    const wd = await subDir("waveforms", true), pd = await subDir("pdf", true);
+    const todo = []; for (const x of rows) if (!(await hasFile(wd, x.sha1 + ".json"))) todo.push(x);
+    let done = 0, bad = 0;
+    for (let i = 0; i < todo.length; i += 8) {
+      const chunk = todo.slice(i, i + 8);
+      let r; try { r = await api("ecgWaves", { sha1s: chunk.map((x) => x.sha1) }, 240000); } catch (e) { bad += chunk.length; note.textContent = "A batch failed: " + e.message; continue; }
+      for (const w of r.waves) { await writeFile(wd, w.sha1 + ".json", JSON.stringify(w)); done++; }
+      bad += r.missing.length;
+      bar.style.width = Math.round(100 * Math.min(i + 8, todo.length) / Math.max(1, todo.length)) + "%";
+      note.textContent = "Downloaded " + done + " of " + todo.length + " new waveforms…";
+    }
+    let pdfs = 0;
+    if ($("oPdf").checked) for (const x of rows) {
+      if (!x.pdf || (await hasFile(pd, x.sha1 + ".pdf"))) continue;
+      try { const r = await api("ecgPdf", { sha1: x.sha1 }, 120000); await writeFile(pd, x.sha1 + ".pdf", b64bytes(r.pdfB64)); pdfs++; } catch (e) { /* kept for the next run */ }
+      note.textContent = "Downloaded " + done + " waveforms, " + pdfs + " PDFs…";
+    }
+    rows.forEach((x) => { const e = { sha1: x.sha1, name: x.name, age: x.age, recorded: x.recorded, hr: x.hr, machine: x.machine, status: x.status, caseId: x.caseId, case: x.case || null }; OFF.byId.set(x.sha1, e); });
+    OFF.index = Array.from(OFF.byId.values());
+    await writeIndex();
+    bar.style.width = "100%";
+    note.textContent = "Done in " + Math.round((performance.now() - t0) / 1000) + " s: " + done + " new waveforms" + ($("oPdf").checked ? ", " + pdfs + " new PDFs" : "") + (bad ? ", " + bad + " could not be read (try again)" : "") + ". The folder now lists " + OFF.index.length + " ECGs.";
+  } catch (e) { note.textContent = e.message; }
+  $("oDown").disabled = false;
+};
+/* the same search as the registry's, over the offline index (used when the registry cannot be reached) */
+function dayOf(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; }
+function searchOffline(q, limit, offset) {
+  const words = String(q.q || "").toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w.length >= 2), num = String(q.ipd || "").trim().toUpperCase();
+  const from = q.from ? dayOf(q.from) : 0, to = q.to ? dayOf(q.to) : 0, st = q.status || "";
+  const hit = OFF.index.filter((x) => {
+    const s = x.status;
+    if (st === "unmatched") { if (!["waiting", "ambiguous", "expired"].includes(s)) return false; }
+    else if (st === "matched") { if (s !== "matched" && s !== "linked") return false; }
+    else if (st) { if (s !== st) return false; } else if (s === "deleted") return false;
+    if (words.length && !words.every((w) => String(x.name || "").toUpperCase().includes(w))) return false;
+    const d = dayOf(x.recorded); if ((from || to) && (!d || (from && d < from) || (to && d > to))) return false;
+    if (num && !(x.case && [x.case.ipd, x.case.opd, x.case.cag, x.case.ptca].some((v) => String(v || "").toUpperCase().includes(num)))) return false;
+    return true;
+  }).sort((a, b) => String(b.recorded).localeCompare(String(a.recorded)));
+  return { rows: hit.slice(offset, offset + limit), total: hit.length, more: hit.length > offset + limit, offline: true };
+}
+
+/* ---------- the viewer: the offline folder first, the registry second; the time each took is shown ---------- */
+async function getWave(sha) {
+  const t0 = performance.now();
+  let w = WAVES.get(sha), from = "this page's memory";
+  if (!w) { w = await offlineWave(sha); if (w) from = "the offline folder"; }
+  if (!w) { w = await api("ecgWave", { sha1: sha }, 90000); from = "the registry"; }
+  WAVES.set(sha, w);
+  return { w, from, ms: performance.now() - t0 };
+}
+let CUR = null, waveNo = 0;                                        // 14.16: the ECG on screen, the one Save saves
+async function showWave(sha) {
+  const me = ++waveNo;
+  $("vNote").textContent = "Loading…";
+  CUR = null; $("vPng").disabled = true; $("vPdf").style.display = "none";
+  try {
+    const g = await getWave(sha), t1 = performance.now();
+    if (me !== waveNo) return;                                      // another ECG was opened meanwhile
+    drawEcg($("vCanvas"), g.w);
+    CUR = { sha, w: g.w }; $("vPng").disabled = false;
+    if (g.w.ecg.pdf) $("vPdf").style.display = "";
+    saveRow(CUR);                                                   // looked up now, so Save does not wait for it
+    $("vMeta").innerHTML = "<b>" + esc(g.w.ecg.name) + "</b> — " + ecgMeta(g.w.ecg);
+    $("vNote").textContent = "Read from " + g.from + " in " + (g.ms < 1000 ? Math.round(g.ms) + " ms" : (g.ms / 1000).toFixed(1) + " s") + ", drawn in " + Math.max(1, Math.round(performance.now() - t1)) + " ms.";
+    document.querySelectorAll("#vTabs button").forEach((b) => b.classList.toggle("on", b.dataset.s === sha));
+  } catch (e) { if (me === waveNo) $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+}
+function showEcgs(rows, first, title) {
+  $("viewer").style.display = "block";
+  $("vTitle").textContent = title || "ECG";
+  $("vTabs").innerHTML = rows.length > 1 ? rows.map((r, i) => '<button class="alt small" data-s="' + esc(r.sha1) + '">' + esc(String(r.recorded || ("ECG " + (i + 1))).slice(0, 16)) + "</button>").join("") : "";
+  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => showWave(b.dataset.s); });
+  // 14.21: the same patient's reports, cath video and billing
+  if (S.url && S.key && window.PATIENT) { const q = { ecg: first || rows[0].sha1 }, cfg = { sheetUrl: S.url, editKey: S.key }, o = { ecg: true, bill: !!S.tech };
+    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o).then((r) => { if (r && !r.cases.length && $("ptEcg") && $("ptEcg").dataset.q === JSON.stringify(q)) $("ptEcg").hidden = true; }); }
+  showWave(first || rows[0].sha1);
+  try { $("viewer").style.scrollMarginTop = document.querySelector("header").offsetHeight + 8 + "px"; $("viewer").scrollIntoView(); } catch (e) {}
+}
+$("vClose").onclick = () => { $("viewer").style.display = "none"; };
+/* ---------- 14.16 · a saved ECG carries the patient's name, the ECG's date and time, the IPD/OPD number and the cath number,
+   in its file name and (for the picture) printed above the graph ---------- */
+const ROWS = new Map();                                             // the list's rows by sha1: they come with the matched case
+const isMatched = (x) => !!x && (x.status === "matched" || x.status === "linked") && !!x.caseId;
+/* The row with its case. A row opened from a case or an address has only the case's id, so the day's list is asked for. */
+function saveRow(cur) {
+  const sha = cur.sha, x = ROWS.get(sha) || cur.w.ecg;
+  if (!isMatched(x) || x.case) return Promise.resolve({ x });
+  if (cur.look) return cur.look;
+  const p = (async () => {
+    const day = (/^\d{4}-\d{2}-\d{2}/.exec(String(x.recorded || "")) || [])[0];
+    if (day) try {
+      const hit = (await api("ecgList", { from: day, to: day, limit: 500 }, 20000)).rows.find((y) => y.sha1 === sha);
+      if (hit) { ROWS.set(sha, hit); return { x: hit }; }
+    } catch (e) {}
+    const off = OFF.byId.get(sha);
+    if (off && off.case && off.caseId === x.caseId) return { x: off };
+    cur.look = null;                                                // asked again at the next press
+    return { x, missing: true };
+  })();
+  cur.look = p;
+  return p;
+}
+function numLabel(n) { n = String(n).trim(); return /^(\d{5}|2\d{6})$/.test(n) ? "IPD " + n : /^\d{6}$/.test(n) ? "OPD " + n : /^[IO]PD/i.test(n) ? n : "IPD-OPD " + n; }
+/* The registry's name and numbers when the ECG is matched to a case; otherwise what was typed on the ECG machine. */
+function saveParts(x) {
+  const c = isMatched(x) && x.case || {}, m = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(x.recorded || ""));
+  const typed = String(x.name || "").replace(/\b(IPD|OPD|IP|OP|UHID)?\s*[-:#.]?\s*\d{4,}\b/gi, " ").replace(/\s+/g, " ").trim();
+  const ipd = String(c.ipd || "").trim(), opd = String(c.opd || "").trim();
+  const nums = ipd || opd ? [ipd && numLabel(ipd), opd && opd !== ipd && (/^OPD/i.test(opd) ? opd : "OPD " + opd)] : [String(x.nums || "").trim()];
+  return { name: String(c.name || "").trim() || typed || "No name", date: m ? m[3] + "-" + m[2] + "-" + m[1] : "", time: m && m[4] ? m[4].padStart(2, "0") + ":" + m[5] : "",
+    nums: nums.filter(Boolean), cath: [c.cag && "CAG " + String(c.cag).trim(), c.ptca && "PTCA " + String(c.ptca).trim()].filter(Boolean) };
+}
+function saveName(x, ext) {
+  const p = saveParts(x);
+  return [p.name, p.date, p.time.replace(":", "."), ...p.nums, ...p.cath].filter(Boolean).join(" ")
+    .replace(/[\\/]/g, "-").replace(/[:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150).replace(/^[. ]+|[. ]+$/g, "") + ext;
+}
+function saveAs(href, name) { const a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function savedNote(name, missing) { $("vNote").textContent = "Saved as " + name + (missing ? ". The registry did not answer, so the case's own numbers are not in the name; press Save again to retry." : ""); }
+/* the graph with a line of details above it; the one on screen stays as it is */
+function pictureOf(w, x) {
+  const p = saveParts(x), g = document.createElement("canvas"); drawEcg(g, w);
+  const cv = document.createElement("canvas"), top = 54, ctx = cv.getContext("2d");
+  cv.width = g.width; cv.height = g.height + top;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#000"; ctx.font = "bold 18px system-ui,sans-serif"; ctx.fillText(p.name, 6, 24, cv.width - 12);
+  ctx.font = "14px system-ui,sans-serif"; ctx.fillText([[p.date, p.time].filter(Boolean).join(" "), ...p.nums, ...p.cath].filter(Boolean).join("  ·  "), 6, 45, cv.width - 12);
+  ctx.drawImage(g, 0, top);
+  return cv;
+}
+$("vPng").onclick = async () => {
+  const cur = CUR; if (!cur) return;
+  $("vPng").disabled = true;
+  try {
+    const { x, missing } = await saveRow(cur), name = saveName(x, ".png");
+    saveAs(pictureOf(cur.w, x).toDataURL("image/png"), name);
+    if (CUR === cur) savedNote(name, missing);
+  } catch (e) { if (CUR === cur) $("vNote").textContent = "Could not save: " + e.message; }
+  if (CUR === cur) $("vPng").disabled = false;
+};
+$("vPdf").onclick = async () => {
+  const cur = CUR; if (!cur) return;
+  $("vPdf").disabled = true; $("vNote").textContent = "Fetching the PDF…";
+  try {
+    const [{ x, missing }, r] = await Promise.all([saveRow(cur), api("ecgPdf", { sha1: cur.sha }, 120000)]), name = saveName(x, ".pdf");
+    const url = URL.createObjectURL(new Blob([b64bytes(r.pdfB64)], { type: "application/pdf" }));
+    saveAs(url, name); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (CUR === cur) savedNote(name, missing);
+  } catch (e) { if (CUR === cur) $("vNote").textContent = "Could not save the PDF: " + e.message; }
+  $("vPdf").disabled = false;
+};
+async function openFromAddress() {
+  const q = new URLSearchParams(location.search), cs = q.get("case"), sh = q.get("sha"), some = (q.get("ecgs") || "").split(",").filter((x) => /^[0-9a-f]{40}$/i.test(x));
+  if (!S.url) return;
+  try {
+    if (cs) {
+      let r;
+      try { r = await api("ecgForCase", { caseId: cs }); }
+      catch (e) {
+        if (!OFF.dir || !OFF.index.length) throw e;
+        r = { rows: OFF.index.filter((x) => x.caseId === cs && (x.status === "matched" || x.status === "linked")).sort((a, b) => String(a.recorded).localeCompare(String(b.recorded))) };
+      }
+      if (!r.rows.length) { $("viewer").style.display = "block"; $("vTitle").textContent = "ECG for " + cs; $("vNote").textContent = "No ECG is matched to this case yet."; return; }
+      showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || cs));
+    } else if (some.length) {
+      const r = await api("ecgForCase", { sha1s: some }); if (!r.rows.length) throw new Error("These ECGs are no longer stored.");
+      showEcgs(r.rows, r.rows[r.rows.length - 1].sha1, "ECGs of " + (r.rows[0].name || "this patient"));
+    } else if (sh) showEcgs([{ sha1: sh }], sh, "ECG");
+  } catch (e) { $("viewer").style.display = "block"; $("vNote").innerHTML = '<span class="bad">' + esc(e.message) + "</span>"; }
+}
+
+$("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else if (history.length > 1) history.back(); else location.href = "index.html"; };   // 14.21
+pageAlert(); setTimeout(checkPc, 300);
+loadCfg(); if (window.NAV) NAV.paint({ on: new URLSearchParams(location.search).get("upload") ? "up" : "ecg", v: APP_VERSION });   // 14.25
+offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
+if (new URLSearchParams(location.search).get("upload")) setTimeout(() => uploadNow(false), 600);
+window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
+</script>
+</body>
+</html>
