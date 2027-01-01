@@ -86,7 +86,7 @@ def read_shoot(enc, v):
     # the authors' loader hands over [batch, videos, frames, height, width, channels]
     return enc(x.permute(0, 2, 3, 1).expand(-1, -1, -1, 3)[None, None])[0]
 
-def do_case(folder, sorter, enc, mil, thr, out):
+def do_case(folder, sorter, enc, mil, thr, out, keep_stents=False):
     t0 = time.time(); best = {}
     for p in sorted(x for x in folder.rglob("*") if x.is_file()):
         h = header(p)
@@ -95,7 +95,7 @@ def do_case(folder, sorter, enc, mil, thr, out):
     for h in shoots:
         try: v = pixels(h["path"]); h.update(sort_shoot(sorter, v))
         except Exception as e: h["used"] = f"could not be read: {e}"[:200]; continue
-        side, pci = h["structure"], h["stent"] > 0.5
+        side, pci = h["structure"], h["stent"] > 0.5 and not keep_stents
         if pci: seen.add(side)
         if side not in STRUCT[:2]: h["used"] = "no: " + side
         elif pci or side in seen: h["used"] = "no: stenting shoot or after it"
@@ -123,6 +123,10 @@ def table(out):
             v = r.get("values", {}); row = [r["case"], len(r["shoots"]), r["used"], r["seconds"], r.get("left_dominant", "")]
             for s in SEG: row += [round(v[s + "_stenosis"]) if v else "", ("yes" if s + "_stenosis_binary" in r["flagged"] else "no") if v else ""]
             w.writerow(row + [", ".join(r.get("flagged", []))])
+    keys = sorted({k for r in recs for k in r.get("values", {})})
+    with open(out / "all figures.csv", "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f); w.writerow(["Case"] + keys)
+        for r in recs: w.writerow([r["case"]] + [r.get("values", {}).get(k, "") for k in keys])
 
 def thresholds(path):
     out = {}
@@ -135,7 +139,7 @@ def thresholds(path):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("--films", required=True); a.add_argument("--models", required=True); a.add_argument("--out", required=True)
-    a.add_argument("--limit", type=int, default=0); a.add_argument("--threads", type=int, default=4); a = a.parse_args()
+    a.add_argument("--limit", type=int, default=0); a.add_argument("--threads", type=int, default=4); a.add_argument("--keep-stents", action="store_true", help="for CAG-only folders: use shoots that show a stent, and later ones"); a = a.parse_args()
     torch.set_num_threads(a.threads); out = Path(a.out); [(out / d).mkdir(parents=True, exist_ok=True) for d in ("cases", "features")]
     thr = thresholds(find(a.models, "thresholds.json")); sorter = load_sorter(find(a.models, "vaso_vision.pt")); enc, mil = load_reader(find(a.models, "best_model_epoch_11.pt"))
     print(f"Models loaded, {len(thr)} cut-offs.", flush=True)
@@ -143,6 +147,6 @@ if __name__ == "__main__":
     todo = todo[:a.limit] if a.limit else todo; failed = 0
     with torch.inference_mode():
         for i, d in enumerate(todo, 1):
-            try: r = do_case(d, sorter, enc, mil, thr, out); print(f"{i}/{len(todo)}  {r['used']} of {len(r['shoots'])} shoots used, {r['seconds']} s", flush=True)
+            try: r = do_case(d, sorter, enc, mil, thr, out, a.keep_stents); print(f"{i}/{len(todo)}  {r['used']} of {len(r['shoots'])} shoots used, {r['seconds']} s", flush=True)
             except Exception: failed += 1; print(f"{i}/{len(todo)}  FAILED", flush=True); (out / "errors.txt").open("a", encoding="utf-8").write(d.name + "\n" + traceback.format_exc() + "\n")
     table(out); print(f"Done. {len(todo) - failed} cases read, {failed} failed. Table: {out / 'results.csv'}")
