@@ -561,6 +561,23 @@ body.chkdrag .chkzone{border-color:#1d4f86;background:#e8f0fa}
 #billToast{position:fixed;left:50%;bottom:84px;transform:translate(-50%,20px);background:#14573c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9999;max-width:90vw}
 #billToast.show{opacity:1;transform:translate(-50%,0)}#billToast.bad{background:#b42318}
 @media (min-width:1000px){#billToast{bottom:28px}}
+.billcasewrap{display:block}@media (min-width:1200px){.billcasewrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}.billadj{position:sticky;top:10px;margin-top:0!important}}
+.billadj{border:1.5px solid #e3a3a0;background:#fff6f5;border-radius:12px;padding:10px 12px;margin-top:12px}
+.billadjhd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.billadjhd b{color:#b3261e;font-size:15px}.billadjhd span{font-size:12.5px;color:var(--steel)}
+.billadjtile{background:#fde7e5;border:1px solid #f0b4af;border-left:4px solid #b3261e;border-radius:10px;padding:8px 10px;margin:6px 0}.billadjtile.saving{opacity:.7}
+.billadjtop{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.billadjtop b{color:#7a1410}.billadjtile small{display:block;color:#7a1410;margin:2px 0 6px}
+.billadjbtns{display:flex;gap:6px;align-items:center;justify-content:space-between}.billadjbtns .b.icon svg{width:14px;height:14px}
+.billprice{font-style:normal;font-weight:700;font-size:13px;color:#14573c;background:#e8f5ee;border-radius:12px;padding:2px 8px;white-space:nowrap}.billprice small{font-weight:500;color:var(--steel)}
+.billprice.none{color:#8a6a12;background:#fff3d6;font-weight:600}
+.billmoney{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;background:#fff;border:1.5px solid #e6c98a;border-radius:10px;padding:8px 10px;margin:0 0 10px}
+.billmoney .fld{margin:0;flex:1 1 100%}.billmoneyfig{display:flex;flex-direction:column;flex:1 1 70px;min-width:0}.billmoneyfig span{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--steel)}.billmoneyfig b{font-size:17px}
+.billmoneyfig small{font-size:11.5px;color:#8a6a12}.billmoneyfig.ok b{color:#14573c}.billmoneyfig.bad b{color:#b3261e}
+.billmoney.over{border-color:#b3261e;background:#fff3f2}.billpanel.billed.over{box-shadow:0 0 0 2px #e3a3a0 inset}
+.billovernote{flex:1 1 100%;margin:2px 0 0;color:#b3261e;font-size:13px}
+.b.small.adjhot{border-color:#b3261e;color:#b3261e;background:#fff3f2;font-weight:600}
+.billdone.adj{color:#b3261e}
+.billcostkind{margin:10px 0}.billcostrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--hair)}
+.billcostrow.none span{color:#8a6a12}.billcostin{display:flex;align-items:center;gap:4px}.billcostin i{font-style:normal;color:var(--steel)}.billcostin input{width:110px;font:inherit;padding:6px 8px;border:1px solid var(--hair);border-radius:8px;text-align:right}
 .billmathd{display:flex;align-items:center;gap:8px;margin-bottom:4px}.billmathd b{flex:1;font-size:15px}
 .billoxseg button.on.ox{background:#8a5a00;border-color:#8a5a00;color:#fff}.billoxnote{margin:2px 0 6px;color:#8a5a00}
 .billmat.used{background:#fff;border:1.5px solid #9cc0e6;border-radius:12px;padding:10px 12px;margin-top:10px}
@@ -15625,7 +15642,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.21", SCRIPT_WANTED = 21;
+const APP_VERSION = "14.22", SCRIPT_WANTED = 22;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -19782,7 +19799,7 @@ async function billLoad(force) {
   if (!force && B.data && techFresh(B.at)) return;
   try {
     const j = await sheetApi("billGet", {}, 30000);
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [] }; B.at = Date.now();
+    B.data = billDataOf(j); B.at = Date.now();
     B.canBill = !!j.canBill; B.billSet = !!j.billSet; B.data.canBill = B.canBill; B.data.billSet = B.billSet;
     swrSave("billGet", B.data);
     B.srv = B.data; billReapply();
@@ -19794,12 +19811,16 @@ async function billLoad(force) {
 /* 14.10: the everyday changes (a material used, Ox, taken off, billed, a vendor chosen, sent) show at once and are
    saved in the background, one after another, in the order they were made; a refusal from the sheet is shown and
    undone. Everything else still waits for the sheet. */
-const BILL_FAST = { devAdd: 1, devRemove: 1, devOx: 1, add: 1, remove: 1, vendorOf: 1, sent: 1 };
+const BILL_FAST = { devAdd: 1, devRemove: 1, devOx: 1, add: 1, remove: 1, vendorOf: 1, sent: 1, priceSet: 1, approvalSet: 1, adjAdd: 1, adjTo: 1, adjRemove: 1 };
+function billDataOf(j) {
+  return { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [],
+    prices: j.prices || [], approvals: j.approvals || [], adjust: j.adjust || [] };
+}
 let BILL_TMP = 0;
 function billTake(j) {
   const B = billSt();
   B.canBill = !!j.canBill;
-  B.srv = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill, billSet: B.billSet };
+  B.srv = Object.assign(billDataOf(j), { canBill: B.canBill, billSet: B.billSet });
   B.at = Date.now();
   swrSave("billGet", B.srv);
 }
@@ -19808,7 +19829,7 @@ function billReapply() {
   const B = billSt(), q = B.queue || [];
   if (!B.srv) return;
   if (!q.length) { B.data = B.srv; return; }
-  const d = Object.assign({}, B.srv, { requests: (B.srv.requests || []).slice(), caseDevices: (B.srv.caseDevices || []).slice() });
+  const d = Object.assign({}, B.srv, { requests: (B.srv.requests || []).slice(), caseDevices: (B.srv.caseDevices || []).slice(), prices: (B.srv.prices || []).slice(), approvals: (B.srv.approvals || []).slice(), adjust: (B.srv.adjust || []).slice() });
   const now = billStamp(), by = S.cfg.userName || "";
   const edit = function (list, id, ch) { for (let i = 0; i < list.length; i++) if (list[i].id === id) { list[i] = Object.assign({}, list[i], ch); return; } };
   q.forEach(function (x) {
@@ -19825,6 +19846,20 @@ function billReapply() {
     else if (op.op === "remove") edit(d.requests, op.id, { status: "removed" });
     else if (op.op === "vendorOf") edit(d.requests, op.id, { vendor: op.vendor || "", _p: 1 });
     else if (op.op === "sent") (op.ids || []).forEach(function (id) { edit(d.requests, id, { status: "sent", sent: now, _p: 1 }); });
+    else if (op.op === "priceSet") { const k = billPriceKey(op.kind, op.brand); d.prices = d.prices.filter(function (p) { return p.key !== k; }); if (String(op.price).trim() !== "") d.prices.push({ key: k, kind: op.kind, brand: op.brand, price: billNum(op.price) }); }
+    else if (op.op === "approvalSet") { d.approvals = d.approvals.filter(function (a) { return a.key !== op.key; }); d.approvals.push({ key: op.key, patient: op.patient, caseNo: op.caseNo, approved: String(op.approved).trim() === "" ? null : billNum(op.approved) }); }
+    else if (op.op === "adjAdd") {
+      if (op.req) edit(d.requests, op.req, { status: "removed" });
+      d.adjust.push({ id: x.tmp, _p: 1, created: now, by: by, status: "open", kind: op.kind, brand: op.brand, size: op.size || "", qty: Number(op.qty) || 1, item: op.item || "",
+        fromPatient: op.patient || "", fromCase: op.caseNo || "", fromDate: op.caseDate || "", price: op.price, fromReq: op.req || "", fromDev: op.dev || "" });
+    }
+    else if (op.op === "adjTo") {
+      const a = d.adjust.filter(function (y) { return y.id === op.id; })[0];
+      edit(d.adjust, op.id, { status: "adjusted", toPatient: op.patient, toCase: op.ptcaNo, _p: 1 });
+      if (a) d.requests.push({ id: x.tmp, _p: 1, created: now, by: by, status: "to send", item: a.item || "", kind: a.kind, brand: a.brand, size: a.size, qty: a.qty, vendor: op.vendor || "",
+        patient: op.patient || "", ptcaNo: op.ptcaNo || "", caseDate: op.caseDate || "", note: "adjusted from " + [a.fromPatient, a.fromCase].filter(Boolean).join(", ") });
+    }
+    else if (op.op === "adjRemove") edit(d.adjust, op.id, { status: "removed" });
   });
   B.data = d;
 }
@@ -19832,6 +19867,9 @@ function billSaidNow(op) {
   const n = function (o) { return [o.brand, o.size].filter(Boolean).join(" "); };
   return op.op === "devAdd" ? (op.items.length === 1 ? n(op.items[0]) + (op.items[0].ox ? " (Ox)" : "") : op.items.length + " items") + " added."
     : op.op === "add" ? n(op) + " billed to " + (op.patient || op.ptcaNo || "the patient") + "."
+    : op.op === "priceSet" ? op.brand + (String(op.price).trim() === "" ? ": price cleared." : ": " + billMoney(billNum(op.price)) + " (every size).")
+    : op.op === "approvalSet" ? (String(op.approved).trim() === "" ? "Approved amount cleared." : "Approved " + billMoney(billNum(op.approved)) + " · 70% = " + billMoney(Math.round(billNum(op.approved) * 0.7)) + ".")
+    : op.op === "adjAdd" ? n(op) + " moved to To adjust." : op.op === "adjTo" ? "Added to " + (op.patient || "this case") + "." : op.op === "adjRemove" ? "Taken off To adjust."
     : op.op === "devOx" ? (op.on ? "Marked Ox." : "Ox taken off.") : op.op === "sent" ? "Marked as sent." : op.op === "vendorOf" ? "Vendor: " + (op.vendor || "none") + "." : "Taken off.";
 }
 async function billPump() {
@@ -19862,7 +19900,7 @@ async function billSave(op) {
   if (!String(S.cfg.userName || "").trim()) { billToast("Put your name in Settings (Your name) first, so the billing log says who did it.", true); return false; }
   if (BILL_FAST[op.op] && B.data) {
     // a change to something still being saved waits for it, so it has the sheet's own id
-    if (/^tmp/.test(String(op.id || "")) || (op.ids || []).some(function (id) { return /^tmp/.test(id); })) { billToast("Still saving that one — try again in a moment.", true); return false; }
+    if (/^tmp/.test(String(op.id || "") + "|" + String(op.req || "") + "|" + String(op.dev || "")) || /\|tmp/.test("|" + String(op.req || "") + "|" + String(op.dev || "")) || (op.ids || []).some(function (id) { return /^tmp/.test(id); })) { billToast("Still saving that one — try again in a moment.", true); return false; }
     if (!B.srv) B.srv = B.data;
     (B.queue = B.queue || []).push({ op: op, tmp: "tmp" + (++BILL_TMP) });
     billReapply(); billToast(billSaidNow(op), false); billRender();
@@ -19975,7 +20013,7 @@ function billHtml() {
   const open = billReqs().filter(billOpen);
   const late = billOverdue().length;
   const toCheck = billChecks().filter(function (c) { return c.state === "checking" || c.state === "correction"; }).length;
-  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["recent", "Recent cases", 0, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
+  const views = [["case", "Patients", 0, false], ["send", "Send to vendors", toSend.length, false], ["await", "Awaiting bill", open.length, late > 0], ["check", "Check bills", toCheck, false], ["recent", "Recent cases", 0, false], ["costs", "Costs", 0, false], ["log", "Log", 0, false], ["vendors", "Vendors", 0, false]];
   // 14.02: without the billing key, only the materials used of each case (junior technicians)
   if (!B.canBill && B.view !== "recent") B.view = "case";
   let h = `<div class="card billcard">`;
@@ -19991,6 +20029,7 @@ function billHtml() {
   else if (B.view === "recent") h += billRecentHtml();
   else if (B.view === "log") h += billLogHtml();
   else if (B.view === "vendors") h += billVendorsHtml();
+  else if (B.view === "costs") h += billCostsHtml();
   else h += billCaseHtml();
   return h + `</div>`;
 }
@@ -20087,25 +20126,28 @@ function billCaseHtml() {
   // 14.00: adding a patient hides the patient chosen before (Cancel brings it back)
   if (B.adding) return h;
   if (!c && B.caseKey && B.linked === B.caseKey) h += `<div class="warn blue">This patient is not on the billing list (it holds the last 3 weeks). Use <b>+ Add a patient</b>.</div>`;
-  if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`);
+  if (!c) return h + (cases.length ? "" : `<p class="hint">No PTCA saved in the last 3 weeks yet. Use <b>+ Add a patient</b>.</p>`) + (B.canBill && billAdjOpen().length ? billAdjHtml(null) : "");
   const reqs = billCaseReqs(c), devs = billCaseDevs(c);
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
   h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>${B.canBill && !(B.del && B.del.key === c.key) ? `<button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete case…</button>` : ""}</div>`;
   if (B.canBill) h += billDelHtml(c);
   h += ptSlot("ptBill", { type: "PTCA", ptcaNo: c.ptcaNo, name: c.patient, date: c.date }, {});   // 14.21
+  if (B.canBill) h += `<div class="billcasewrap"><div class="billcasemain">`;
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
   if (!B.canBill) return h + `</section></div>`;
-  h += `</section><section class="billpanel billed"><div class="billpanelhd"><b>Billed to this patient</b><span>what goes on the patient's bill</span></div>`;
+  const mon = billCaseMoney(c, devs, reqs);
+  h += `</section><section class="billpanel billed${mon.over ? " over" : ""}"><div class="billpanelhd"><b>Billed to this patient</b><span>what goes on the patient's bill</span></div>`;
+  h += billMoneyHtml(c, mon);
   const st = billCaseStents(c, devs);
   h += `<div class="billlbl">Stents · billed exactly as used</div>` + (st.length ? st.map(function (x) {
-    return `<div class="billrow"><span><b>${esc2(x.label)}</b><small>${esc2(x.from)}</small></span></div>`;
+    return `<div class="billrow"><span><b>${esc2(x.label)}</b><small>${esc2(x.from)}</small></span>${billPriceTag("stent", x.brand, x.qty, x.label)}</div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">No stent on this case. A stent added under <b>Actually used</b> shows here by itself.</p>`);
   h += `<div class="billlbl" style="margin-top:12px">Other items billed</div>`;
   h += reqs.length ? reqs.map(function (r) {
     const st2 = r.status === "to send" ? "not sent yet" : r.status === "sent" ? "sent " + billDateShort(r.sent) : r.status === "received" ? "received · bill " + r.billNo : r.status;
-    return `<div class="billrow"><span><b>${esc2(billLabel(r))}</b><small>${esc2([r.vendor || "no vendor", st2].join(" · "))}</small></span>
-      ${/^tmp/.test(r.id) ? `<span class="billsaving">saving…</span>` : r.status === "to send" ? `<button class="b small" onclick="billRemove('${esc2(r.id)}')" ${B.busy ? "disabled" : ""} aria-label="Take off">Take off</button>` : ""}</div>`;
+    return `<div class="billrow"><span><b>${esc2(billLabel(r))}</b><small>${esc2([r.vendor || "no vendor", st2, /^adjusted from/.test(r.note || "") ? r.note : ""].filter(Boolean).join(" · "))}</small></span>
+      <span class="billrowbtns">${billPriceTag(r.kind, r.brand, r.qty)}${/^tmp/.test(r.id) ? `<span class="billsaving">saving…</span>` : r.status === "to send" ? `<button class="b small${mon.over ? " adjhot" : ""}" onclick="billToAdjust('req','${esc2(r.id)}')" title="Move it to another patient's bill">To adjust</button><button class="b small" onclick="billRemove('${esc2(r.id)}')" ${B.busy ? "disabled" : ""} aria-label="Take off">Take off</button>` : ""}</span></div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Nothing yet.</p>`;
   const low = billLowItems().filter(function (x) { return !reqs.some(function (r) { return r.item === x.id && r.status === "to send"; }); }).slice(0, 12);
   if (low.length) h += `<div class="billlbl" style="margin-top:12px">Low on the shelf · tap to bill to ${esc2(c.patient || "this patient")}</div>
@@ -20116,8 +20158,131 @@ function billCaseHtml() {
   h += `<datalist id="billAll">${all.map(function (x) { return `<option value="${esc2([x.brand, x.size].filter(Boolean).join(" "))}">`; }).join("")}</datalist>`;
   h += `<div style="margin-top:12px"></div>` + billMatHtml("bill");
   h += billCaseSendHtml(c, reqs);
-  h += `</section></div>`;
+  h += `</section></div></div>` + billAdjHtml(c) + `</div>`;
   return h;
+}
+
+/* ---- 14.22: money on the bill — one price per brand (every size), the approved amount of a case (the lab gets
+   70% of it), and the materials over a bill waiting in "To adjust" for another patient's bill ---- */
+const BILL_SHARE = 0.7;
+function billNum(v) { const n = Number(String(v == null ? "" : v).replace(/[,\s₹]/g, "").replace(/^rs\.?/i, "")); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; }
+function billMoney(n) { return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN"); }
+function billNorm(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function billPriceKey(kind, brand) { return invKindOf(kind || "") + "|" + billNorm(brand); }
+function billPrices() { return ((billSt().data || {}).prices) || []; }
+/* the price of one piece: by kind and brand; a stent read from a sticker ("Ultimaster Tansei 3.0x33") by the brand it starts with */
+function billPrice(kind, brand, label) {
+  const ps = billPrices(), k = billPriceKey(kind, brand);
+  let p = ps.filter(function (x) { return x.key === k; })[0];
+  if (!p && (label || brand)) {
+    const t = billNorm(label || brand), kd = invKindOf(kind || "");
+    p = ps.filter(function (x) { return x.kind === kd && billNorm(x.brand).length >= 3 && t.indexOf(billNorm(x.brand)) === 0; })
+      .sort(function (a, b) { return billNorm(b.brand).length - billNorm(a.brand).length; })[0];
+  }
+  return p ? Number(p.price) || 0 : null;
+}
+function billPriceTag(kind, brand, qty, label) {
+  const p = billPrice(kind, brand, label), q = Number(qty) || 1;
+  return p == null ? `<em class="billprice none">no price</em>` : `<em class="billprice">${billMoney(p * q)}${q > 1 ? ` <small>(${q}×${billMoney(p)})</small>` : ""}</em>`;
+}
+function billApproval(c) { return (((billSt().data || {}).approvals) || []).filter(function (a) { return a.key === c.key; })[0] || null; }
+/* what is billed to a patient: its stents (as used) and the items billed, each at its brand's price */
+function billCaseMoney(c, devs, reqs) {
+  let total = 0, missing = 0;
+  billCaseStents(c, devs).forEach(function (x) { const p = billPrice("stent", x.brand || "", x.label); if (p == null) missing++; else total += p * (x.qty || 1); });
+  reqs.filter(function (r) { return r.status !== "removed"; }).forEach(function (r) { const p = billPrice(r.kind, r.brand); if (p == null) missing++; else total += p * (Number(r.qty) || 1); });
+  const a = billApproval(c), approved = a && a.approved != null ? Number(a.approved) : null;
+  const cap = approved == null ? null : Math.round(approved * BILL_SHARE);
+  return { total: total, missing: missing, approved: approved, cap: cap, over: cap != null && total > cap };
+}
+function billMoneyHtml(c, m) {
+  const a = billApproval(c);
+  return `<div class="billmoney${m.over ? " over" : ""}">
+    <label class="fld"><span>Approved amount (PM-JAY)</span><input inputmode="decimal" id="billAppr_${esc2(c.key)}" placeholder="type the approved ₹" value="${a && a.approved != null ? esc2(String(a.approved)) : ""}"
+      onchange="billApprSet('${esc2(c.key)}',this.value)" onkeydown="if(event.key==='Enter')this.blur()"></label>
+    <div class="billmoneyfig"><span>We get 70%</span><b>${m.cap == null ? "—" : billMoney(m.cap)}</b></div>
+    <div class="billmoneyfig"><span>Billed</span><b>${billMoney(m.total)}</b>${m.missing ? `<small>${m.missing} without a price</small>` : ""}</div>
+    <div class="billmoneyfig ${m.over ? "bad" : "ok"}"><span>${m.cap == null ? "Room left" : m.over ? "Over by" : "Room left"}</span><b>${m.cap == null ? "—" : billMoney(Math.abs(m.cap - m.total))}</b></div>
+    ${m.over ? `<p class="billovernote">The bill is over 70% of the approved amount. Tap <b>To adjust</b> on an item to move it to another patient's bill.</p>` : ""}</div>`;
+}
+function billApprSet(key, v) {
+  const c = billCases().filter(function (x) { return x.key === key; })[0]; if (!c) return;
+  const a = billApproval(c), was = a && a.approved != null ? String(a.approved) : "";
+  if (String(v).trim() === was) return;
+  if (String(v).trim() !== "" && !(billNum(v) > 0)) { billToast("Type the approved amount in rupees.", true); return; }
+  billSave({ op: "approvalSet", key: key, patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, approved: String(v).trim() === "" ? "" : billNum(v) });
+}
+/* a material moved off this bill (a billed item not yet sent) or off the used list, to be billed to another patient */
+function billToAdjust(kind, id) {
+  const c = billCurrentCase(); if (!c) return;
+  const D = billSt().data || {};
+  const x = kind === "req" ? (D.requests || []).filter(function (r) { return r.id === id; })[0] : (D.caseDevices || []).filter(function (d) { return d.id === id; })[0];
+  if (!x) return;
+  // a billed item moved off: the matching used item of this case is marked too, so it is not billed here again
+  let dev = kind === "dev" ? id : "";
+  if (kind === "req") { const k = billStentKey(x.brand + " " + x.size), d = billCaseDevs(c).filter(function (y) { return billStentKey(y.brand + " " + y.size) === k && !billAdjOfDev(y.id) && !/^tmp/.test(y.id); })[0]; if (d) dev = d.id; }
+  billSave({ op: "adjAdd", req: kind === "req" ? id : "", dev: dev, kind: x.kind, brand: x.brand, size: x.size, qty: Number(x.qty) || 1, item: x.item || "",
+    patient: c.patient, caseNo: c.ptcaNo, caseDate: c.date, price: billPrice(x.kind, x.brand) == null ? "" : billPrice(x.kind, x.brand) });
+}
+function billAdjOpen() { return (((billSt().data || {}).adjust) || []).filter(function (a) { return a.status === "open"; }); }
+function billAdjOfDev(id) { return (((billSt().data || {}).adjust) || []).some(function (a) { return a.fromDev === id && a.status !== "removed"; }); }
+function billAdjTo(id) {
+  const c = billCurrentCase(), a = billAdjOpen().filter(function (x) { return x.id === id; })[0]; if (!c || !a) return;
+  billSave({ op: "adjTo", id: id, patient: c.patient, ptcaNo: c.ptcaNo, caseDate: c.date, vendor: billVendorFor(a.brand, a.size) });
+}
+function billAdjRemove(id) {
+  const why = prompt("Take this off To adjust? Say why (optional) — it stays in the log.", "");
+  if (why === null) return;
+  billSave({ op: "adjRemove", id: id, why: why });
+}
+function billAdjHtml(c) {
+  const list = billAdjOpen().sort(function (a, b) { return String(a.fromDate || a.created).localeCompare(String(b.fromDate || b.created)); });
+  let h = `<aside class="billadj"><div class="billadjhd"><b>To adjust</b><span>${list.length ? list.length + " item" + (list.length === 1 ? "" : "s") + " · " + billMoney(list.reduce(function (s2, a) { const p = billPrice(a.kind, a.brand); return s2 + (p || 0) * (Number(a.qty) || 1); }, 0)) : "nothing waiting"}</span></div>`;
+  if (!list.length) return h + `<p class="hint" style="margin:4px 0">Materials over a patient's bill wait here, to be billed to another patient with room in the bill.</p></aside>`;
+  h += list.map(function (a) {
+    const mine = c && billCaseKey(a.fromCase, a.fromPatient) === c.key;
+    return `<div class="billadjtile${/^tmp/.test(a.id) ? " saving" : ""}"><div class="billadjtop"><b>${esc2([a.brand, a.size].filter(Boolean).join(" ") + (Number(a.qty) > 1 ? " ×" + a.qty : ""))}</b>${billPriceTag(a.kind, a.brand, a.qty)}</div>
+      <small>${esc2([a.fromPatient || a.fromCase, billDateShort(a.fromDate)].filter(Boolean).join(" · "))}</small>
+      <div class="billadjbtns">${/^tmp/.test(a.id) ? `<span class="billsaving">saving…</span>` : (c && !mine ? `<button class="b small primary" onclick="billAdjTo('${esc2(a.id)}')">+ Add to ${esc2(c.patient || "this case")}</button>` : mine ? `<span class="hint" style="margin:0">from this case</span>` : `<span class="hint" style="margin:0">open a case to add it</span>`)
+        + (/^tmp/.test(a.id) ? "" : `<button class="b small icon" onclick="billAdjRemove('${esc2(a.id)}')" aria-label="Take off To adjust">${chkIc("x")}</button>`)}</div></div>`;
+  }).join("");
+  return h + `</aside>`;
+}
+/* the Costs tab: one price per brand of each kind, the same for every size */
+function billCostsHtml() {
+  const B = billSt(), q = billNorm(B.costQ || "");
+  const seen = {}, rows = [];
+  const addB = function (kind, brand) { kind = invKindOf(kind || ""); if (!brand || billJunkName(brand) || kind === "contrast") return; const k = billPriceKey(kind, brand); if (seen[k]) return; seen[k] = 1; rows.push({ kind: kind, brand: brand, key: k }); };
+  ((S.tech.inv && S.tech.inv.items) || []).forEach(function (x) { addB(x.kind, x.brand); });
+  ((B.data || {}).requests || []).forEach(function (r) { addB(r.kind, r.brand); });
+  ((B.data || {}).caseDevices || []).forEach(function (d) { addB(d.kind, d.brand); });
+  billPrices().forEach(function (p) { addB(p.kind, p.brand); });
+  const shown = rows.filter(function (r) { return !q || billNorm(r.brand + " " + techKindOne(r.kind)).indexOf(q) >= 0; });
+  const none = rows.filter(function (r) { return billPrice(r.kind, r.brand) == null; }).length;
+  let h = `<p class="hint">One price per brand: every size of a balloon or stent brand costs the same. Type the price and press Enter or tap away — it saves by itself. ${none ? `<b>${none}</b> without a price.` : "Every brand has a price."}</p>
+    <label class="fld"><span>Find a brand</span><input id="billCostQ" type="search" value="${esc2(B.costQ || "")}" placeholder="e.g. seguro, runthrough" oninput="billSt().costQ=this.value;renderList('billCostList',billCostListHtml())"></label>
+    <div id="billCostList">${billCostListHtml(shown)}</div>`;
+  B._costRows = rows;
+  return h;
+}
+function billCostListHtml(shown) {
+  const B = billSt(), q = billNorm(B.costQ || "");
+  shown = shown || (B._costRows || []).filter(function (r) { return !q || billNorm(r.brand + " " + techKindOne(r.kind)).indexOf(q) >= 0; });
+  const byKind = {};
+  shown.forEach(function (r) { (byKind[r.kind] = byKind[r.kind] || []).push(r); });
+  return INV_KINDS.filter(function (k) { return byKind[k.kind]; }).map(function (k) {
+    return `<div class="billcostkind" style="--kc:${k.color}"><div class="billlbl" style="color:${k.color}">${esc2(k.label)}</div>${byKind[k.kind].sort(function (a, b) { return a.brand.localeCompare(b.brand); }).map(function (r) {
+      const p = billPrice(r.kind, r.brand), kb = JSON.stringify(r.kind).replace(/"/g, "&quot;"), bb = JSON.stringify(r.brand).replace(/"/g, "&quot;");
+      return `<div class="billcostrow${p == null ? " none" : ""}"><span>${esc2(r.brand)}</span><label class="billcostin"><i>₹</i><input inputmode="decimal" id="bc_${esc2(r.key.replace(/[^a-z0-9]/g, "_"))}" value="${p == null ? "" : esc2(String(p))}" placeholder="price"
+        onchange="billCostSet(${kb},${bb},this.value)" onkeydown="if(event.key==='Enter')this.blur()"></label></div>`;
+    }).join("")}</div>`;
+  }).join("") || `<p class="hint">No brand matches.</p>`;
+}
+function billCostSet(kind, brand, v) {
+  const was = billPrice(kind, brand);
+  if (String(v).trim() === (was == null ? "" : String(was))) return;
+  if (String(v).trim() !== "" && !(billNum(v) > 0)) { billToast("Type the price in rupees.", true); return; }
+  billSave({ op: "priceSet", kind: kind, brand: brand, price: String(v).trim() === "" ? "" : billNum(v) });
 }
 /* 14.02: send this patient's items to their vendors from the bill itself — one WhatsApp per vendor */
 function billCaseSendHtml(c, reqs) {
@@ -20153,12 +20318,12 @@ function billCaseStents(c, devs) {
   devs.filter(function (d) { return d.kind === "stent"; }).forEach(function (d) {
     const label = [d.brand, d.size].filter(Boolean).join(" "), k = billStentKey(label);
     seen[k] = (seen[k] || 0) + 1;
-    out.push({ label: label + (Number(d.qty) > 1 ? " ×" + d.qty : ""), from: [d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : "no barcode: " + (d.noBcWhy || "?"), d.lot ? "LOT " + d.lot : ""].filter(Boolean).join(" · ") });
+    out.push({ brand: d.brand, qty: Number(d.qty) || 1, label: label + (Number(d.qty) > 1 ? " ×" + d.qty : ""), from: [d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : "no barcode: " + (d.noBcWhy || "?"), d.lot ? "LOT " + d.lot : ""].filter(Boolean).join(" · ") });
   });
   c.stents.forEach(function (sx) {
     const k = billStentKey(sx);
     if (seen[k]) { seen[k]--; return; }
-    out.push({ label: sx, from: "from the used-stent sticker photo" });
+    out.push({ brand: "", qty: 1, label: sx, from: "from the used-stent sticker photo" });
   });
   return out;
 }
@@ -20667,7 +20832,7 @@ function billMaterialsHtml(c, devs) {
     const ox = d.ox === "ox", isStent = d.kind === "stent";
     return `<div class="billrow${ox ? " ox" : ""}"><span><b>${esc2([d.brand, d.size].filter(Boolean).join(" ") + (Number(d.qty) > 1 ? " ×" + d.qty : ""))}${ox ? ` <em class="billox">Ox</em>` : ""}</b>
       <small>${esc2([isStent ? "stent" : techKindOne(d.kind), d.how === "barcode" ? "barcode" : d.how === "picked" ? "picked from stock" : isStent ? "no barcode: " + (d.noBcWhy || "?") : "by hand", d.lot ? "LOT " + d.lot : "", d.expiry ? "exp " + d.expiry : "", d.serial ? "No. " + d.serial : "", d.by].filter(Boolean).join(" · "))}</small></span>
-      <span class="billrowbtns">${/^tmp/.test(d.id) ? `<span class="billsaving">saving…</span>` : `${!isStent && !ox && B.canBill ? (billIsBilled(c, d) ? `<span class="billdone">billed</span>` : `<button class="b small bill" onclick="billFromUsed('${esc2(d.id)}')" ${B.busy ? "disabled" : ""} title="Put it on this patient's bill">Bill →</button>`) : ""}${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
+      <span class="billrowbtns">${B.canBill && !ox ? billPriceTag(d.kind, d.brand, d.qty) : ""}${/^tmp/.test(d.id) ? `<span class="billsaving">saving…</span>` : `${!isStent && !ox && B.canBill ? (billIsBilled(c, d) ? `<span class="billdone">billed</span>` : billAdjOfDev(d.id) ? `<span class="billdone adj">to adjust</span>` : `<button class="b small bill" onclick="billFromUsed('${esc2(d.id)}')" ${B.busy ? "disabled" : ""} title="Put it on this patient's bill">Bill →</button><button class="b small" onclick="billToAdjust('dev','${esc2(d.id)}')" title="Bill it to another patient">To adjust</button>`) : ""}${isStent ? "" : `<button class="b small${ox ? " primary" : ""}" onclick="billSave({op:'devOx',id:'${esc2(d.id)}',on:${ox ? "false" : "true"}})" ${B.busy ? "disabled" : ""} title="Mark Ox">Ox</button>`}
       <button class="b small" onclick="billDevRemove('${esc2(d.id)}')" ${B.busy ? "disabled" : ""}>Take off</button>`}</span></div>`;
   }).join("") : `<p class="hint" style="margin:4px 0">Scan the stickers or boxes of what was used, pick a stent from the stock list, or add by hand. Mark an item <b>Ox</b> where it applies.</p>`;
   if (B.scan) {
@@ -21241,7 +21406,7 @@ async function chkCall(op, Kx) {
   try {
     const j = await sheetApi("billSave", { op: op, by: S.cfg.userName || "" }, 150000);
     B.canBill = !!j.canBill;
-    B.data = { requests: j.requests || [], vendors: j.vendors || [], log: j.log || [], caseDevices: j.caseDevices || [], learned: j.learned || {}, checks: j.checks || [], removedCases: j.removedCases || [], canBill: B.canBill }; B.at = Date.now(); B.srv = B.data; billReapply();
+    B.data = billDataOf(j); B.data.canBill = B.canBill; B.at = Date.now(); B.srv = B.data; billReapply();
     swrSave("billGet", B.data);
     billToast(j.said || "Saved.", false);
     K.busy = false; B.chkBusy = false;
