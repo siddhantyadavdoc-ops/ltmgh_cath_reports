@@ -11,7 +11,7 @@
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
 param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 4
+$Version = 5
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
@@ -30,6 +30,19 @@ public static class FilmTool {
   public static int Quiet() { int low = 1, r = -1; try { SetPriorityClass(GetCurrentProcess(), 0x40); r = NtSetInformationProcess(GetCurrentProcess(), 33, ref low, 4); } catch { } return r; }
   static FileStream Open(string p) { return new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan); }
   static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+  // is nobody writing this file any more? (a case is taken only when its newest file is closed)
+  public static bool Closed(string p) { try { using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { return true; } } catch (IOException) { return false; } catch { return true; } }
+  // Windows tells when something new comes into the film folder, so that nothing has to be searched
+  static FileSystemWatcher eye; static long came;
+  static void Came() { System.Threading.Interlocked.Exchange(ref came, DateTime.UtcNow.Ticks); }
+  public static long Seen() { return System.Threading.Interlocked.Read(ref came); }
+  public static bool Watch(string dir) {
+    try {
+      eye = new FileSystemWatcher(dir); eye.IncludeSubdirectories = true; eye.InternalBufferSize = 65536; eye.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size;
+      eye.Created += delegate { Came(); }; eye.Changed += delegate { Came(); }; eye.Renamed += delegate { Came(); }; eye.Error += delegate { Came(); };
+      eye.EnableRaisingEvents = true; return true;
+    } catch { return false; }
+  }
   // how much is in a folder and when it last changed
   public static long[] Mark(FileInfo[] files) {
     long bytes = 0; DateTime last = DateTime.MinValue, now = DateTime.UtcNow;
@@ -307,13 +320,27 @@ function ListCases($cfg, $state, $cases) {
     SaveState $state
   }
 }
+function AllClosed($s) { foreach ($f in $s.files) { if (([datetime]::UtcNow - $f.LastWriteTimeUtc).TotalMinutes -lt 60 -and -not [FilmTool]::Closed($f.FullName)) { return $false } }; return $true }
+# copies cases to the hard drive; true when it has been at it for 5 minutes and there is more
+function CopyCases($cfg, $state, $cases, [string]$drive, [bool]$talk) {
+  $start = Get-Date
+  foreach ($s in $cases) {
+    $e = Entry $state $s.name
+    if ((FreeGB $drive) -lt (5 + $s.bytes / 1GB)) { Log "The hard drive is nearly full. Copying has stopped."; break }
+    try { $n = CopyCase $s $drive; $e.copied = $s.mark; if ($n) { Log "Copied and checked: $($s.name) ($n files)" } }
+    catch { if (-not (FindDrive $cfg)) { Log "The hard drive went away while copying."; break }; Log "Not copied, will try again: $($s.name): $($_.Exception.Message)" }
+    SaveState $state; if ($talk) { Tend }
+    if (-not $Once -and ((Get-Date) - $start).TotalMinutes -gt 5) { return $true }
+  }
+  return $false
+}
 function Pass($cfg, $state) {
   $script:Cfg = $cfg
   if (-not [IO.Directory]::Exists($cfg.source)) { throw "the film folder $($cfg.source) was not found" }
   $all = @(Scan $cfg | Where-Object { -not $Only -or $_.name -eq $Only }); $now = [datetime]::UtcNow; $drive = FindDrive $cfg; $free = if ($drive) { FreeGB $drive } else { -1 }
   $full = $drive -and $free -ge 0 -and $free -lt 5
-  $ready = @($all | Where-Object { ($now - $_.newest).TotalMinutes -ge $cfg.quiet })
-  $receiving = $all.Count -and ($now - $all[0].newest).TotalMinutes -lt [math]::Min(10, $cfg.quiet)
+  $ready = @($all | Where-Object { $age = ($now - $_.newest).TotalMinutes; $age -ge $cfg.quiet -and ($age -gt 60 -or (AllClosed $_)) })
+  $receiving = $all.Count -and ($now - $all[0].newest).TotalSeconds -lt [math]::Min(20, 60 * $cfg.quiet)   # films come in bursts of a few seconds
   $toCopy = @($ready | Where-Object { (Entry $state $_.name).copied -ne $_.mark })
   $toList = @($ready | Where-Object { $e = Entry $state $_.name; $e.listed -ne "$($_.mark)|$($e.copied -eq $_.mark)" })
   $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving }
@@ -323,18 +350,10 @@ function Pass($cfg, $state) {
   $talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
   if ($talk) { $script:Net = 0; Serve $cfg $false }                          # someone may be waiting
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
-  $start = Get-Date
+  $can = $drive -and -not $full; $few = $toCopy.Count -le 3
+  if ($can -and $few) { [void](CopyCases $cfg $state $toCopy $drive $talk) }   # a new case: first safe on the hard drive (half a minute), then into the app
   if ($talk) { ListCases $cfg $state $toList; Serve $cfg $true }
-  if ($drive -and -not $full) {
-    foreach ($s in $toCopy) {
-      $e = Entry $state $s.name
-      if ((FreeGB $drive) -lt (5 + $s.bytes / 1GB)) { Log "The hard drive is nearly full. Copying has stopped."; break }
-      try { $n = CopyCase $s $drive; $e.copied = $s.mark; if ($n) { Log "Copied and checked: $($s.name) ($n files)" } }
-      catch { if (-not (FindDrive $cfg)) { Log "The hard drive went away while copying."; break }; Log "Not copied, will try again: $($s.name): $($_.Exception.Message)" }
-      SaveState $state; if ($talk) { Tend }
-      if (-not $Once -and ((Get-Date) - $start).TotalMinutes -gt 5) { return $true }
-    }
-  }
+  if ($can -and -not $few) { if (CopyCases $cfg $state $toCopy $drive $talk) { return $true } }
   if ($a.away) { throw "the registry cannot be reached" }
   return ($talk -and $toList.Count -gt 100)
 }
@@ -386,7 +405,7 @@ if ($Setup) {
   if ([IO.File]::Exists($m)) { $id = [regex]::Match([IO.File]::ReadAllText($m), "[0-9a-f]{32}").Value } else { $id = [guid]::NewGuid().ToString("N"); [void][IO.Directory]::CreateDirectory($to); [IO.File]::WriteAllText($m, "Copies of the Cath lab's films, made by the LTMGH Film keeper. Keep this file: the program knows the drive by it.`r`n$id`r`n", $Utf8) }
   $roots = @(); if ($Home2) { $roots = @($Drive) }
   $p = Running; if ($p) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(15000) }
-  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 30; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly })
+  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 1; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly })
   $me = Join-Path $Dir "FilmKeeper.ps1"; if ($PSCommandPath -ne $me) { Copy-Item -LiteralPath $PSCommandPath -Destination $me -Force }
   Write-Host "`nHard drive: $to, $(FreeGB $to) GB free."
   if (-not $Home2) {
@@ -404,12 +423,16 @@ $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
 try { if (-not $mutex.WaitOne(15000)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
 [void][FilmTool]::Quiet()
 [IO.File]::WriteAllText($PidFile, "$PID"); Log "Started"
-$last = ""
+$last = ""; $handled = 0L; if (-not [FilmTool]::Watch($cfg.source)) { Log "New cases are looked for every 5 minutes." }
 while ($true) {
-  $wait = 300; $script:Waiting = ""
+  $seen = [FilmTool]::Seen(); if (([datetime]::UtcNow.Ticks - $seen) / 600000000 -ge $cfg.quiet) { $handled = $seen }
+  $wait = 300; $script:Waiting = ""; $began = [datetime]::UtcNow
   try { if (Pass $cfg $state) { $wait = 2 } elseif ($script:Waiting) { $wait = 60 }; if ($last) { Log "Working again"; $last = "" } }
   catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 600 }
   # between passes: look for opened cases every 20 seconds
   $until = (Get-Date).AddSeconds($wait)
-  do { Start-Sleep -Seconds ([math]::Max(1, [math]::Min(20, ($until - (Get-Date)).TotalSeconds))); if (-not $script:Waiting) { Tend } } while ((Get-Date) -lt $until)
+  do { Start-Sleep -Seconds ([math]::Max(1, [math]::Min(20, ($until - (Get-Date)).TotalSeconds))); if (-not $script:Waiting) { Tend }
+    $seen = [FilmTool]::Seen(); $t = [datetime]::UtcNow
+    if ($seen -gt $handled -and $wait -le 300 -and (($t.Ticks - $seen) / 600000000 -ge ($cfg.quiet + 0.05) -or ($t - $began).TotalSeconds -ge 90)) { break }   # something new came in: when it is complete, or every 90 s while many cases come one after another
+  } while ((Get-Date) -lt $until)
 }

@@ -5,7 +5,7 @@ What it does
   Lists every case in the registry, so the films open from the case in the app.
   Sends small videos of the 30 newest cases. When someone opens an older case in the app, it makes and sends that one:
   the first run is there in about half a minute. The PC must be on and signed in for this.
-  A case is taken 30 minutes after its last film came in. While a case is coming in, the program keeps still.
+  A new case is noticed at once and taken 1 minute after its last film came in: first to the hard drive, then into the app. While films are coming in, the program keeps still.
 What it never does
   It never deletes, moves, renames or changes a film on this PC, and never overwrites anything on the hard drive.
 
