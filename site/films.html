@@ -47,7 +47,7 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 <script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.21", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
+const APP_VERSION = "14.23", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}
@@ -207,12 +207,16 @@ const ago = (m) => (m < 2 ? "now" : m < 120 ? m + " min ago" : m < 2880 ? Math.r
 function pcCard(p) {
   if (!p.ok) return `<div class="card"><h2>${esc(p.pc || "A PC")} asks to send films</h2><p class="soft">Allow it only if the PC shows the code <b class="warn">${esc(p.code)}</b>.</p><div class="row"><button class="main" data-pc="${esc(p.code)}" data-ok="1">Allow</button><button data-pc="${esc(p.code)}">Refuse</button></div></div>`;
   const i = p.i || {}, out = [];
-  if (p.min > 90) out.push(`<div class="bad">No sign of life since ${ago(p.min)}. Is the PC on and signed in? On it, open Check.</div>`);
-  if (i.drive === "absent") out.push(`<div class="bad">The hard drive is not connected. Films are not being copied.</div>`);
-  if (i.drive === "full") out.push(`<div class="bad">The hard drive is full. Films are not being copied.</div>`);
+  (p.warn || []).forEach((w) => out.push(`<div class="${w.sev > 1 ? "bad" : "warn"}">${esc(w.t)}</div>`));     // 14.23: worked out by the registry's script
   if (L.freeGB >= 0 && L.freeGB < 3) out.push(`<div class="bad">Google Drive is nearly full. No videos are sent.</div>`);
   const left = [i.toCopy > 0 ? i.toCopy + " to copy" : "", i.toList > 0 ? i.toList + " to list here" : ""].filter(Boolean).join(", ");
-  return `<div class="card"><div class="row between"><b>${esc(p.pc)}</b><span class="small ${p.min > 90 ? "bad" : "good"}">Last seen ${ago(p.min)}</span></div>${out.join("")}<div class="small soft">${i.cases > 0 ? i.cases + " cases on the PC. " : ""}${left ? "Still " + left + ". " : i.cases > 0 ? "All copied and listed. " : ""}${i.freeGB >= 0 && i.drive ? "Hard drive: " + Math.round(i.freeGB) + " GB free. " : ""}${L.freeGB >= 0 ? "Google Drive: " + L.freeGB + " GB free." : ""}</div>${p.min > 90 ? `<div style="margin-top:8px"><button data-pc="${esc(p.code)}">Stop trusting this PC</button></div>` : ""}</div>`;
+  return `<div class="card"><div class="row between"><b>${esc(p.pc)}</b><span class="small ${p.min > 90 ? "bad" : "good"}">Last seen ${ago(p.min)}</span></div>${out.join("")}<div class="small soft">${i.cases > 0 ? i.cases + " cases on the PC. " : ""}${left ? "Still " + left + ". " : i.cases > 0 ? "All copied and listed. " : ""}${i.freeGB >= 0 && i.drive ? "Hard drive: " + Math.round(i.freeGB) + " GB free. " : ""}${L.freeGB >= 0 ? "Google Drive: " + L.freeGB + " GB free. " : ""}${guard(i.g, p)}</div>${p.min > 90 ? `<div style="margin-top:8px"><button data-pc="${esc(p.code)}">Stop trusting this PC</button></div>` : ""}</div>`;
+}
+/* 14.23: the disk watch and the film viewer's backup, when nothing is wrong with them */
+function guard(g, p) {
+  if (!g) return "";
+  const h = g.hrs < 0 ? -1 : g.hrs + p.min / 60;
+  return (g.seen && !g.bad ? "No disk errors in the last 7 days. " : "") + (g.backup && h >= 0 && h <= 48 ? `Film viewer backed up ${h < 1.5 ? "within the last hour" : Math.round(h) + " h ago"} (${g.mb} MB).` : "");
 }
 function filmCard(f) {
   const c = (x) => `${esc(x.type)} ${esc(x.no)}, ${person(x)}, ${esc(day(x.date))}`;

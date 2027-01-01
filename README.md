@@ -20,6 +20,11 @@ The PC holds no edit key: it has its own token, allowed once on the Films page b
 Films are matched afresh from the registry whenever it changes: cath number AND name must agree, or the same name and age within a day of the procedure; the rest wait under "To check". The case's "Films" column links to `site/films.html?film=<id>`, which names the film, not the row.
 Tests (made-up films): `PWSH=/path/to/pwsh node films/test/test_films.js` (python3 with pydicom and numpy, ffmpeg) and `NODE_PATH=$(npm root -g) VP9=1 node films/test/test_page.js`.
 
+## Cath lab PC: nightly backup and disk watch (14.23)
+The film program (version 6) backs up the film viewer's SQL Server database and `master` to the hard drive every night (`WITH COPY_ONLY, CHECKSUM`, then `RESTORE VERIFYONLY`), and the viewer's folder and settings when they changed, at most weekly. Each goes into a new folder of `LTMGH viewer backup`, open only to that Windows user, administrators and the database service; nothing is deleted there. Every hour it reads Windows' own log (disk event 7, Kernel-Power 41) and the disk's count of replaced blocks, without administrator rights.
+`warn_` in Films.gs turns the report into sentences for the Films page; those that need someone now are a red number in the app's menu (`filmAlerts`). A film the viewer deleted from the PC is taken from the hard drive when it is opened.
+Test: `films/test/test_guard.js` (its first lines say how to give it a SQL Server for the trial restore).
+
 ## Back button and one patient's links (14.21)
 Back is on every screen, and the phone's or browser's own Back does the same. `BK` in `site/index.html` (and a copy in `site/echo.html`) puts each place into the browser's history when a page is drawn (`bkMark`, `bkWhere`); going back draws that place again. A photo or full-screen sheet closes first; a saved case with unsaved changes asks; an inbox case keeps its draft. A page in its own tab closes, the page it came from is beside it.
 
