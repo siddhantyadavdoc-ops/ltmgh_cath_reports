@@ -215,6 +215,7 @@ function makeSim(opts) {
   const CacheService = { getScriptCache: () => ({
     get: (k) => (cache[k] && cache[k].until > clock.now ? cache[k].v : null),
     put: (k, v, secs) => { cache[k] = { v: String(v), until: clock.now + (secs || 600) * 1000 }; },
+    getAll(ks) { const o = {}; ks.forEach((k) => { const v = this.get(k); if (v != null) o[k] = v; }); return o; },
     remove: (k) => { delete cache[k]; } }) };
   let held = 0;
   const mkLock = () => ({ tryLock: () => { held++; return true; }, waitLock: () => { held++; }, releaseLock: () => { held = Math.max(0, held - 1); }, hasLock: () => held > 0 });
