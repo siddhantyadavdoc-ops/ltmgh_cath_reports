@@ -373,17 +373,18 @@ var FILMS = (function () {
   /* angiograms first, each kind in the order it was taken */
   function need_(runs) { var n = runs.filter(function (x) { return !x.f && !x.e; }); return n.filter(function (x) { return !fluoro_(x); }).concat(n.filter(fluoro_)).map(function (x) { return x.k; }); }
   function kept_(R) {
+    var pins = typeof reviewPins_ === "function" ? reviewPins_() : {};                                     // 14.29: kept loaded while the angio review runs (Review.gs)
     var now = Date.now(), L = R.v.map(function (r, i) { return { at: i, runs: runs_(r), date: cell(r[C["Film date"]]).slice(0, 10), got: cell(r[C.Received]), no: (number_(r[2], r[1], cell(r[C["Film date"]])) || {}).n || 0, asked: Number(r[C.Opened]) || 0 }; }).filter(function (x) { return x.runs.length; });
     L.forEach(function (x) { x.named = words_(R.v[x.at][3]).length > 0; });                                  // a film without a name is no case: sent only when opened
     L.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.no - a.no || (a.got < b.got ? 1 : -1); });
-    var i = 0; L.forEach(function (x) { x.isNew = x.named && i++ < KEEP; x.wanted = x.asked > now - KEEP_ASKED; x.keep = x.isNew || x.wanted; });
+    var i = 0; L.forEach(function (x) { x.isNew = x.named && i++ < KEEP; x.wanted = x.asked > now - KEEP_ASKED; x.pin = !!pins[String(R.v[x.at][0])]; x.keep = x.isNew || x.wanted || x.pin; });   // 14.29: pin = a case of the angio review
     return L;
   }
   /* what the PC should send: opened cases first, the last opened first of all; and what is no longer kept goes */
   function want_(req) {
     allowed_(req);
     var R = rows_(), L = kept_(R), items = [], by = function (a, b) { return b.asked - a.asked; };
-    if (!full_()) L.filter(function (x) { return x.wanted; }).sort(by).concat(L.filter(function (x) { return x.isNew && !x.wanted; })).forEach(function (x) {
+    if (!full_()) L.filter(function (x) { return x.wanted; }).sort(by).concat(L.filter(function (x) { return x.isNew && !x.wanted; }), L.filter(function (x) { return x.pin && !x.isNew && !x.wanted; })).forEach(function (x) {
       var n = need_(x.runs); if (n.length && items.length < 40) items.push({ id: String(R.v[x.at][0]), folder: String(R.v[x.at][1]).replace(/^'/, ""), asked: x.wanted, need: n }); });
     return { items: items, q: props_().getProperty("FILM_ASKED") || "0", trimmed: req.trim ? trim_() : 0 };
   }
@@ -626,7 +627,11 @@ var FILMS = (function () {
       return out({ ok: false, error: "unknown films action " + a });
     } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
   }
-  return { handle: handle, person: person, index: index, near: near, pick: pick, typed: typed_, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
+  /* 14.29, for Review.gs, which checks its own key and its own list of films first: the runs without any name, and how many are here */
+  function bare_(id) { var R = one_(id_(id)); if (R.at < 0) throw new Error("this film is not in the list"); return runList_({ runs: runs_(R.v[R.at]) }); }
+  function loaded_(ids) { var o = {}; rows_().v.forEach(function (r) { var id = String(r[0]); if (ids[id]) { var L = runs_(r); o[id] = { n: L.length, here: L.filter(function (x) { return x.f; }).length, bad: L.filter(function (x) { return !x.f && x.e; }).length }; } }); return o; }
+  function nudge_() { props_().setProperty("FILM_ASKED", String(Date.now())); }
+  return { _bare: bare_, _loaded: loaded_, _nudge: nudge_, _ask: ask_, _state: state_, _run: run_, handle: handle, person: person, index: index, near: near, pick: pick, typed: typed_, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
 })();
 function filmRoute_(e) { return !!(e && e.parameter && e.parameter.app === "films"); }
 function filmHandle_(e) { return FILMS.handle(e); }

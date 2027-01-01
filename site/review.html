@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-dark>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Angio review</title>
+<style>
+:root{--bg:#101215;--panel:#191c21;--panel2:#21252c;--line:#30353e;--ink:#eceef2;--soft:#adb4c0;--blue:#8ab4ff;--green:#6fd0a4;--amber:#f0c36a;--red:#f39aa5;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:1500px;margin:0 auto;padding:0 16px calc(60px + env(safe-area-inset-bottom))}
+#app.narrow{max-width:760px}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0}
+h1{font-size:20px;margin:0;flex:1}h2{font-size:16px;margin:0 0 8px}p{margin:0 0 10px}
+button,.file{font:inherit;font-weight:600;min-height:42px;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--soft)}button:disabled{opacity:.45;cursor:default}
+button.main{background:#2b5cc4;border-color:#2b5cc4}button.big{width:100%;min-height:50px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.soft{color:var(--soft)}.small{font-size:13.5px}.good{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.between{justify-content:space-between}
+label.f{display:block;margin:0 0 12px}label.f span{display:block;margin-bottom:4px;color:var(--soft)}
+input[type=text],input[type=password],textarea,select{font:inherit;min-height:42px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+input[type=text],input[type=password],textarea{width:100%}
+input[type=range]{flex:1;min-width:100px;height:34px;accent-color:var(--blue)}input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--blue)}
+.bar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--green)}
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,500px);gap:14px;align-items:start}
+.film{position:sticky;top:8px}
+.stage{background:#000;border-radius:12px;overflow:hidden;position:relative;height:min(calc(100dvh - 250px),100vw);min-height:240px;display:flex;align-items:center;justify-content:center}
+.stage video{width:100%;height:100%;object-fit:contain;display:block}.stage p{position:absolute;margin:0;padding:16px;text-align:center}
+.runs{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.runs button{flex:0 0 auto;font-weight:500;line-height:1.25;text-align:left;padding:6px 10px}.runs button[aria-current=true]{border-color:var(--blue);background:#22304a}.runs b{display:block}
+.seg{display:grid;grid-template-columns:1fr 130px auto;gap:8px;align-items:center;padding:4px 0}.seg select{width:100%}.seg select.todo{border-color:var(--amber)}
+.seg label{display:inline-flex;gap:6px;align-items:center;min-height:42px;cursor:pointer}
+.ves{border-top:1px solid var(--line);padding:10px 0}.ves:first-of-type{border-top:0}
+.pick{display:flex;flex-wrap:wrap;gap:6px}.pick button{font-weight:500}.pick button[aria-pressed=true]{background:#2b5cc4;border-color:#2b5cc4}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:middle}th{font-size:13px;color:var(--soft);font-weight:600;border-top:0}
+tr.dif{background:rgba(240,195,106,.1)}td select{width:100%;min-width:76px;padding:8px 4px}.scroll{overflow-x:auto}
+td.sig{font-weight:700}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--soft)}dd{margin:0}
+.tick{display:flex;gap:10px;align-items:center;min-height:42px;cursor:pointer}
+#dia img{max-width:100%;border-radius:9px;display:block;margin-top:10px}
+.list button{margin:0 6px 6px 0}
+@media (max-width:960px){.work{grid-template-columns:minmax(0,1fr)}.film{z-index:2;top:0;background:var(--bg);margin:0 -16px;padding:0 16px 6px;border-bottom:1px solid var(--line)}.stage{height:min(32dvh,100vw);min-height:170px;border-radius:0 0 12px 12px}.film .runs .ang{display:none}.film button{min-height:40px;padding:6px 10px}.extra{display:none}.film>.row{flex-wrap:nowrap;gap:6px}.film>.row button{min-width:0!important;flex:1 1 auto;padding:6px;white-space:nowrap}.film .runs{padding:6px 0}.card{padding:12px 10px}#side table{font-size:14px}th,td{padding:7px 3px}td select{min-width:72px}}
+</style>
+</head>
+<body>
+<div id="app" class="narrow">
+<header><button id="home" hidden>← List</button><h1 id="title">Angio review</h1><span id="me" class="soft small"></span></header>
+<div id="msg" class="card" role="status" hidden></div>
+<main id="main"></main>
+</div>
+<script>
+"use strict";
+const APP_VERSION = "14.29", LS = "angio.review.v1";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } };
+const keep = () => { try { localStorage.setItem(LS, JSON.stringify(ME)); } catch (e) {} };
+const ME = read(LS), APP = read("cag2.config.gemini.v2");                    // the app's own settings are only read, for its address and the edit key
+{ const h = new URLSearchParams(location.hash.replace(/^#/, "")).get("sheet"); if (h && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(h)) { if (ME.url !== h) ME.tok = ""; ME.url = h; keep(); } if (location.hash) history.replaceState(null, "", location.pathname); }
+const URL_ = ME.url || APP.sheetUrl || "";
+const say = (t, cls) => { $("msg").hidden = !t; $("msg").className = "card " + (cls || ""); $("msg").textContent = t || ""; if (t && cls === "bad") $("msg").scrollIntoView({ block: "nearest" }); };
+async function api(action, more, ms) {
+  if (!URL_) throw new Error("Open this page with the link you were sent.");
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 90000); let j;
+  try { j = await (await fetch(URL_ + "?app=review", { method: "POST", body: JSON.stringify(Object.assign({ action, tok: ME.tok }, more || {})), signal: c.signal })).json(); }
+  catch (e) { throw new Error(e && e.name === "AbortError" ? "No answer in time. Try again." : "Could not reach the server. Check the internet and try again."); } finally { clearTimeout(t); }
+  if (!j.ok) { if (j.error === "sign in again" || j.error === "the review is closed") { ME.tok = ""; keep(); signIn(); } throw new Error((j.error || "refused").replace(/^./, (x) => x.toUpperCase()) + "."); } return j;
+}
+const busy = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { say(e.message, "bad"); } b.disabled = false; };
+
+/* ---------- segments ---------- */
+const VES = [["Left main", [["left_main", "Left main"]]], ["LAD", [["prox_lad", "Proximal LAD"], ["mid_lad", "Mid LAD"], ["dist_lad", "Distal LAD"], ["diag", "Diagonals"]]], ["LCx", [["prox_lcx", "Proximal LCx"], ["mid_lcx", "Mid LCx"], ["dist_lcx", "Distal LCx"], ["om", "OM"], ["ramus", "Ramus"]]], ["RCA", [["prox_rca", "Proximal RCA"], ["mid_rca", "Mid RCA"], ["dist_rca", "Distal RCA"], ["pda", "PDA"], ["plv", "PLV"]]]];
+const SEG = VES.flatMap((v) => v[1]), VAL = [["0", "Normal"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"], ["95", "95%"], ["99", "99%"], ["100", "100%"], ["NS", "Not seen"]];
+const DOM = ["Right", "Left", "Co-dominant", "Cannot say"], QUAL = ["Good", "Fair", "Poor"];
+const sig = (s, v) => parseInt(v, 10) >= (s === "left_main" ? 50 : 70);
+const show = (v) => { const st = /S$/.test(v) && v !== "NS", n = st ? v.slice(0, -1) : v; return v == null || v === "" ? "–" : n === "NS" ? "Not seen" : st ? (n === "0" ? "Stent, open" : "Stent, " + n + "%") : n === "0" ? "Normal" : n + "%"; };
+const options = (v, both) => (v ? "" : '<option value="">Choose</option>') + VAL.concat(both ? VAL.slice(0, -1).map(([a, b]) => [a + "S", a === "0" ? "Stent, open" : "Stent, " + b]) : []).map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${b}</option>`).join("");
+
+/* ---------- signing in ---------- */
+
+function signIn() {
+  stop(); $("app").className = "narrow"; $("home").hidden = true; $("me").textContent = ""; $("title").textContent = "Angio review";
+  $("main").innerHTML = `<form class="card" id="f1"><p>Watch the films, write down what you see, then compare it with the report and the AI.</p><label class="f"><span>Review key</span><input type="password" id="k" autocomplete="off" required></label><button class="main big">Continue</button></form>${APP.editKey ? setupCard() : ""}`;
+  $("f1").onsubmit = (e) => { e.preventDefault(); busy(e.target.querySelector("button"), async () => {
+    const k = $("k").value.trim(), j = await api("revIn", { rkey: k }); if (!j.open) throw new Error("The review is not open.");
+    say(""); $("main").innerHTML = `<form class="card" id="f2"><h2>Who is reading?</h2>${j.readers.length ? `<div class="pick" style="margin-bottom:12px">${j.readers.map((n) => `<button type="button" data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}<label class="f"><span>${j.readers.length ? "Or your name, if it is not above" : "Your name"}</span><input type="text" id="n" maxlength="40" autocomplete="name"></label><button class="main big">Start</button></form>`;
+    const go = (b, name) => busy(b, async () => { const r = await api("revIn", { rkey: k, name }); ME.tok = r.tok; ME.name = r.name; if (!ME.url) ME.url = URL_; keep(); say(""); await home(); });
+    $("f2").onsubmit = (x) => { x.preventDefault(); go(x.target.querySelector(".big"), $("n").value); }; $("f2").querySelectorAll("[data-n]").forEach((b) => { b.onclick = () => go(b, b.dataset.n); });
+  }); };
+  if (APP.editKey) wireSetup();
+}
+
+/* ---------- set-up: only on a device with the app's edit key ---------- */
+const setupCard = () => `<details class="card" id="set"><summary><b>Set up the review</b> <span class="soft small">This device has the edit key</span></summary><div style="margin-top:12px"><p class="soft small" id="stat"></p>
+  <label class="f"><span>Key for the readers (leave empty to keep the present one)</span><input type="text" id="sk" autocomplete="off"></label><label class="f"><span>Review list file (leave empty to keep the present list)</span><input type="file" id="sf" accept=".json" class="file" style="width:100%"></label>
+  <div class="row"><button class="main" id="sgo">Save</button><button id="slink">Copy the link for readers</button><button id="send">Close the review</button></div></div></details>`;
+function wireSetup() {
+  const own = (a, m) => api(a, Object.assign({ key: APP.editKey }, m), 180000), stat = (s) => { $("stat").textContent = `The review is ${s.open ? "open" : "closed"}. ${s.cases} cases in the list, ${s.answers} answers saved.`; };
+  $("set").ontoggle = () => { if ($("set").open) own("revStatus").then(stat, (e) => { $("stat").textContent = e.message; }); };
+  $("sgo").onclick = () => busy($("sgo"), async () => { const f = $("sf").files[0]; let items; if (f) { try { items = JSON.parse(await f.text()).items; } catch (e) {} if (!items) throw new Error("This is not the review list file."); } stat(await own("revSetup", { rkey: $("sk").value.trim(), items })); $("sk").value = ""; say("Saved. The Cath lab PC now sends the videos of these cases.", "good"); });
+  $("slink").onclick = () => busy($("slink"), async () => { const u = location.origin + location.pathname + "#sheet=" + encodeURIComponent(URL_); try { await navigator.clipboard.writeText(u); say("Link copied. Send the key separately.", "good"); } catch (e) { say(u); } });
+  let sure = 0; $("send").onclick = () => { if (!sure) { sure = 1; $("send").textContent = "Close it? Answers are kept"; return; } sure = 0; busy($("send"), async () => { stat(await own("revEnd")); $("send").textContent = "Close the review"; }); };
+}
+
+/* ---------- the list ---------- */
+async function home() {
+  stop(); window.scrollTo(0, 0); $("app").className = "narrow"; $("home").hidden = true; $("title").textContent = "Angio review"; $("main").innerHTML = `<p class="soft">Loading…</p>`;
+  let d; try { d = await api("revList"); } catch (e) { if (ME.tok) { say(e.message, "bad"); $("main").innerHTML = '<button id="re">Try again</button>'; $("re").onclick = () => { say(""); home(); }; } else throw e; return; }
+  $("me").innerHTML = `${esc(d.me)} <button id="out" style="margin-left:8px">Sign out</button>`; $("out").onclick = () => { ME.tok = ""; keep(); signIn(); };
+  const open = d.mine.filter((m) => !m.final), done = d.mine.filter((m) => m.final), pc = d.needs ? Math.round(100 * d.done / d.needs) : 0;
+  $("main").innerHTML = `<div class="card">${d.next ? `<button class="main big" id="go">${d.mine.length ? "Open the next case" : "Open the first case"}</button>${d.ready ? "" : '<p class="warn small" style="margin:8px 0 0">The videos of this case are still coming from the Cath lab PC.</p>'}` : `<p class="good" style="margin:0">${d.done >= d.needs ? "Every case has been read." : "No case is waiting for you now. Some are open with another reader."}</p>`}</div>
+    ${open.length ? `<div class="card list"><h2>Not finished</h2><p class="soft small">Your reading is saved. The comparison with the report is still to do.</p>${open.map((m) => `<button data-s="${esc(m.study)}">${esc(m.study)}</button>`).join("")}</div>` : ""}
+    <div class="card"><h2>Progress</h2><div class="bar" role="img" aria-label="${pc} percent done"><i style="width:${pc}%"></i></div><div>${d.done} of ${d.needs} readings, in ${d.cases} cases</div><div class="soft small">${Object.keys(d.by).sort().map((n) => esc(n) + " " + d.by[n]).join(", ")}</div>${d.whole < d.cases ? `<div class="soft small">Videos ready for ${d.whole} of ${d.cases} cases</div>` : ""}</div>
+    ${d.differ.length ? `<div class="card list"><h2>Two readers differ</h2><p class="soft small">Look at these together and save one agreed answer.</p>${d.differ.map((m) => `<button data-a="${esc(m.study)}">${esc(m.study)} <span class="soft small">${m.by.map(esc).join(", ")}</span></button>`).join("")}</div>` : ""}
+    ${done.length ? `<div class="card list"><h2>Your finished cases</h2><p class="soft small">Open one to change your final answer.</p>${done.map((m) => `<button data-s="${esc(m.study)}">${esc(m.study)}</button>`).join("")}</div>` : ""}`;
+  if ($("go")) $("go").onclick = () => busy($("go"), () => openCase(d.next));
+  $("main").querySelectorAll("[data-s]").forEach((b) => { b.onclick = () => busy(b, () => openCase(b.dataset.s)); }); $("main").querySelectorAll("[data-a]").forEach((b) => { b.onclick = () => busy(b, () => openCase(b.dataset.a, true)); });
+}
+$("home").onclick = () => { say(""); home().catch((e) => say(e.message, "bad")); };
+
+/* ---------- the films ---------- */
+let C = null, cur = -1, want = 0, turn = 0; const got = new Map();
+const angle = (r) => { const a = Math.round(r.a), b = Math.round(r.b); return `${a < 0 ? "RAO" : "LAO"} ${Math.abs(a)}, ${b < 0 ? "CAU" : "CRA"} ${Math.abs(b)}`; }, fluoro = (r) => /fluoro/i.test(r.d);
+function stop() { const v = $("vid"); if (v) { v.ontimeupdate = v.onplay = v.onpause = null; v.pause(); v.removeAttribute("src"); } turn++; want++; cur = -1; C = null; got.forEach((p) => p.then((u) => URL.revokeObjectURL(u), () => {})); got.clear(); document.onkeydown = null; }
+function oneEach(all) {   // some cases hold every shoot in two sizes: one button each, the bigger video once it is here
+  const by = new Map(), o = []; all.forEach((r) => { const k = [r.n, r.a, r.b, r.c, r.r, r.d].join("|"); if (by.has(k) && r.n) by.get(k).copies.push(r); else { const x = { copies: [r] }; by.set(k, x); o.push(x); } }); o.forEach(best); return o;
+}
+const best = (o) => { const ok = o.copies.filter((r) => r.ok).sort((a, b) => (b.kb || 0) - (a.kb || 0)); return Object.assign(o, ok[0] || o.copies.find((x) => !x.e) || o.copies[0]); };
+function video(r) { if (!got.has(r.k)) got.set(r.k, api("revRun", { study: C.study, k: r.k }, 180000).then((j) => { const s = atob(j.b64), b = new Uint8Array(s.length); for (let n = 0; n < s.length; n++) b[n] = s.charCodeAt(n); return URL.createObjectURL(new Blob([b], { type: "video/mp4" })); }).catch((e) => { got.delete(r.k); throw e; })); return got.get(r.k); }
+const nextOf = (i, d) => { for (let n = i + d; n >= 0 && n < C.list.length; n += d) if (C.list[n].ok) return n; return -1; };
+async function play(i) {
+  cur = i; const me = ++want, v = $("vid"), r = C.list[i]; paintRuns(true); v.pause(); $("over").textContent = `Loading shoot ${r.n}…`;
+  try { const u = await video(r); if (me !== want) return; v.src = u; v.playbackRate = Number($("speed").dataset.v); $("over").textContent = ""; v.play().catch(() => {}); ahead(); } catch (e) { if (me === want) $("over").textContent = e.message; }
+}
+function ahead() { const n = cur < 0 ? -1 : nextOf(cur, 1); if (n >= 0) video(C.list[n]).catch(() => {}); }
+function paintRuns(move) {
+  document.querySelectorAll(".runs button").forEach((b, i) => { const r = C.list[i]; b.disabled = !r.ok; b.setAttribute("aria-current", i === cur); b.title = r.ok ? "" : r.e ? "Could not be made" : "On its way"; if (move && i === cur) { const s = b.parentNode; s.scrollLeft = b.offsetLeft - s.offsetLeft - s.clientWidth / 2 + b.clientWidth / 2; } });
+  $("prev").disabled = nextOf(cur, -1) < 0; $("next").disabled = nextOf(cur, 1) < 0;
+}
+function start() { let i = C.list.findIndex((r) => r.ok && !fluoro(r)); if (i < 0) i = C.list.findIndex((r) => r.ok); if (i >= 0) play(i); }
+async function wait() {
+  const me = turn, t0 = Date.now(), open = () => C.list.some((o) => o.copies.some((r) => !r.ok && !r.e)), id = C.study, w = (t) => { $("wait").hidden = !t; $("wait").textContent = t; };
+  if (!C.list.some((o) => o.copies.some((r) => !r.ok))) return;
+  for (let n = 0; me === turn && Date.now() - t0 < 1200000; n++) {
+    let s; try { s = await api(n ? "revState" : "revAsk", { study: id }); } catch (e) { if (!ME.tok) return; }
+    if (me !== turn) return;
+    if (s) { C.list.forEach((o) => { o.copies.forEach((r) => { const x = s.runs.find((y) => y.k === r.k); if (x) Object.assign(r, x); }); best(o); }); paintRuns(); if (cur < 0) start(); else ahead();
+      const k = C.list.filter((r) => r.ok).length, no = C.list.filter((r) => !r.ok && r.e).length;
+      w(k + no === C.list.length ? (no ? `${no} of ${C.list.length} shoots could not be made into videos.` : "") : s.pc > 180 ? `${k} of ${C.list.length} shoots are here. The Cath lab PC is off or offline; the rest come when it is back.` : `${k} of ${C.list.length} shoots are here. The rest are on their way.`);
+      if (!open()) return; }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+}
+function step(d) { const v = $("vid"), r = C.list[cur]; if (!r) return; v.pause(); v.currentTime = Math.min(Math.max(0, v.currentTime + d / (r.r || 15)), Math.max(0, (v.duration || 0) - 0.001)); }
+const toggle = () => { const v = $("vid"); if (v.paused) v.play().catch(() => {}); else v.pause(); };
+const player = () => `<div class="film"><div class="stage"><video id="vid" loop muted playsinline></video><p id="over"></p></div>
+  <div class="runs">${C.list.map((r, i) => `<button data-i="${i}"><b>${r.n}${fluoro(r) ? " fluoro" : ""}</b><span class="small soft ang">${esc(angle(r))}</span></button>`).join("")}</div>
+  <div class="row"><button id="prev" aria-label="Previous shoot">◀</button><button id="pp" class="main" style="min-width:78px">Play</button><button id="next" aria-label="Next shoot">▶</button><button id="back" aria-label="One frame back">− frame</button><button id="fwd" aria-label="One frame forward">+ frame</button><button id="speed" data-v="1">1×</button><button id="full" class="extra">Full screen</button><input class="extra" type="range" id="pos" min="0" max="1000" value="0" aria-label="Position in the shoot"></div><p id="wait" class="small warn" role="status" style="margin:6px 0 0" hidden></p></div>`;
+function wirePlayer() {
+  const v = $("vid"), go = (d) => { const n = nextOf(cur, d); if (n >= 0) play(n); };
+  document.querySelectorAll(".runs button").forEach((b) => { b.onclick = () => play(Number(b.dataset.i)); }); $("prev").onclick = () => go(-1); $("next").onclick = () => go(1);
+  $("pp").onclick = v.onclick = toggle; v.onplay = () => { $("pp").textContent = "Pause"; }; v.onpause = () => { $("pp").textContent = "Play"; }; $("back").onclick = () => step(-1); $("fwd").onclick = () => step(1);
+  $("speed").onclick = () => { const s = { 1: 0.5, 0.5: 0.25, 0.25: 2, 2: 1 }[$("speed").dataset.v]; $("speed").dataset.v = s; $("speed").textContent = s + "×"; v.playbackRate = s; };
+  $("full").onclick = () => { const s = document.querySelector(".stage"); if (s.requestFullscreen) s.requestFullscreen().catch(() => {}); };
+  v.ontimeupdate = () => { if (v.duration && document.activeElement !== $("pos")) $("pos").value = Math.round(v.currentTime / v.duration * 1000); }; $("pos").oninput = () => { v.pause(); if (v.duration) v.currentTime = Math.min($("pos").value / 1000 * v.duration, v.duration - 0.001); }; $("pos").onchange = () => $("pos").blur();
+  document.onkeydown = (e) => { if (e.target.closest && e.target.closest("button,input,select,textarea")) return; const m = { " ": toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1), ArrowUp: () => go(-1), ArrowDown: () => go(1) }[e.key]; if (m) { e.preventDefault(); m(); } };
+  if (C.list.length) { $("over").textContent = "Waiting for the first shoot…"; paintRuns(); start(); wait(); } else $("over").textContent = "No films in this case.";
+}
+
+/* ---------- one case ---------- */
+async function openCase(study, agree) {
+  const j = await api("revCase", { study, agree }); stop(); say(""); C = Object.assign(j, { list: oneEach(j.runs), agree }); window.scrollTo(0, 0);
+  $("app").className = ""; $("home").hidden = false; $("me").textContent = ME.name || ""; $("title").textContent = "Case " + C.study; $("main").innerHTML = `<div class="work">${player()}<div id="side"></div></div>`; wirePlayer();
+  if (agree) compare("agreed"); else if (C.first) compare("final"); else reading();
+}
+const draftKey = () => LS + "." + ME.name + "." + C.study;
+const pick = (k, t, L, v) => `<div style="margin-bottom:12px"><div class="soft" id="l${k}" style="margin-bottom:4px">${t}</div><div class="pick" data-p="${k}" role="group" aria-labelledby="l${k}">${L.map((x) => `<button type="button" aria-pressed="${x === v}" data-v="${x}">${x}</button>`).join("")}</div></div>`;
+const wirePicks = (A, then) => document.querySelectorAll("[data-p]").forEach((p) => p.querySelectorAll("button").forEach((b) => { b.onclick = () => { A[p.dataset.p] = b.dataset.v; p.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); then(); }; }));
+
+/* step 1: what the reader sees, before the report and the AI are sent to this device at all */
+function reading() {
+  const A = Object.assign({ seg: {} }, read(draftKey()));
+  $("side").innerHTML = `<div class="card"><h2>1. What do you see?</h2><p class="soft small">The report and the AI's answer appear after you save. Write the tightest narrowing in each segment.</p>
+    ${VES.map(([n, L], i) => `<div class="ves"><div class="row between"><b>${n}</b><button type="button" data-n="${i}">${L.length > 1 ? "All normal" : "Normal"}</button></div>${L.map(([s, t]) => `<div class="seg"><span>${t}</span><select data-s="${s}" aria-label="${t}"></select><label><input type="checkbox" data-t="${s}" aria-label="Stent in ${t}"> Stent</label></div>`).join("")}</div>`).join("")}</div>
+    <div class="card">${pick("dom", "Dominance", DOM, A.dom)}${pick("q", "Film quality", QUAL, A.q)}<label class="f" style="margin:0"><span>Note, if needed</span><textarea id="note" rows="2" maxlength="1000"></textarea></label></div>
+    <button class="main big" id="save">Save and show the report</button><p id="left" class="small soft" style="margin-top:8px"></p>`;
+  const paint = () => { document.querySelectorAll("[data-s]").forEach((e) => { const v = A.seg[e.dataset.s] || "", st = /\dS$/.test(v), b = st ? v.slice(0, -1) : v; e.innerHTML = options(b); e.className = v ? "" : "todo"; const t = document.querySelector(`[data-t="${e.dataset.s}"]`); t.checked = st; t.disabled = !v || v === "NS"; }); after(); };
+  const after = () => { try { localStorage.setItem(draftKey(), JSON.stringify(A)); } catch (e) {} const n = SEG.filter(([s]) => !A.seg[s]).length, m = [n ? n + (n === 1 ? " segment" : " segments") : "", A.dom ? "" : "dominance", A.q ? "" : "film quality"].filter(Boolean); $("save").disabled = !!m.length; $("left").textContent = m.length ? "Still to fill: " + m.join(", ") + "." : ""; };
+  $("note").value = A.note || ""; $("note").oninput = () => { A.note = $("note").value; after(); };
+  document.querySelectorAll("[data-s]").forEach((e) => { e.onchange = () => { const s = e.dataset.s; A.seg[s] = e.value + (/\dS$/.test(A.seg[s] || "") && e.value !== "NS" ? "S" : ""); paint(); }; });
+  document.querySelectorAll("[data-t]").forEach((e) => { e.onchange = () => { const s = e.dataset.t; A.seg[s] = A.seg[s].replace(/(\d)S$/, "$1") + (e.checked ? "S" : ""); after(); }; });
+  document.querySelectorAll("[data-n]").forEach((b) => { b.onclick = () => { VES[b.dataset.n][1].forEach(([s]) => { A.seg[s] = "0"; }); paint(); }; });
+  wirePicks(A, after); paint();
+  $("save").onclick = () => busy($("save"), async () => {
+    const k = draftKey(), id = C.study; await api("revSave", { study: id, stage: "first", ans: A }); localStorage.removeItem(k);
+    const j = await api("revCase", { study: id }); if (!C || C.study !== id) return; Object.assign(C, { first: j.first, report: j.report, rep: j.rep, ai: j.ai }); say(""); compare("final"); $("side").scrollIntoView({ block: "start" }); if (innerWidth <= 960) scrollTo(0, 0);
+  });
+}
+
+/* step 2: the reader's answer, the report and the AI side by side. Step 3, for two readers who differ: one agreed answer */
+function compare(stage) {
+  const both = stage === "agreed", base = both ? C.agreed || C.both[0] : C.final || C.first, A = { seg: Object.assign({}, base.seg), dom: base.dom, q: base.q, note: both || C.final ? base.note : C.first.note, fix: !!base.fix, two: !!base.two };
+  const R = C.rep || {}, M = C.ai || {}, ms = M.seg || {}, cols = both ? C.both.map((b) => [b.by, b]) : [["You", C.first]]; let all = false;
+  const ai = (s) => (s in ms ? (ms[s] ? "Yes" : "No") : "–"), dif = (s) => { const t = cols.map((c) => c[1].seg[s]).filter((v) => v !== "NS").map((v) => sig(s, v)); if (R[s] != null && R[s] !== "?") t.push(sig(s, R[s])); if (s in ms) t.push(!!ms[s]); return t.includes(true) && t.includes(false); };
+  const plain = (s) => !dif(s) && cols.every((c) => c[1].seg[s] === "0") && (R[s] == null || R[s] === "0") && !ms[s];
+  const rep = (s) => (R[s] == null ? "–" : R[s] === "?" ? "No % given" : show(R[s])), p = C.report;
+  $("side").innerHTML = `<div class="card"><h2>${both ? "Agree on one answer" : "2. Compare and correct"}</h2><p class="soft small">Yellow rows: not everyone agrees on a significant narrowing (70% or more, left main 50%). AI "Yes" means it calls the narrowing significant.${both ? "" : " Change the last column where you now think otherwise."}</p><div class="scroll"><table><thead><tr><th>Segment</th>${cols.map((c) => `<th>${esc(c[0])}</th>`).join("")}<th>Report</th><th>AI</th><th>${both ? "Agreed" : "Final"}</th></tr></thead><tbody id="tb"></tbody></table></div><button id="more" style="margin-top:8px"></button></div>
+    <div class="card"><h2>Saved report</h2>${p ? `<dl>${p.v.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("") || "<dt></dt><dd>No lesion written</dd>"}${p.f.map(([a, b]) => `<dt class="small">${esc(a)}</dt><dd class="small">${esc(b)}</dd>`).join("")}</dl>${p.img ? '<button id="dgo" style="margin-top:10px">Show the diagram</button><div id="dia"></div>' : ""}` : '<p class="warn">The report was not found in the registry.</p>'}</div>
+    <div class="card">${pick("dom", "Dominance" + (M.left == null ? "" : ` <span class="small">(${cols.map((c) => esc(c[0] === "You" ? "you" : c[0]) + ": " + esc(c[1].dom.toLowerCase())).join(", ")}; AI: ${M.left ? "left" : "not left"})</span>`), DOM, A.dom)}
+      <label class="tick"><input type="checkbox" id="fix"${A.fix ? " checked" : ""}> The saved report needs correcting</label>${both ? "" : `<label class="tick"><input type="checkbox" id="two"${A.two ? " checked" : ""}> I want a second reader for this case</label>`}<label class="f" style="margin:8px 0 0"><span>Note, if needed</span><textarea id="note" rows="2" maxlength="1000">${esc(A.note)}</textarea></label></div>
+    <button class="main big" id="save">${both ? "Save the agreed answer" : "Save and go to the next case"}</button><p class="small soft" style="margin-top:8px">The AI is research software. It marks segments yes or no; distal segments and branches are its weakest. Nothing here changes the registry.</p>`;
+  const rows = () => { $("tb").innerHTML = SEG.filter(([s]) => all || !plain(s)).map(([s, t]) => `<tr class="${dif(s) ? "dif" : ""}"><td>${t}</td>${cols.map((c) => `<td class="${sig(s, c[1].seg[s]) ? "sig" : ""}">${show(c[1].seg[s])}</td>`).join("")}<td class="${sig(s, R[s]) ? "sig" : ""}">${rep(s)}</td><td class="${ms[s] ? "sig" : ""}">${ai(s)}</td><td><select data-s="${s}" aria-label="${both ? "Agreed" : "Final"} answer, ${t}">${options(A.seg[s], true)}</select></td></tr>`).join("") || `<tr><td colspan="${cols.length + 4}" class="good">Everything is normal for everyone.</td></tr>`;
+    $("more").textContent = all ? "Show fewer segments" : "Show all segments"; $("tb").querySelectorAll("select").forEach((e) => { e.onchange = () => { A.seg[e.dataset.s] = e.value; }; }); };
+  $("more").onclick = () => { all = !all; rows(); }; rows(); wirePicks(A, () => {});
+  if ($("dgo")) $("dgo").onclick = () => busy($("dgo"), async () => { const d = await api("revDiagram", { study: C.study }, 120000); $("dia").innerHTML = ""; const i = new Image(); i.alt = "Diagram sheet of this case"; i.src = `data:${d.mime};base64,${d.b64}`; $("dia").append(i); $("dgo").hidden = true; });
+  $("save").onclick = () => busy($("save"), async () => {
+    Object.assign(A, { note: $("note").value, fix: $("fix").checked, two: !both && $("two").checked }); const was = !both && !C.final; await api("revSave", { study: C.study, stage, ans: A });
+    if (!was) { await home(); say("Saved.", "good"); return; }
+    const d = await api("revList"); if (d.next) { await openCase(d.next); say("Saved. This is the next case.", "good"); setTimeout(() => { if ($("msg").textContent.startsWith("Saved.")) say(""); }, 4000); } else { await home(); say("Saved.", "good"); }
+  });
+}
+(ME.tok ? home() : Promise.resolve(signIn())).catch((e) => say(e.message, "bad"));
+</script>
+</body>
+</html>

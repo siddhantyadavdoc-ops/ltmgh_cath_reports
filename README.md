@@ -59,3 +59,12 @@ The printed report carries no marks. The resident makes their own name bold at t
 Changes in the app bear the name set in Settings. A device with the edit key and no real name can only view: the name box stands on every page (`nameLock`), an opened report is locked, and `sheetApi` refuses the writes in `NAME_WRITES`.
 
 Every change keeps the typed value: `_word.log` in the case, a list and a history for each field in the opened report (`wcHistHtml`, `wcPaint`; the scan and the typist come from `_typ`, noted at each save), a *, colour and note on the registry cell (yellow Word, blue changed in the app) (`wordMarks_`, the value itself stays clean), and one line in the "Word changes" tab (`wordLedger_`). A stent that came in by itself says "check against the sticker" until a person confirms it. Tests: `word/test/` (`test_watcher.js` needs PowerShell 7, `PWSH=`).
+
+## Angio review (14.29, temporary)
+`site/review.html` with `apps-script/Review.gs` (`?app=review`): several doctors read the films of a set list of cases. Each reading has two steps: what the reader sees (saved once, cannot be changed), and only then the saved report and the AI's answer, next to which the final answer is saved. Cases read by two people who differ on a significant narrowing or the dominance are listed for one agreed answer. Nothing in the registry changes.
+
+Access is by a key of its own. Someone with the edit key sets it on the page ("Set up the review") together with the private list file; the script keeps only a salted hash. The page is not in the menu: "Copy the link for readers" gives the address. The server sends the report and the AI's answer only after the reader's own answer is saved, no patient's name at any time, and only the films of the list. The key and the list never belong in this repository.
+
+While the review is open its films stay loaded in Drive (`reviewPins_`, used by `kept_` in Films.gs). "Close the review" ends the key and lets them go; the answers stay in the sheet's tab "Angio review answers", one row per save, for testing or training again.
+
+Test (made-up cases): `NODE_PATH=$(npm root -g) node review/test/test_review.js`
