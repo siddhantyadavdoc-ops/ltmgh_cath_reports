@@ -280,7 +280,11 @@ function SendRuns($cfg, $item) {
     if (-not @($left | Where-Object { -not $c.files.ContainsKey($_) }).Count) { break }       # every run that is asked for is here
   }
   if (-not $c) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = $left; why = $(if ($why) { "The film cannot be read: $why" } elseif (FindDrive $cfg) { "The film was not found on the PC or its hard drive" } else { "The film is not on the PC, and its hard drive is not connected" }) }); Log "Not found: $($item.folder)"; return $false }
-  $small = @($left | Where-Object { $c.skip -contains $_ }); if ($small.Count) { [void](Call $cfg "filmSkip" @{ id = $item.id; ks = $small }); $left = @($left | Where-Object { $small -notcontains $_ }); Log "Listed twice, only the larger copy is sent: $($item.folder) ($($small.Count) runs)" }
+  $small = @($left | Where-Object { $c.skip -contains $_ }); if ($small.Count) {
+    # a registry script older than 14.23 does not know this yet: then both sizes are sent, as before
+    $told = $true; try { [void](Call $cfg "filmSkip" @{ id = $item.id; ks = $small }) } catch { if ($_.Exception.Message -notmatch "edit key|unknown films action") { throw }; $told = $false }
+    if ($told) { $left = @($left | Where-Object { $small -notcontains $_ }); Log "Listed twice, only the larger copy is sent: $($item.folder) ($($small.Count) runs)" }
+  }
   # the first run of an opened case goes alone, so that it plays at once; then 3, then 6 at a time, which is much quicker for the whole case
   $box = New-Object Collections.ArrayList; $held = 0L; $size = $(if ($item.asked) { 1 } else { 6 }); $net = 0.0; $goog = 0.0; $i = 0
   foreach ($k in $left) {
