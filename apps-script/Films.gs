@@ -56,6 +56,7 @@ var FILMS = (function () {
     savePcs_(o);
     if (!p.ok) return { allowed: false, code: h.slice(0, 6) };
     try { relink_(false); } catch (e) { /* the links are tried again at the next sign of life */ }
+    if (typeof patientWarm_ === "function") patientWarm_();                                              // 14.24
     return { allowed: true, driveFull: full_() };
   }
   function pcSet_(req) {
@@ -206,7 +207,7 @@ var FILMS = (function () {
     var stamp = gen_() + "|" + dataStamp_(), cache = CacheService.getScriptCache();
     if (!force && (cache.get("FILM_LINKED") === stamp || cache.get("FILM_LINKING"))) return false;
     cache.put("FILM_LINKING", "1", 600);                                                             // by itself at most every 10 minutes
-    var saves = props_().getProperty("DATA_GEN"), R = rows_(), A = all_(R), want = {}, wrote = 0;        // the long part, while cases can still be saved
+    var t0 = Date.now(), saves = props_().getProperty("DATA_GEN"), R = rows_(), L = listCases(), A = all_(R, L), want = {}, wrote = 0;        // the long part, while cases can still be saved
     var lock = LockService.getScriptLock(); if (!lock.tryLock(force ? 20000 : 3000)) return false;
     try {
       if (props_().getProperty("DATA_GEN") !== saves) return false;                                      // a case was saved meanwhile: rows may have moved, so next time
@@ -229,6 +230,7 @@ var FILMS = (function () {
       if (wrote) dataGenBump_();
       try { nameLinks_(want); } catch (e) { /* only a shortcut: the Films column has the same link */ }
       SpreadsheetApp.flush();
+      if (typeof patientKeep_ === "function") patientKeep_("C", index_(A, L), t0);                            // 14.24: and ready for the report pages
       cache.put("FILM_LINKED", gen_() + "|" + dataStamp_(), 21600);
       return true;
     } finally { lock.releaseLock(); }
@@ -369,7 +371,9 @@ var FILMS = (function () {
   }
 
   /* ---------- to the page ---------- */
-  function view_(f) { return { id: f.id, folder: f.folder, name: f.name, age: f.age, sex: f.sex, date: f.date, n: f.num ? f.num.n + "/" + f.num.y : "", ap: f.num ? f.num.ap : "", runs: f.runs.length, videos: f.videos, copied: f.copied, st: f.m.st, hand: !!f.hand,
+  /* 14.24: some cases hold every shoot twice, in two sizes (one line on the page): counted once */
+  function shoots_(l) { var o = {}; l.forEach(function (x, i) { o[x.n ? [x.n, x.a, x.b, x.c, x.r, x.d].join("|") : "#" + i] = 1; }); return Object.keys(o).length; }
+  function view_(f) { return { id: f.id, folder: f.folder, name: f.name, age: f.age, sex: f.sex, date: f.date, n: f.num ? f.num.n + "/" + f.num.y : "", ap: f.num ? f.num.ap : "", runs: shoots_(f.runs), videos: shoots_(f.runs.filter(function (x) { return x.f; })), copied: f.copied, st: f.m.st, hand: !!f.hand,
     hits: f.m.hits.map(info_), cand: f.m.cand.map(info_) }; }
   function list_() {
     var R = rows_(), A = all_(R), n = {};
@@ -381,40 +385,54 @@ var FILMS = (function () {
     var o = respCached_("films" + gen_(), list_); o.pcs = pcList_(); var fr = free_(); o.freeGB = fr < 0 ? -1 : Math.round(fr / 1e8) / 10; return o;
   }
   /* one film with its runs, and the same patient's other films (the CAG of a PTCA, a second part) */
+  function runList_(f) { return f.runs.map(function (x) { return { k: x.k, n: x.n, d: x.d, a: x.a, b: x.b, c: x.c, r: x.r, ok: !!x.f, e: x.f ? "" : x.e || "", kb: Math.round((x.z || 0) / 1024) }; }); }
   function get_(req) {
-    var id = id_(req.film), A = all_(rows_()), f = A.films.filter(function (x) { return x.id === id; })[0]; if (!f) throw new Error("this film is not in the list");
+    var id = id_(req.film), X = typeof patientReady_ === "function" ? patientReady_("C") : null, x0 = X && X.films.filter(function (x) { return x.id === id && x.st === "linked"; })[0];
+    if (x0) {                                                                        // 14.24: the case is known already: only this film's row is read
+      var R1 = one_(id), f1 = R1.at >= 0 ? film_(R1.v[R1.at]) : null;
+      if (f1) { f1.m = { st: "linked", hits: X.cases.filter(function (c) { return x0.hits.indexOf(c.id) >= 0; }), cand: [] }; return { film: Object.assign(view_(f1), { list: runList_(f1) }), other: [] }; }   // the page's row "This patient" has the others
+    }
+    var A = all_(rows_()), f = A.films.filter(function (x) { return x.id === id; })[0]; if (!f) throw new Error("this film is not in the list");
     var mine = {}, cags = {}; f.m.hits.forEach(function (c) { mine[c.id] = c; if (c.cag) cags[c.cag] = c; });
     A.cases.forEach(function (c) { if (c.cag && cags[c.cag] && alike_(c.w, cags[c.cag].w) >= 0.55) mine[c.id] = c; });
     var other = A.films.filter(function (x) { return x.id !== id && x.m.hits.some(function (c) { return mine[c.id]; }); }).sort(function (a, b) { return a.day - b.day; });
-    return { film: Object.assign(view_(f), { list: f.runs.map(function (x) { return { k: x.k, n: x.n, d: x.d, a: x.a, b: x.b, c: x.c, r: x.r, ok: !!x.f, e: x.f ? "" : x.e || "", kb: Math.round((x.z || 0) / 1024) }; }) }), other: other.map(view_) };
+    return { film: Object.assign(view_(f), { list: runList_(f) }), other: other.map(view_) };
   }
+  /* 14.24: what Patient.gs looks up in, small enough to be kept ready: every case, and every film with the cases it belongs to.
+     A film no case was found for keeps what the matching needs, for a report that is not saved yet */
+  function index_(A, list) {
+    var full = {}; list.forEach(function (c) { full[c.id] = c; });
+    return { cases: A.cases.map(function (c) { var r = full[c.id]; return Object.assign({}, c, { cagNo: r.cagNo, ptcaNo: r.ptcaNo, util: r.util, diagram: r.diagram, planned: /planned/i.test(r.caseStatus) }); }),
+      films: A.films.map(function (f) {
+        var o = { id: f.id, date: f.date, day: f.day, runs: f.runs.length, videos: f.videos, st: f.m.st, hits: f.m.hits.map(function (c) { return c.id; }) };
+        return f.m.st === "no case yet" ? Object.assign(o, { w: f.w, age: f.age, num: f.num, hand: f.hand }) : o; }) };
+  }
+  function index() { var list = respCached_("list", function () { return { cases: listCases() }; }).cases; return index_(all_(rows_(), list), list); }
   /* 14.21: one patient's cases and films, for Patient.gs. q: a film, a registry row, or a case as typed (saved or not).
      named: for an ECG, whether its name fits the case its row number points at (rows move) */
-  function person(q, list, named) {
-    var A = all_(rows_(), list), me = null, start = [], mine = {}, extra = {}, full = {};
-    list.forEach(function (c) { full[c.id] = c; });
-    if (q.film) { var f0 = A.films.filter(function (x) { return x.id === id_(q.film); })[0]; start = f0 ? f0.m.hits : []; }
-    else if (q.caseId) start = A.cases.filter(function (c) { return c.id === String(q.caseId) && (!named || named(c.name)); });
+  function person(q, X, named) {
+    var me = null, start = [], mine = {}, extra = {};
+    if (q.film) { var f0 = X.films.filter(function (x) { return x.id === id_(q.film); })[0]; start = f0 ? X.cases.filter(function (c) { return f0.hits.indexOf(c.id) >= 0; }) : []; }
+    else if (q.caseId) start = X.cases.filter(function (c) { return c.id === String(q.caseId) && (!named || named(c.name)); });
     else {
       var s = function (k, n) { return str_(q[k], n || 40); }, d = day_(q.date), no = s("ptcaNo");
       if (/^\d{1,5}$/.test(no)) no += " AP";                                    // the cath number alone
       me = cases_([{ id: "", ptype: q.type === "PTCA" ? "PTCA" : "CAG", year: String(new Date(d || Date.now()).getUTCFullYear()), name: s("name", 80), cagNo: s("cagNo"), ptcaNo: no, age: s("age", 8), sex: s("sex", 8), date: s("date") }])[0];
       me.ipd = s("ipd"); me.day = d;
-      if (me.w.length) start = A.cases.filter(function (c) {
-        var a = alike_(me.w, c.w), num = me.num && c.num && me.num.n === c.num.n && me.num.y === c.num.y, by = me.cag && c.cag === me.cag;
-        return (num || by) && (a >= 0.7 || (a >= 0.55 && ageOk_(me.age, c.age, 2)));
+      if (me.w.length) start = X.cases.filter(function (c) {
+        var num = me.num && c.num && me.num.n === c.num.n && me.num.y === c.num.y, by = me.cag && c.cag === me.cag; if (!num && !by) return false;
+        var a = alike_(me.w, c.w); return a >= 0.7 || (a >= 0.55 && ageOk_(me.age, c.age, 2));
       });
     }
     var cags = {}; start.forEach(function (c) { mine[c.id] = c; if (c.cag) cags[c.cag] = c; });
-    A.cases.forEach(function (c) { if (c.cag && cags[c.cag] && alike_(c.w, cags[c.cag].w) >= 0.55) mine[c.id] = c; });
+    X.cases.forEach(function (c) { if (c.cag && cags[c.cag] && alike_(c.w, cags[c.cag].w) >= 0.55) mine[c.id] = c; });
     if (me && me.w.length) {                                                      // not saved yet: a film that fits no saved case may be this one's
       var bn = {}, bd = {}; if (me.num) bn[me.num.y + "|" + me.num.n] = [me]; if (me.day) bd[me.day] = [me];
-      A.films.forEach(function (f) { if (f.m.st === "no case yet" && decide_(f, bn, bd).st === "linked") extra[f.id] = 1; });
+      X.films.forEach(function (f) { if (f.st === "no case yet" && decide_(f, bn, bd).st === "linked") extra[f.id] = 1; });
     }
-    var films = A.films.filter(function (f) { return f.runs.length && (extra[f.id] || (f.m.st === "linked" && f.m.hits.some(function (c) { return mine[c.id]; }))); }).sort(function (a, b) { return a.day - b.day; });
     return { me: me,
-      cases: Object.keys(mine).map(function (k) { return mine[k]; }).sort(function (a, b) { return a.day - b.day; }).map(function (c) { var r = full[c.id]; return Object.assign(info_(c), { cagNo: r.cagNo, ptcaNo: r.ptcaNo, util: r.util, diagram: r.diagram, planned: /planned/i.test(r.caseStatus) }); }),
-      films: films.map(function (f) { return { id: f.id, date: f.date, runs: f.runs.length, videos: f.videos }; }) };
+      cases: Object.keys(mine).map(function (k) { return mine[k]; }).sort(function (a, b) { return a.day - b.day; }).map(function (c) { return Object.assign(info_(c), { cagNo: c.cagNo, ptcaNo: c.ptcaNo, util: c.util, diagram: c.diagram, planned: c.planned }); }),
+      films: X.films.filter(function (f) { return f.runs && (extra[f.id] || (f.st === "linked" && f.hits.some(function (k) { return mine[k]; }))); }).sort(function (a, b) { return a.day - b.day; }).map(function (f) { return { id: f.id, date: f.date, runs: f.runs, videos: f.videos }; }) };
   }
   /* the case was opened: its videos are kept, and what is missing is asked of the PC */
   function ask_(req) {
@@ -448,7 +466,7 @@ var FILMS = (function () {
       v = JSON.stringify({ n: c.num.n, y: c.num.y, name: c.name });
     }
     R.sh.getRange(at + 2, C["Set by hand"] + 1, 1, 2).setNumberFormat("@").setValues([[v, by + " " + cell(new Date()).slice(0, 16)]]);
-    bump_(); var done = relink_(true); return { linked: done };
+    bump_(); if (typeof patientDrop_ === "function") patientDrop_("C"); var done = relink_(true); return { linked: done };
   }
 
   function handle(e) {
@@ -461,7 +479,7 @@ var FILMS = (function () {
       return out({ ok: false, error: "unknown films action " + a });
     } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
   }
-  return { handle: handle, person: person, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
+  return { handle: handle, person: person, index: index, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
 })();
 function filmRoute_(e) { return !!(e && e.parameter && e.parameter.app === "films"); }
 function filmHandle_(e) { return FILMS.handle(e); }

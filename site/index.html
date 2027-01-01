@@ -15567,6 +15567,13 @@ function ptSlot(id, q, o) {
   o = Object.assign({ tab: true }, o);
   return PATIENT.slot(id, q, o);
 }
+/* 14.24: asked ahead for the cases in the inbox and the newest in the registry, so the row is there when a report opens */
+function ptAhead() {
+  if (typeof PATIENT === "undefined" || !S.cfg.sheetUrl || !String(S.cfg.editKey || "").trim()) return;
+  const q = function (c, t) { return { type: t, cagNo: c.cagNo || "", ptcaNo: c.ptcaNo || (t === "PTCA" && /AP/i.test(String(c.cagNo)) ? c.cagNo : ""), name: c.name || "", age: c.age || "", date: c.date || "", ipd: c.ipd || "" }; };
+  PATIENT.ahead(S.cfg, ((S.batch && S.batch.list) || []).filter(function (c) { return c.status !== "saved" && c.status !== "removed"; }).slice(0, 80).map(function (c) { return q(c, c.type === "PTCA" ? "PTCA" : "CAG"); })
+    .concat((S.shared.cases || []).slice(0, 120).map(function (c) { return q(c, regTypeOf(c)); })));
+}
 function ptRow(X, type) {
   const s = function (v) { return String(v == null ? "" : v).trim(); };
   return ptSlot("ptCase", { type: type, cagNo: s(X.cagNo), ptcaNo: s(X.ptcaNo), name: s(X.name), age: s(X.age), sex: s(X.sex), date: s(X.date), ipd: s(X.ipdNo) },
@@ -15625,7 +15632,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.21", SCRIPT_WANTED = 21;
+const APP_VERSION = "14.24", SCRIPT_WANTED = 24;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15694,6 +15701,7 @@ async function loadShared(force) {
   } catch (e) { S.shared.err = e.message || String(e); }
   S.shared.busy = false;
   chkAfterList();          // 13.69
+  setTimeout(ptAhead, 800);       // 14.24
   render();
 }
 /* The OT-list approval id from a stored label or from the ticked boxes. */
@@ -16995,6 +17003,7 @@ async function loadBatch(force) {
     S.batch.list = j.cases || [];
     S.batch.at = Date.now();
     setTimeout(batchPrefetch, 400);
+    setTimeout(ptAhead, 1200);       // 14.24
     setTimeout(function () { invScanSync(false); }, 1500);       // 13.70
   } catch (e) {
     S.batch.err = /unknown action/i.test(String(e && e.message))

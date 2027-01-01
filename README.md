@@ -25,6 +25,8 @@ Back is on every screen, and the phone's or browser's own Back does the same. `B
 
 "This patient" is one row of links, the same on the report, billing, ECG and film screens (`site/patient.js`): reports, ECG, cath video, billing, utilization sheet, diagram. `apps-script/Patient.gs` (`?app=patient`, edit key needed) finds them: the number and the name must agree, and a film waiting "To check" or an ECG that fits several patients is not offered. It works for a report not saved yet. A random audit shows no report links. `index.html#case=TYPE|number|id` and `#bill=number` open a report or a bill.
 
+14.24: the matching reads the whole registry, films and ECG lists, too slow to do for each opened case. Its result is kept ready in the script cache (`patientReady_`, `patientWarm_`), renewed when films are matched and at the Cath lab PC's sign of life; the app asks ahead for the inbox and the newest registry cases (`ptAhead`), so the row is there when a report opens. A changed ECG or film link drops what was kept.
+
 In the registry sheet the patient's name links to that row's film (`nameLinks_` in Films.gs, written whenever films are matched; the cell's text does not change). The Films column still has the same link.
 
 Tests (made-up patients): `node nav/test/test_patient_gs.js`; with `NODE_PATH=$(npm root -g)`: `node nav/test/test_back.js`, `node nav/test/test_patient_page.js` (`ONLY=phone`, `computer` or `keys` for a part).
