@@ -52,6 +52,9 @@ var FILMS = (function () {
     if (i) {
       var n = function (x) { return Math.max(-1, Math.min(999999, Number(x) || 0)); };
       p.i = { v: n(i.v), cases: n(i.cases), toCopy: n(i.toCopy), toSend: n(i.toSend), toList: n(i.toList), freeGB: n(i.freeGB), failed: n(i.failed), drive: /^(ok|full|absent)$/.test(i.drive) ? i.drive : "" };
+      var g = i.guard;                                                                 // 14.23: the disk watch and the viewer's backup
+      if (g && typeof g === "object") p.i.g = { seen: g.seen === true, bad: n(g.bad), badDrive: n(g.badDrive), badAt: str_(g.badAt, 20), stops: n(g.stops), stopAt: str_(g.stopAt, 20), spared: n(g.spared), sparedWas: n(g.sparedWas),
+        backup: g.backup === true, hrs: n(g.backupHrs), why: str_(g.backupWhy, 160), mb: n(g.backupMB) };
     }
     savePcs_(o);
     if (!p.ok) return { allowed: false, code: h.slice(0, 6) };
@@ -65,7 +68,28 @@ var FILMS = (function () {
     savePcs_(o); return { pcs: pcList_() };
   }
   function seen_(h, p) { return Math.max(p.t || 0, Number(CacheService.getScriptCache().get("FILM_SEEN_" + h.slice(0, 12))) || 0); }
-  function pcList_() { var o = pcs_(), now = Date.now(); return Object.keys(o).map(function (h) { return { code: h.slice(0, 6), pc: o[h].pc, ok: !!o[h].ok, min: Math.round((now - seen_(h, o[h])) / 60000), i: o[h].i || null }; }); }
+  function pcList_() { var o = pcs_(), now = Date.now(); return Object.keys(o).map(function (h) { var min = Math.round((now - seen_(h, o[h])) / 60000); return { code: h.slice(0, 6), pc: o[h].pc, ok: !!o[h].ok, min: min, i: o[h].i || null, warn: o[h].ok ? warn_(o[h], min, now) : [] }; }); }
+  /* 14.23: what is wrong with a PC, in words; sev 2 = act now. The backup's age counts on from the last report */
+  function warn_(p, min, now) {
+    var i = p.i || {}, g = i.g, w = [], add = function (sev, t) { w.push({ sev: sev, t: t }); }, times = function (k) { return k === 1 ? "once" : k + " times"; };
+    var on = function (t) { var d = new Date(t); return t && !isNaN(d.getTime()) ? Utilities.formatDate(d, "Asia/Kolkata", "dd/MM/yyyy HH:mm") : ""; };
+    if (min > 90) add(2, "No sign of life since " + (min < 2880 ? Math.round(min / 60) + " h" : Math.round(min / 1440) + " days") + ". Is the PC on and signed in? On it, open Check.");
+    if (i.drive === "absent") add(2, "The hard drive is not connected. Films are not being copied or backed up.");
+    if (i.drive === "full") add(2, "The hard drive is full. Films are not being copied.");
+    if (!g) return w;
+    if (g.bad > 0) add(2, "This PC's own disk had " + g.bad + (g.bad === 1 ? " error" : " errors") + " in the last 7 days" + (on(g.badAt) ? ", the last on " + on(g.badAt) : "") + ". Have the disk copied and replaced.");
+    if (g.badDrive > 0) add(2, "The hard drive with the copies had " + g.badDrive + (g.badDrive === 1 ? " error" : " errors") + " in the last 7 days. Have it checked.");
+    if (g.sparedWas >= 0 && g.spared > g.sparedWas) add(2, "Damaged blocks on this PC's own disk rose from " + g.sparedWas + " to " + g.spared + " within a week.");
+    if (g.backup) {
+      var hrs = g.hrs < 0 ? -1 : g.hrs + (now - p.t) / 3600000, why = g.why ? " Reason: " + g.why + "." : "";
+      if (hrs < 0) add(2, "The film viewer's database has not been backed up yet." + why); else if (hrs > 48) add(2, "The film viewer's last backup is " + Math.round(hrs / 24) + " days old." + why); else if (g.why) add(1, "The film viewer's last backup had a problem." + why);
+    }
+    if (g.stops > 0) add(1, "This PC stopped without a proper shutdown " + times(g.stops) + " in the last 7 days" + (on(g.stopAt) ? ", the last on " + on(g.stopAt) : "") + ". Use Start, then Shut down.");
+    if (!g.seen) add(1, "The disk's state could not be read on this PC.");
+    return w;
+  }
+  /* for the app's menu: how many things need someone at the Cath lab PC now */
+  function alerts_() { var w = []; pcList_().forEach(function (p) { p.warn.forEach(function (x) { if (x.sev > 1) w.push(x.t); }); }); return { n: w.length, warn: w }; }
   /* every 20 seconds: has someone opened an older case? Kept as light as it can be */
   function poll_(req) {
     var h = hash_(req.token), p = pcs_()[h]; if (!p || !p.ok) return { allowed: false };
@@ -261,6 +285,7 @@ var FILMS = (function () {
       var k = id_(x.k), num = function (v) { return Math.round((Number(v) || 0) * 100) / 100; }, o = have[k] || {};
       have[k] = { k: k, n: num(x.n), d: str_(x.d, 40), a: num(x.a), b: num(x.b), c: num(x.f), r: num(x.r), f: o.f || "" }; if (o.z) have[k].z = o.z; if (o.e) have[k].e = o.e;
     });
+    ks_(s.skip).forEach(function (k) { if (have[k]) { if (have[k].f) drop_(have[k].f); delete have[k]; } });            // 14.23: the smaller copy of a shoot that came in two sizes
     var runs = Object.keys(have).map(function (k) { return have[k]; }).sort(function (a, b) { return a.n - b.n; }), data = JSON.stringify(runs);
     if (data.length > 42000) throw new Error("too many runs in one case");
     var row = was ? was.slice() : HEAD.map(function () { return ""; });
@@ -306,6 +331,17 @@ var FILMS = (function () {
       ids.forEach(drop_); if (ids.length) n++;
     });
     if (n) bump_(); return n;
+  }
+  function ks_(v) { return (Array.isArray(v) ? v : v ? [v] : []).map(String); }
+  /* 14.23: smaller copies of shoots that are in the list in a larger size too: off the list, with their small videos */
+  function skip_(req) {
+    allowed_(req);
+    return alone_(function () {
+      var R = one_(id_(req.id)), at = R.at; if (at < 0) return { gone: 0 };
+      var ks = ks_(req.ks), all = runs_(R.v[at]), keep = all.filter(function (x) { return ks.indexOf(x.k) < 0; }); if (!keep.length) throw new Error("no run would be left");
+      all.forEach(function (x) { if (x.f && ks.indexOf(x.k) >= 0) drop_(x.f); });
+      put_(R, at, keep); R.sh.getRange(at + 2, C.Runs + 1).setValue(keep.length); bump_(); return { gone: all.length - keep.length };
+    });
   }
   /* a run no video could be made of; asking for the case again tries it again */
   function fail_(req) {
@@ -454,7 +490,7 @@ var FILMS = (function () {
   function handle(e) {
     var req = {}; try { req = JSON.parse(e.postData.contents) || {}; } catch (err) { return out({ ok: false, error: "bad request" }); }
     try {
-      var a = String(req.action || ""), pc = { filmPing: ping_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmVideos: videos_, filmFail: fail_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_ };
+      var a = String(req.action || ""), pc = { filmPing: ping_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmVideos: videos_, filmFail: fail_, filmSkip: skip_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_, filmAlerts: alerts_ };
       if (Object.prototype.hasOwnProperty.call(pc, a)) return out(Object.assign({ ok: true }, pc[a](req)));
       if (!editAllowed(req.key)) return out({ ok: false, error: "needs the edit key" });
       if (Object.prototype.hasOwnProperty.call(page, a)) return out(Object.assign({ ok: true }, page[a](req)));

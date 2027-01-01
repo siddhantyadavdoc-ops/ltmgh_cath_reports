@@ -15625,7 +15625,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.21", SCRIPT_WANTED = 21;
+const APP_VERSION = "14.23", SCRIPT_WANTED = 23;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -17344,7 +17344,7 @@ function navItems() {
   // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "Upload", href: "ecg.html?upload=1", same: true });   // 13.87
-  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "film", t: "Cath lab films", s: "Films", href: "films.html", same: true });   // 14.17
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "film", t: "Cath lab films", s: "Films", href: "films.html", same: true, n: S.filmWarn || 0, red: true });   // 14.17; 14.23: how many things are wrong at the Cath lab PC
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
@@ -17362,13 +17362,15 @@ async function ecgAuto(force) {
   ECGAUTO.busy = true; ECGAUTO.at = Date.now();
   try {
     const u = S.cfg.sheetUrl + (S.cfg.sheetUrl.indexOf("?") >= 0 ? "&" : "?") + "app=ecg";
-    const call = async function (action) {
+    const call = async function (action, app) {
       const ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 30000);
       try {
-        const j = JSON.parse(await (await fetch(u, { method: "POST", body: JSON.stringify({ action: action, key: S.cfg.editKey }), signal: ctrl.signal })).text());
+        const j = JSON.parse(await (await fetch(app ? u.replace(/app=ecg$/, "app=" + app) : u, { method: "POST", body: JSON.stringify({ action: action, key: S.cfg.editKey }), signal: ctrl.signal })).text());
         return j && j.ok ? j : null;
       } finally { clearTimeout(t); }
     };
+    const fw = await call("filmAlerts", "films").catch(function () { return null; });            // 14.23: disk, backup or hard drive trouble at the Cath lab PC
+    if (fw) { S.filmWarn = fw.n || 0; navPaint(); }
     await call("ecgRematch");
     const sm = await call("ecgSummary");
     if (sm) { S.ecgN = sm.ambiguous || 0; S.ecgWaiting = sm.waiting || 0; S.ecgTotal = sm.total || 0; navPaint(); }
@@ -17397,7 +17399,7 @@ function navTime(at) {
 function navHtml() {
   const items = navItems();
   const one = function (x, cls, label) {
-    const badge = x.n ? `<span class="nb">${x.n}</span>` : "";
+    const badge = x.n ? `<span class="nb"${x.red ? ` style="background:#b42318;color:#fff" title="Needs attention at the Cath lab PC"` : ""}>${x.n}</span>` : "";
     // 13.74: the echo pages open in this tab (same app, same settings)
     if (x.href && x.same) return `<a class="${cls}" href="${esc2(x.href)}">${navSvg(x.k)}<span>${esc2(label)}</span>${badge}</a>`;
     if (x.href) return `<a class="${cls}" href="${esc2(x.href)}" target="_blank" rel="noopener">${navSvg(x.k)}<span>${esc2(label)}</span>${cls === "navi" ? `<span class="nx">${navSvg("ext", 14)}</span>` : ""}</a>`;
@@ -17411,7 +17413,7 @@ function navHtml() {
   return bkBtn("navi navpc") + `<div class="navbrand"><b>CAG · PTCA Scanner</b><span>Cardiology · LTMGH, Sion</span></div>` +
     items.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
     main.map(function (x) { return one(x, "navph", x.s); }).join("") +
-    `<button type="button" class="navph${moreOn || S.navMore ? " on" : ""}" aria-expanded="${!!S.navMore}" onclick="navToggleMore(event)">${navSvg("more")}<span>More</span></button>` +
+    `<button type="button" class="navph${moreOn || S.navMore ? " on" : ""}" aria-expanded="${!!S.navMore}" onclick="navToggleMore(event)">${navSvg("more")}<span>More</span>${S.filmWarn && !S.navMore ? `<span class="nb" style="background:#b42318;color:#fff" title="Needs attention at the Cath lab PC">!</span>` : ""}</button>` +
     (S.navMore ? `<div class="navmore">${rest.map(function (x) { return one(x, "navi", x.t); }).join("")}</div>` : "");
 }
 function navPaint() {
