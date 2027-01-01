@@ -256,7 +256,12 @@ function ReadCase($s) {
     $k = [FilmTool]::Id((Tag $d "00080018"))
     if ($st[$uid].files.ContainsKey($k)) { continue }
     $st[$uid].files[$k] = $f.FullName
-    [void]$st[$uid].runs.Add(@{ k = $k; n = [int](Num (Tag $d "00200011")); t = (Tag $d "00080033"); d = (Tag $d "0008103e"); a = [math]::Round((Num (Tag $d "00181510"))); b = [math]::Round((Num (Tag $d "00181511"))); f = $frames; r = [math]::Round($fps, 2) })
+    [void]$st[$uid].runs.Add(@{ k = $k; n = [int](Num (Tag $d "00200011")); t = (Tag $d "00080033"); d = (Tag $d "0008103e"); same = "$(Tag $d '0020000e')|$(Tag $d '00200013')|$frames"; size = (Num (Tag $d "00280010")) * (Num (Tag $d "00280011")); a = [math]::Round((Num (Tag $d "00181510"))); b = [math]::Round((Num (Tag $d "00181511"))); f = $frames; r = [math]::Round($fps, 2) })
+  }
+  # some cases come with every shoot in two sizes (1024 and 512): the same shoot, so only the larger one is shown. Both files are copied to the hard drive
+  foreach ($c in $st.Values) {
+    $big = @{}; foreach ($x in $c.runs) { if ($x.same -match '^[^|]+\|[^|]+\|' -and (-not $big.ContainsKey($x.same) -or $x.size -gt $big[$x.same])) { $big[$x.same] = $x.size } }
+    $c.skip = @($c.runs | Where-Object { $big.ContainsKey($_.same) -and $_.size -lt $big[$_.same] } | ForEach-Object { $_.k })
   }
   return @($st.Values)
 }
@@ -275,6 +280,7 @@ function SendRuns($cfg, $item) {
     if (-not @($left | Where-Object { -not $c.files.ContainsKey($_) }).Count) { break }       # every run that is asked for is here
   }
   if (-not $c) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = $left; why = $(if ($why) { "The film cannot be read: $why" } elseif (FindDrive $cfg) { "The film was not found on the PC or its hard drive" } else { "The film is not on the PC, and its hard drive is not connected" }) }); Log "Not found: $($item.folder)"; return $false }
+  $small = @($left | Where-Object { $c.skip -contains $_ }); if ($small.Count) { [void](Call $cfg "filmSkip" @{ id = $item.id; ks = $small }); $left = @($left | Where-Object { $small -notcontains $_ }); Log "Listed twice, only the larger copy is sent: $($item.folder) ($($small.Count) runs)" }
   # the first run of an opened case goes alone, so that it plays at once; then 3, then 6 at a time, which is much quicker for the whole case
   $box = New-Object Collections.ArrayList; $held = 0L; $size = $(if ($item.asked) { 1 } else { 6 }); $net = 0.0; $goog = 0.0; $i = 0
   foreach ($k in $left) {
@@ -328,7 +334,7 @@ function ListCases($cfg, $state, $cases) {
     $out = New-Object Collections.ArrayList; $names = @()
     foreach ($s in $cases[$i..([math]::Min($i + 19, $cases.Count - 1))]) {
       $e = Entry $state $s.name; $cp = $e.copied -eq $s.mark
-      try { foreach ($c in (ReadCase $s)) { $c.Remove("files"); $c.runs = @($c.runs | Sort-Object { $_.n }, { $_.t }); $c.mb = [math]::Round($s.bytes / 1MB, 1); $c.copied = $cp; [void]$out.Add($c) } }
+      try { foreach ($c in (ReadCase $s)) { $c.Remove("files"); $c.runs = @($c.runs | Where-Object { $c.skip -notcontains $_.k } | ForEach-Object { $_.Remove("same"); $_.Remove("size"); $_ } | Sort-Object { $_.n }, { $_.t }); $c.mb = [math]::Round($s.bytes / 1MB, 1); $c.copied = $cp; [void]$out.Add($c) } }
       catch { Log "Not listed: $($s.name): $($_.Exception.Message)" }
       $names += , @($e, "$($s.mark)|$cp"); Tend
     }
@@ -473,7 +479,7 @@ function Pass($cfg, $state) {
 }
 function SaveState($state) { SaveText $StateFile (ConvertTo-Json $state -Depth 4 -Compress) }
 function Running() { try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id; if ($p.ProcessName -match "powershell|pwsh") { return $p } } catch {}; return $null }
-function StartIt() { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Dir 'FilmKeeper.ps1')`"" -WindowStyle Hidden }
+function StartIt() { if ($Home2) { return }; Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Dir 'FilmKeeper.ps1')`"" -WindowStyle Hidden }
 function Shortcut() { return (Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Film keeper.lnk") }
 
 if ($Remove) {
