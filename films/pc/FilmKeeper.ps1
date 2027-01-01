@@ -14,7 +14,7 @@
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
 param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$Backup, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 6
+$Version = 7
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"; $GuardFile = Join-Path $Dir "guard.json"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
@@ -174,7 +174,7 @@ function SaveText([string]$file, [string]$text) { $tmp = $file + ".new"; [IO.Fil
 function Call($cfg, [string]$action, $more) {
   $b = @{ action = $action; token = $cfg.plain; pc = $cfg.pc }
   foreach ($k in $more.Keys) { $b[$k] = $more[$k] }
-  $r = Invoke-WebRequest -Uri ($cfg.url + "?app=films") -Method Post -Body $Utf8.GetBytes((ConvertTo-Json $b -Depth 8 -Compress)) -ContentType "text/plain; charset=utf-8" -UseBasicParsing -TimeoutSec 300
+  $r = Invoke-WebRequest -Uri ($cfg.url + "?app=films") -Method Post -Body $Utf8.GetBytes((ConvertTo-Json $b -Depth 8 -Compress)) -ContentType "text/plain; charset=utf-8" -UseBasicParsing -TimeoutSec $(if ($action -eq "filmPoll") { 45 } elseif ($action -eq "filmPing") { 90 } else { 300 })
   $t = $r.Content; if ($t -is [byte[]]) { $t = $Utf8.GetString($t) }
   try { $a = ConvertFrom-Json $t } catch { throw "the registry did not answer properly" }
   if (-not $a.ok) { throw "the registry said: $($a.error)" }
@@ -331,7 +331,7 @@ function Serve($cfg, [bool]$all) {
 function Tend() {
   $cfg = $script:Cfg; if (-not $cfg -or $cfg.copyOnly -or $script:Busy) { return }
   $script:Busy = $true
-  try { if (Asked $cfg) { Serve $cfg $false } } catch { if ($script:Net -eq 0) { Log "Could not look for opened cases: $($_.Exception.Message)" }; $script:Net++; $script:Q = ""; $script:Polled = (Get-Date).AddSeconds(40) } finally { $script:Busy = $false }
+  try { if (Asked $cfg) { Serve $cfg $false } } catch { if ($script:Net -eq 0) { Log "Could not look for opened cases: $($_.Exception.Message)" }; $script:Net++; $script:Q = ""; $script:Polled = (Get-Date).AddSeconds([math]::Min(300, 40 * $script:Net)) } finally { $script:Busy = $false }
 }
 function ListCases($cfg, $state, $cases) {
   for ($i = 0; $i -lt $cases.Count -and $i -lt 100; $i += 20) {
@@ -466,20 +466,20 @@ function Pass($cfg, $state) {
   $ready = @($all | Where-Object { $age = ($now - $_.newest).TotalMinutes; $age -ge $cfg.quiet -and ($age -gt 60 -or (AllClosed $_)) })
   $receiving = $all.Count -and ($now - $all[0].newest).TotalSeconds -lt [math]::Min(20, 60 * $cfg.quiet)   # films come in bursts of a few seconds
   $toCopy = @($ready | Where-Object { (Entry $state $_.name).copied -ne $_.mark })
+  # first of all the new cases go to the hard drive: nothing the registry does, or does not, may hold that up. A long copy pauses every 5 minutes for the rest
+  $can = $drive -and -not $full; $more = $false
+  if ($can -and -not $receiving) { $more = CopyCases $cfg $state $toCopy $drive ([bool]$script:Talk); $toCopy = @($ready | Where-Object { (Entry $state $_.name).copied -ne $_.mark }); $free = FreeGB $drive }
   $toList = @($ready | Where-Object { $e = Entry $state $_.name; $e.listed -ne "$($_.mark)|$($e.copied -eq $_.mark)" })
   $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving; guard = (GuardInfo $cfg) }
   $a = @{ allowed = $true }
   if ($cfg.url) { try { $a = Call $cfg "filmPing" @{ info = $info } } catch { if ($script:Net -eq 0) { Log "The registry cannot be reached; copying goes on: $($_.Exception.Message)" }; $script:Net++; $a = @{ allowed = $true; away = $true } } }
   if (-not $a.allowed) { $script:Waiting = "allow"; Log "Waiting to be allowed in the app: Films page, code $($a.code)" }
-  $talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
+  $talk = $script:Talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
   if ($talk) { $script:Net = 0; Serve $cfg $false }                          # someone may be waiting
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
-  $can = $drive -and -not $full; $few = $toCopy.Count -le 3
-  if ($can -and $few) { [void](CopyCases $cfg $state $toCopy $drive $talk) }   # a new case: first safe on the hard drive (half a minute), then into the app
-  if ($talk) { ListCases $cfg $state $toList; Serve $cfg $true }
-  if ($can -and -not $few) { if (CopyCases $cfg $state $toCopy $drive $talk) { return $true } }
+  if ($talk) { ListCases $cfg $state $toList; if (-not $more) { Serve $cfg $true } }      # videos nobody asked for wait until all is copied
   if ($a.away) { throw "the registry cannot be reached" }
-  return ($talk -and $toList.Count -gt 100)
+  return ($more -or ($talk -and $toList.Count -gt 100))
 }
 function SaveState($state) { SaveText $StateFile (ConvertTo-Json $state -Depth 4 -Compress) }
 function Running() { try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id; if ($p.ProcessName -match "powershell|pwsh") { return $p } } catch {}; return $null }
@@ -563,7 +563,7 @@ while ($true) {
   $seen = [FilmTool]::Seen(); if (([datetime]::UtcNow.Ticks - $seen) / 600000000 -ge $cfg.quiet) { $handled = $seen }
   $wait = 300; $script:Waiting = ""; $began = [datetime]::UtcNow
   try { if (Pass $cfg $state) { $wait = 2 } elseif ($script:Waiting) { $wait = 60 }; if ($last) { Log "Working again"; $last = "" } }
-  catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 600 }
+  catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 300 }
   try { Nightly $cfg $false } catch { Log "The film viewer was NOT backed up: $($_.Exception.Message)" }
   # between passes: look for opened cases every 20 seconds
   $until = (Get-Date).AddSeconds($wait)

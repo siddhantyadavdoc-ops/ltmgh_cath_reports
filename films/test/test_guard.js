@@ -11,7 +11,7 @@ Object.assign(G.Utilities, { DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 
 const post = (action, p, key) => JSON.parse(G.doPost({ parameter: { app: "films" }, postData: { contents: JSON.stringify(Object.assign({ action, key: key === undefined ? "edit" : key }, p || {})) } }).getContent());
 
 /* what the app says for what a PC reports */
-{ const T = "a".repeat(64), base = { v: 6, cases: 3, drive: "ok", freeGB: 900 }, good = { seen: true, bad: 0, badDrive: 0, stops: 0, spared: 32, sparedWas: 32, backup: true, backupHrs: 5, backupWhy: "", backupMB: 110 };
+{ const T = "a".repeat(64), base = { v: 7, cases: 3, drive: "ok", freeGB: 900 }, good = { seen: true, bad: 0, badDrive: 0, stops: 0, spared: 32, sparedWas: 32, backup: true, backupHrs: 5, backupWhy: "", backupMB: 110 };
   const code = post("filmPing", { token: T, pc: "CATH" }).code, say = (g, i) => { post("filmPing", { token: T, info: Object.assign({}, base, i, g === null ? {} : { guard: Object.assign({}, good, g) }) }); const p = post("filmList").pcs[0]; return { t: p.warn.map((x) => x.sev + x.t).join("|"), n: post("filmAlerts").n }; };
   ok(post("filmAlerts").n === 0, "a PC not allowed raises nothing"); post("filmPc", { code, allow: true });
   let s = say({}); ok(s.t === "" && s.n === 0, "all well: silence", s); s = say(null); ok(s.t === "", "the program before this one reports no disk: silence", s);

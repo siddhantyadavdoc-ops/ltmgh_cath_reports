@@ -206,7 +206,7 @@ function items() {
 }
 let more = false, last = {};
 function paint(o) {
-  last = o = o || {}; const L = items(), on = L.length > 0; document.body.classList.toggle("hasnav", on);
+  last = o = o || {}; const L = document.documentElement.classList.contains("inpop") ? [] : items(), on = L.length > 0; document.body.classList.toggle("hasnav", on);
   const get = (id, tag) => { let e = document.getElementById(id); if (!e && on) { e = document.createElement(tag); e.id = id; } return e; }, el = get("appnav", "nav"), sb = get("subnav", "nav");
   if (!on) { if (el) el.remove(); if (sb) sb.remove(); return; }
   if (!el.parentNode) { el.setAttribute("aria-label", "Pages"); document.body.appendChild(el); } if (!sb.parentNode) { sb.setAttribute("aria-label", "This page"); document.body.prepend(sb); }

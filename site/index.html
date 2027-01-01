@@ -15583,7 +15583,6 @@ async function wcViewText(id) {
 function ptSlot(id, q, o) {
   if (typeof PATIENT === "undefined" || !S.cfg.sheetUrl || !String(S.cfg.editKey || "").trim() || String(q.name || "").trim().length < 3) return "";
   setTimeout(function () { const el = document.getElementById(id); if (el) PATIENT.fill(id, S.cfg, q, o); }, 0);
-  o = Object.assign({ tab: true }, o);
   return PATIENT.slot(id, q, o);
 }
 /* 14.24: asked ahead for the cases in the inbox and the newest in the registry, so the row is there when a report opens */
@@ -15593,11 +15592,27 @@ function ptAhead() {
   PATIENT.ahead(S.cfg, ((S.batch && S.batch.list) || []).filter(function (c) { return c.status !== "saved" && c.status !== "removed"; }).slice(0, 80).map(function (c) { return q(c, c.type === "PTCA" ? "PTCA" : "CAG"); })
     .concat((S.shared.cases || []).slice(0, 120).map(function (c) { return q(c, regTypeOf(c)); })));
 }
-function ptRow(X, type) {
-  const s = function (v) { return String(v == null ? "" : v).trim(); };
-  return ptSlot("ptCase", { type: type, cagNo: s(X.cagNo), ptcaNo: s(X.ptcaNo), name: s(X.name), age: s(X.age), sex: s(X.sex), date: s(X.date), ipd: s(X.ipdNo) },
-    { no: type + " " + s(type === "PTCA" ? X.ptcaNo || X.cagNo : X.cagNo), bill: techOn(), reports: !auditOn() });
+function ptQ(X, type) {
+  const s = function (v) { return String(v == null ? "" : v).trim(); }, o = S.edit && S.edit.source === "shared" && S.edit.sheetOrig;
+  const q = { type: type, cagNo: s(X.cagNo), ptcaNo: s(X.ptcaNo), name: s(X.name), age: s(X.age), sex: s(X.sex), date: s(X.date), ipd: s(X.ipdNo) };
+  if (o && o.id && o.type === type) q.id = o.id;      // 14.28: the saved row being corrected
+  return q;
 }
+function ptRow(X, type) {
+  const q = ptQ(X, type);
+  return ptSlot("ptCase", q, { no: type + " " + (type === "PTCA" ? q.ptcaNo || q.cagNo : q.cagNo), bill: techOn(), reports: !auditOn() });
+}
+/* 14.28: a number, name or date corrected on the page looks the ECG and film up again at once, before it is saved */
+let ptLater = 0;
+function ptTyped(e) {
+  if (!(S.step === "review" || S.step === "ptcaReview") || !e.target || (e.target.closest && e.target.closest(".ptlinks"))) return;
+  clearTimeout(ptLater); ptLater = setTimeout(function () {
+    const el = document.getElementById("ptCase"), t = S.step === "ptcaReview" ? "PTCA" : "CAG", X = t === "PTCA" ? S.P : S.D; if (!X) return;
+    if (!el || el.dataset.q === JSON.stringify(ptQ(X, t)) || el.contains(document.activeElement)) return;
+    const h = ptRow(X, t); if (h) el.outerHTML = h;
+  }, 1000);
+}
+document.addEventListener("input", ptTyped); document.addEventListener("change", ptTyped);
 /* index.html#case=PTCA|9101AP501|PTCA 2026!12 and #bill=9101AP501, from the ECG and film pages. The number finds the case; the row only when it has none */
 async function openLinked(l) {
   if (l.view) { navGo(l.view); return; }
@@ -15614,12 +15629,12 @@ function renderList(id, html) { const el = document.getElementById(id); if (el) 
 /* 13.84: the case's ECG graphs (ecg.html redraws them from the stored samples); shown once the registry has matched an ECG to the case */
 function ecgLink(c) {
   if (!c || !c.ecg || !/^https:\/\//.test(String(c.ecg))) return "";
-  return `<a class="b" href="ecg.html?case=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">ECG</a>`;
+  return `<a class="b" href="ecg.html?case=${encodeURIComponent(c.id)}" data-pop="ECG">ECG</a>`;
 }
 /* 14.17: the case's angiography films (films.html); the link names the film, so it stays right when registry rows move */
 function filmsLink(c) {
   const m = /^https:\/\/[^?]+\?film=([0-9a-f]{20})$/.exec(String((c && c.films) || ""));
-  return m && S.cfg.editKey ? `<a class="b" href="films.html?film=${m[1]}" target="_blank" rel="noopener">Cath video</a>` : "";
+  return m && S.cfg.editKey ? `<a class="b" href="films.html?film=${m[1]}" data-pop="Cath video">Cath video</a>` : "";
 }
 /* the stored 1200 px diagram, opened from its Drive link */
 function diagramLink(url) {
@@ -15652,7 +15667,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.27", SCRIPT_WANTED = 27;
+const APP_VERSION = "14.28", SCRIPT_WANTED = 28;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15691,6 +15706,7 @@ async function sheetApi(action, payload, ms) {
     throw new Error("The shared sheet answered with something other than data \u2014 its script may need updating to the version that ships with this app (see Settings).");
   }
   if (!j || j.ok !== true) throw new Error((j && j.error) || "the shared sheet refused the request");
+  if (/^(append|remove)$/.test(action) && typeof PATIENT !== "undefined") PATIENT.stale();   // 14.28: a saved or corrected report: its ECG and film are looked up anew
   return j;
 }
 /* 13.65: the last answer of each big read is kept on the device and shown at once
@@ -17198,6 +17214,7 @@ function viewBatch() {
    technicians' phone (their key, no edit key) keeps its own page. */
 function navOn() {
   if (!S.cfg.sheetUrl) return false;
+  if (typeof PATIENT !== "undefined" && PATIENT.IN_POP) return false;   // 14.28: a report in a pop-up
   if (techOn() && !String(S.cfg.editKey || "").trim()) return false;
   return true;
 }
@@ -20147,7 +20164,7 @@ function billCaseHtml() {
   // the case page: what was actually used (blue) and what is billed to the patient (amber); a stent is on both
   h += `<div class="billcasetop"><div><b>${esc2(c.patient || "Patient ?")}</b><span>${esc2([c.ptcaNo, billDateShort(c.date)].filter(Boolean).join(" · "))}</span></div>${B.canBill && !(B.del && B.del.key === c.key) ? `<button class="b small danger-o" onclick="billDelAsk('${esc2(c.key)}')">Delete case…</button>` : ""}</div>`;
   if (B.canBill) h += billDelHtml(c);
-  h += ptSlot("ptBill", { type: "PTCA", ptcaNo: c.ptcaNo, name: c.patient, date: c.date }, {});   // 14.21
+  h += ptSlot("ptBill", { type: "PTCA", ptcaNo: c.ptcaNo, name: c.patient, date: c.date }, { near: false });   // 14.21
   if (B.canBill) h += `<div class="billcasewrap"><div class="billcasemain">`;
   h += `<div class="billcols"><section class="billpanel used"><div class="billpanelhd"><b>Actually used</b><span>what went into the patient</span></div>`;
   h += billMaterialsHtml(c, devs);
@@ -23112,6 +23129,7 @@ window.addEventListener("popstate", function (e) {
 document.addEventListener("input", function () { if (BK.on && !BK.hold && !BK.wait) BK.cur = bkKeep(); });
 /* the first page: where the person was, when they come back from another page; otherwise the usual one */
 function bkStart(usual) {
+  if (typeof PATIENT !== "undefined" && PATIENT.IN_POP) { usual(); return; }   // 14.28: in a pop-up Back closes the pop-up
   const st = history.state, nav = ((performance.getEntriesByType ? performance.getEntriesByType("navigation") : []) || [])[0];
   try { history.scrollRestoration = "manual"; } catch (e) {}
   BK.on = true;
@@ -23189,6 +23207,7 @@ async function bkGo(w, m) {
   else { S.step = w.go; render(); }
 }
 function bkLeaveOk() { return rvLeaveOk(); }
+window.PT_LEAVE = rvLeaveOk;                                          // 14.28: asked before the pop-up this page is in closes
 function bkHome() { goHome(); }
 function bkHomeKey() { return techOn() && !String(S.cfg.editKey || "").trim() ? "tech:billing:case:" : S.cfg.sheetUrl ? "batch" : "capture"; }
 /* the phone's Back closes what lies over the page first */

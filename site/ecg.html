@@ -199,7 +199,7 @@ html.dark #viewer canvas{background:#fff!important}
 <script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.27";
+const APP_VERSION = "14.28";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -895,10 +895,13 @@ function showEcgs(rows, first, title) {
   $("viewer").style.display = "block";
   $("vTitle").textContent = title || "ECG";
   $("vTabs").innerHTML = rows.length > 1 ? rows.map((r, i) => '<button class="alt small" data-s="' + esc(r.sha1) + '">' + esc(String(r.recorded || ("ECG " + (i + 1))).slice(0, 16)) + "</button>").join("") : "";
-  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => showWave(b.dataset.s); });
+  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => { showWave(b.dataset.s); ptFor(b.dataset.s); }; });
   // 14.21: the same patient's reports, cath video and billing
-  if (S.url && S.key && window.PATIENT) { const q = { ecg: first || rows[0].sha1 }, cfg = { sheetUrl: S.url, editKey: S.key }, o = { ecg: true, bill: !!S.tech };
-    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o).then((r) => { if (r && !r.cases.length && $("ptEcg") && $("ptEcg").dataset.q === JSON.stringify(q)) $("ptEcg").hidden = true; }); }
+  const ptFor = (sha) => { if (!(S.url && S.key && window.PATIENT)) return;
+    let by = ""; try { by = String((JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}).userName || ""); } catch (e) {}
+    const q = { ecg: sha }, cfg = { sheetUrl: S.url, editKey: S.key, by }, o = { ecg: true, bill: !!S.tech };
+    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o); };   // 14.28: an ECG of no case yet shows the closest reports
+  ptFor(first || rows[0].sha1);
   showWave(first || rows[0].sha1);
   try { $("viewer").style.scrollMarginTop = document.querySelector("header").offsetHeight + 8 + "px"; $("viewer").scrollIntoView(); } catch (e) {}
 }
