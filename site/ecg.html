@@ -52,7 +52,7 @@ button.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}button.c
 /* search */
 .search{display:grid;grid-template-columns:minmax(160px,1.4fr) auto auto minmax(150px,1fr) minmax(140px,.9fr) auto auto;gap:8px;align-items:center;margin-bottom:10px}
 .search label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--steel)}
-@media (max-width:900px){.search{grid-template-columns:1fr 1fr}.search #sq{grid-column:1/-1}}
+@media (max-width:900px){.search{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.search label input{flex:1;width:0}.search button{width:100%}.search #sq{grid-column:1/-1}}
 .listbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .listbar .l,.listbar .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .seg{display:inline-flex;border:1px solid var(--hair);border-radius:9px;overflow:hidden;background:var(--paper)}
@@ -107,7 +107,15 @@ details.card>.in>*:first-child{margin-top:14px}
 h4{font-size:13px;margin:16px 0 6px}
 pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;padding:9px 11px;font-size:12px;max-height:200px;overflow:auto;margin:0;white-space:pre-wrap}
 #upPanel{margin:12px 0 4px;padding:12px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--panel)}
+html.dark{--bg:#16181d;--paper:#1c1f25;--hair2:#2b303a;--amber:#f0c36a;--amberSoft:#3a3018;--blue:#8ab4ff;--blueSoft:#1f2a40;--liveSoft:#173227;--shadow:none}
+html.dark header{background:rgba(22,24,29,.96)!important}
+@media (min-width:1000px) and (max-width:1300px){body.hasnav .search{grid-template-columns:repeat(4,minmax(0,1fr))}body.hasnav .search label input{flex:1;width:0}}
+html.dark button.alt,html.dark .seg button:not(.on),html.dark button.chip:not(.on){background:transparent;color:var(--slate);border-color:var(--hair)}
+html.dark button.alt:hover{background:var(--panel)}
+html.dark #viewer canvas{background:#fff!important}
+@media (max-width:999px){body.hasnav #app{padding-bottom:24px}}
 </style>
+<script src="nav.js"></script>
 </head>
 <body>
 <div id="app">
@@ -191,7 +199,7 @@ pre{background:var(--panel);border:1px solid var(--hair);border-radius:9px;paddi
 <script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.21";
+const APP_VERSION = "14.28";
 const LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL and edit key (same browser, same site)
 const LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"];
 const $ = (id) => document.getElementById(id);
@@ -209,7 +217,7 @@ function loadCfg() {
 $("saveCfg").onclick = () => {
   S.url = $("url").value.trim(); S.key = $("key").value.trim();
   try { const c = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; c.sheetUrl = S.url; c.editKey = S.key; localStorage.setItem(LS_CATH, JSON.stringify(c)); } catch (e) {}
-  $("cfgState").textContent = "saved"; refresh();
+  $("cfgState").textContent = "saved"; refresh(); if (window.NAV) NAV.paint({ on: "ecg", v: APP_VERSION });
 };
 function log(msg) { const p = $("log"); p.style.display = "block"; p.textContent += msg + "\n"; p.scrollTop = p.scrollHeight; }
 
@@ -887,10 +895,13 @@ function showEcgs(rows, first, title) {
   $("viewer").style.display = "block";
   $("vTitle").textContent = title || "ECG";
   $("vTabs").innerHTML = rows.length > 1 ? rows.map((r, i) => '<button class="alt small" data-s="' + esc(r.sha1) + '">' + esc(String(r.recorded || ("ECG " + (i + 1))).slice(0, 16)) + "</button>").join("") : "";
-  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => showWave(b.dataset.s); });
+  $("vTabs").querySelectorAll("button").forEach((b) => { b.onclick = () => { showWave(b.dataset.s); ptFor(b.dataset.s); }; });
   // 14.21: the same patient's reports, cath video and billing
-  if (S.url && S.key && window.PATIENT) { const q = { ecg: first || rows[0].sha1 }, cfg = { sheetUrl: S.url, editKey: S.key }, o = { ecg: true, bill: !!S.tech };
-    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o).then((r) => { if (r && !r.cases.length && $("ptEcg") && $("ptEcg").dataset.q === JSON.stringify(q)) $("ptEcg").hidden = true; }); }
+  const ptFor = (sha) => { if (!(S.url && S.key && window.PATIENT)) return;
+    let by = ""; try { by = String((JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}).userName || ""); } catch (e) {}
+    const q = { ecg: sha }, cfg = { sheetUrl: S.url, editKey: S.key, by }, o = { ecg: true, bill: !!S.tech };
+    $("vPt").innerHTML = PATIENT.slot("ptEcg", q, o); PATIENT.fill("ptEcg", cfg, q, o); };   // 14.28: an ECG of no case yet shows the closest reports
+  ptFor(first || rows[0].sha1);
   showWave(first || rows[0].sha1);
   try { $("viewer").style.scrollMarginTop = document.querySelector("header").offsetHeight + 8 + "px"; $("viewer").scrollIntoView(); } catch (e) {}
 }
@@ -989,7 +1000,8 @@ async function openFromAddress() {
 
 $("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else if (history.length > 1) history.back(); else location.href = "index.html"; };   // 14.21
 pageAlert(); setTimeout(checkPc, 300);
-loadCfg(); offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
+loadCfg(); if (window.NAV) NAV.paint({ on: new URLSearchParams(location.search).get("upload") ? "up" : "ecg", v: APP_VERSION });   // 14.25
+offlineRestore().then(() => { refresh(); openFromAddress(); }, () => { refresh(); openFromAddress(); });
 if (new URLSearchParams(location.search).get("upload")) setTimeout(() => uploadNow(false), 600);
 window.__ecg = { stLevels, pairUp, APP_VERSION, drawEcg };
 </script>

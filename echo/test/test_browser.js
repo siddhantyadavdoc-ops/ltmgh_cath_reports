@@ -196,7 +196,7 @@ const readings = [
   ok(m.sw <= m.w + 1, "nothing is wider than the phone's screen (no sideways scrolling)", m);
   await shot("7-review-phone", { fullPage: false });
   await shot("7b-review-phone-full");
-  await page.locator("#appnav .navph").filter({ hasText: "Echo" }).first().click();
+  await page.locator("#subnav button").filter({ hasText: "Echo inbox" }).first().click();
   await waitFor("S.step === 'home' && !S.home.busy");
   const mh = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: window.innerWidth }));
   ok(mh.sw <= mh.w + 1, "the front screen fits a phone", mh);
@@ -239,7 +239,7 @@ assert n == 1, n
   await button("Save only").click();
   await waitFor("S.cur.saved && !S.cur.saving && !S.cur.word");
   eq(sim.table("Echo 2026").filter((r) => r["Echo No"] === "E-111126-001").map((r) => r["Study done by"] + "|" + r.Edits), ["Dr Mehta / Dr Rao|1"], "the registry follows the Word file");
-  await button("← Back").click();
+  await page.locator(".bkbtn:visible").first().click();
   await waitFor("S.step === 'reports' && S.reg.list && !S.reg.busy");
   await page.locator("#dayDate").fill("2026-11-11");
   [download] = await Promise.all([page.waitForEvent("download"), button("Download the day’s Word file").click()]);

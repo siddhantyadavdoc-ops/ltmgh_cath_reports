@@ -90,7 +90,8 @@ function billGet_() {
   }
   var cd = caseDevGet_();
   return { requests: reqs, vendors: vendorsAll_().map(function (v) { return { name: v.name, phone: v.phone, brands: v.brands }; }), log: log,
-    caseDevices: cd.caseDevices, learned: cd.learned, checks: billChecksGet_(), removedCases: billRemovedGet_() };
+    caseDevices: cd.caseDevices, learned: cd.learned, checks: billChecksGet_(), removedCases: billRemovedGet_(),
+    prices: priceAll_(), approvals: apprAll_(), adjust: adjGet_() };
 }
 
 /* 14.06: a whole case deleted from billing (a patient added by mistake, a duplicate).
@@ -354,6 +355,10 @@ function billSave_(req) {
       said = billCheckOp_(op, by, rows, find);
       break;
     }
+    case "priceSet": case "approvalSet": case "adjAdd": case "adjTo": case "adjRemove": {
+      said = billMoneyOp_(op, by, rows, find);
+      break;
+    }
     default:
       throw new Error("unknown change " + op.op);
   }
@@ -599,4 +604,109 @@ function billCheckFile_(req) {
   var f = DriveApp.getFileById(fid), b = f.getBlob();
   if (b.getBytes().length > 12 * 1024 * 1024) throw new Error("the kept file is too large to show here — open it in Drive");
   return { mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()), name: f.getName() };
+}
+
+
+/* 14.22 (1 Jan 2027, Dr Yadav): money on the bill.
+   - "Material prices": one price per brand of each kind — every size of a balloon or stent brand costs the same.
+   - "Case approvals": the amount approved for a case (PM-JAY); the department gets 70% of it, and what is
+     billed to the patient should stay within that.
+   - "To adjust": a material that did not fit in its own patient's bill (over the 70%), waiting to be billed
+     to another patient with room in the bill; "Add to this case" bills it there and closes it. Kept for ever. */
+var PRICE_TAB = "Material prices", APPR_TAB = "Case approvals", ADJ_TAB = "To adjust";
+var PRICE_HEAD = ["Key", "Kind", "Brand", "Price (Rs)", "Updated", "By"];
+var APPR_HEAD = ["Case key", "Patient", "Case no", "Case date", "Approved (Rs)", "Updated", "By"];
+var ADJ_HEAD = ["Id", "Created", "By", "Status", "Kind", "Brand", "Size", "Qty", "Item id", "From patient", "From case", "From date", "Price (Rs)",
+  "From request", "From device", "To patient", "To case", "To request", "Adjusted", "Adjusted by", "Note"];
+var ADJ_KEYS_ = ["id", "created", "by", "status", "kind", "brand", "size", "qty", "item", "fromPatient", "fromCase", "fromDate", "price",
+  "fromReq", "fromDev", "toPatient", "toCase", "toReq", "adjusted", "adjustedBy", "note"];
+function priceKey_(kind, brand) { return invKindOf_(kind || "") + "|" + String(brand || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function moneyTab_(name, head) { var sh = sheet(name, head); ensureCols(sh, head.length); return sh; }
+function moneyRows_(name, head) {
+  var sh = moneyTab_(name, head);
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().map(function (v, i) { var o = v.map(cell); o.row = i + 2; return o; });
+}
+function moneyPut_(name, head, row, vals) {
+  var sh = moneyTab_(name, head), at = row || sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, head.length).setNumberFormat("@").setValues([vals.map(function (x) { return String(x == null ? "" : x); })]);
+  return at;
+}
+function moneyNum_(v) { var n = Number(String(v == null ? "" : v).replace(/[,\s₹]/g, "").replace(/^rs\.?/i, "")); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; }
+function priceAll_() {
+  return moneyRows_(PRICE_TAB, PRICE_HEAD).filter(function (r) { return r[0] && r[3] !== ""; })
+    .map(function (r) { return { key: r[0], kind: r[1], brand: r[2], price: Number(r[3]) || 0, updated: r[4], by: r[5] }; });
+}
+function apprAll_() {
+  return moneyRows_(APPR_TAB, APPR_HEAD).filter(function (r) { return r[0]; })
+    .map(function (r) { return { key: r[0], patient: r[1], caseNo: r[2], caseDate: r[3], approved: r[4] === "" ? null : Number(r[4]) || 0, updated: r[5], by: r[6] }; });
+}
+function adjRows_() {
+  return moneyRows_(ADJ_TAB, ADJ_HEAD).map(function (r) { var o = { row: r.row }; ADJ_KEYS_.forEach(function (k, j) { o[k] = r[j]; }); o.qty = Number(o.qty) || 1; return o; })
+    .filter(function (o) { return o.id; });
+}
+function adjGet_() {
+  var cut = Utilities.formatDate(new Date(Date.now() - 60 * 864e5), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return adjRows_().filter(function (o) { return o.status === "open" || String(o.adjusted || o.created).slice(0, 10) >= cut; })
+    .map(function (o) { var c = {}; ADJ_KEYS_.forEach(function (k) { c[k] = o[k]; }); return c; });
+}
+function adjWrite_(o) { o.row = moneyPut_(ADJ_TAB, ADJ_HEAD, o.row, ADJ_KEYS_.map(function (k) { return k === "qty" ? (Number(o.qty) || 1) : o[k]; })); }
+function billMoneyOp_(op, by, rows, find) {
+  var lab = function (o) { return [o.brand, o.size].filter(Boolean).join(" ") + (Number(o.qty) > 1 ? " ×" + o.qty : ""); };
+  if (op.op === "priceSet") {
+    var brand = cathStr_(op.brand, 120); if (!brand) throw new Error("which brand?");
+    var key = priceKey_(op.kind, brand), p = String(op.price == null ? "" : op.price).trim() === "" ? "" : moneyNum_(op.price);
+    if (p !== "" && isNaN(p)) throw new Error("the price must be a number");
+    var hit = moneyRows_(PRICE_TAB, PRICE_HEAD).filter(function (r) { return r[0] === key; })[0];
+    var was = hit ? hit[3] : "";
+    moneyPut_(PRICE_TAB, PRICE_HEAD, hit ? hit.row : 0, [key, invKindOf_(op.kind || ""), brand, p, cathNow_(), by]);
+    billLog_(by, "price", key, brand + ": " + (was === "" ? "none" : "Rs " + was) + " → " + (p === "" ? "none" : "Rs " + p));
+    return brand + (p === "" ? ": price cleared." : ": Rs " + p + " (every size).");
+  }
+  if (op.op === "approvalSet") {
+    var k = cathStr_(op.key, 80); if (!k) throw new Error("which case?");
+    var a = String(op.approved == null ? "" : op.approved).trim() === "" ? "" : moneyNum_(op.approved);
+    if (a !== "" && isNaN(a)) throw new Error("the approved amount must be a number");
+    var h2 = moneyRows_(APPR_TAB, APPR_HEAD).filter(function (r) { return r[0] === k; })[0];
+    var was2 = h2 ? h2[4] : "";
+    moneyPut_(APPR_TAB, APPR_HEAD, h2 ? h2.row : 0, [k, cathStr_(op.patient, 120), cathStr_(op.caseNo, 40), cathStr_(op.caseDate, 10), a, cathNow_(), by]);
+    billLog_(by, "approved amount", k, [op.patient, op.caseNo].filter(Boolean).join(", ") + ": " + (was2 === "" ? "none" : "Rs " + was2) + " → " + (a === "" ? "none" : "Rs " + a));
+    return a === "" ? "Approved amount cleared." : "Approved Rs " + a + " · 70% = Rs " + Math.round(a * 0.7) + ".";
+  }
+  if (op.op === "adjAdd") {
+    var o = { id: cathId_("A"), created: cathNow_(), by: by, status: "open", kind: invKindOf_(op.kind || ""), brand: cathStr_(op.brand, 120), size: cathStr_(op.size, 60),
+      qty: Number(op.qty) || 1, item: cathStr_(op.item, 40), fromPatient: cathStr_(op.patient, 120), fromCase: cathStr_(op.caseNo, 40), fromDate: cathStr_(op.caseDate, 10),
+      price: isNaN(moneyNum_(op.price)) ? "" : moneyNum_(op.price), fromReq: "", fromDev: cathStr_(op.dev, 40), toPatient: "", toCase: "", toReq: "", adjusted: "", adjustedBy: "", note: cathStr_(op.note, 200) };
+    if (!o.brand) throw new Error("which item?");
+    if (o.kind === "stent") throw new Error("a stent is billed exactly to its own patient — it cannot be adjusted");
+    if (op.req) {
+      var r = find(op.req); if (!r) throw new Error("that bill item is no longer there");
+      if (r.status !== "to send") throw new Error("only an item not yet sent to the vendor can move to To adjust");
+      r.status = "removed"; r.note = cathStr_((r.note ? r.note + "; " : "") + "moved to To adjust", 300); r.updated = cathNow_(); r.updatedBy = by;
+      billWrite_(r); o.fromReq = r.id;
+      if (!o.item) o.item = r.item;
+    }
+    adjWrite_(o);
+    billLog_(by, "to adjust", o.id, lab(o) + " from " + [o.fromPatient, o.fromCase].filter(Boolean).join(", ") + (o.fromReq ? " (taken off its bill)" : ""));
+    return lab(o) + " is in To adjust.";
+  }
+  var all = adjRows_(), a2 = all.filter(function (x) { return x.id === String(op.id || ""); })[0];
+  if (!a2) throw new Error("that item is no longer in To adjust");
+  if (a2.status !== "open") throw new Error("that item was already " + a2.status);
+  if (op.op === "adjTo") {
+    if (!cathStr_(op.patient, 120) && !cathStr_(op.ptcaNo, 40)) throw new Error("which patient?");
+    var n = { id: cathId_("B"), created: cathNow_(), by: by, status: "to send", item: a2.item, kind: a2.kind, brand: a2.brand, size: a2.size, qty: a2.qty,
+      vendor: cathStr_(op.vendor, 80), patient: cathStr_(op.patient, 120), ptcaNo: cathStr_(op.ptcaNo, 40), caseDate: cathStr_(op.caseDate, 10),
+      note: cathStr_("adjusted from " + [a2.fromPatient, a2.fromCase, a2.fromDate].filter(Boolean).join(", "), 300), updated: cathNow_(), updatedBy: by };
+    billWrite_(n);
+    a2.status = "adjusted"; a2.toPatient = n.patient; a2.toCase = n.ptcaNo; a2.toReq = n.id; a2.adjusted = cathNow_(); a2.adjustedBy = by;
+    adjWrite_(a2);
+    billLog_(by, "adjusted", a2.id, lab(a2) + ": " + [a2.fromPatient, a2.fromCase].filter(Boolean).join(", ") + " → " + [n.patient, n.ptcaNo].filter(Boolean).join(", "));
+    return lab(a2) + " billed to " + (n.patient || n.ptcaNo) + ".";
+  }
+  // adjRemove
+  a2.status = "removed"; a2.note = cathStr_((a2.note ? a2.note + "; " : "") + "removed" + (op.why ? ": " + op.why : ""), 200); a2.adjusted = cathNow_(); a2.adjustedBy = by;
+  adjWrite_(a2);
+  billLog_(by, "taken off To adjust", a2.id, lab(a2) + (op.why ? " — " + cathStr_(op.why, 150) : ""));
+  return lab(a2) + " taken off To adjust.";
 }

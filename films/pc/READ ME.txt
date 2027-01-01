@@ -5,7 +5,10 @@ What it does
   Lists every case in the registry, so the films open from the case in the app.
   Sends small videos of the 30 newest cases. When someone opens an older case in the app, it makes and sends that one:
   the first run is there in about half a minute. The PC must be on and signed in for this.
-  A case is taken 30 minutes after its last film came in. While a case is coming in, the program keeps still.
+  A new case is noticed at once and taken 1 minute after its last film came in: first to the hard drive, then into the app. While films are coming in, the program keeps still.
+  Every night after 1 o'clock (or when the PC is next on) it backs up the film viewer's database to the hard drive and reads the copy back,
+  with the viewer's program folder and settings when they have changed. Folder "LTMGH viewer backup", one new folder each night.
+  Every hour it looks for disk errors and sudden stops in Windows' own log. Cath lab films in the app shows them, with a red number in the menu.
 What it never does
   It never deletes, moves, renames or changes a film on this PC, and never overwrites anything on the hard drive.
 
@@ -16,6 +19,7 @@ To set up (once, no administrator rights)
   From then on it starts with Windows, when this user signs in.
 
 Is it working?       Double-click "Check.cmd". The Films page in the app shows it too.
+To back up now       Double-click "Back up now.cmd".
 To stop it           Double-click "Remove.cmd". Copies and videos stay.
 The hard drive       May be unplugged and plugged in again, under any letter. Keep the file "LTMGH film drive.txt" on it.
                      Copies are in "LTMGH cath films\<year>\<case folder>", with a checksums.txt in each.

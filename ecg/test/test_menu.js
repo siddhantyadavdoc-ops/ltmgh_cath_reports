@@ -35,7 +35,7 @@ async function run(cfg, answers) {
   ok(/ECG scans/.test(r.w.navHtml()), "menu html has the entry");
   // 2 within 10 minutes: no second round unless forced
   const n0 = r.calls.length; await r.w.ecgAuto(false); ok(r.calls.length === n0, "not repeated within 10 min");
-  await r.w.ecgAuto(true); ok(r.calls.length === n0 + 2, "forced run repeats");
+  await r.w.ecgAuto(true); ok(r.calls.length === n0 + 3 && r.calls.some(c => /app=films/.test(c.u) && c.action === "filmAlerts"), "forced run repeats");
   // 3 older script: silent, no number, no error
   r = await run({ sheetUrl: URL, editKey: "k1" }, {});
   ok(!r.w.S.ecgN, "no number when the script is older"); ok(r.w.navItems().find(x => x.k === "ecg").n === 0, "item still listed, no badge");
