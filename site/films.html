@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-dark>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -37,6 +37,7 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 .picks label:has(:checked){border-color:var(--blue);background:#22304a}.picks label:has(:disabled){opacity:.45;cursor:default}.picks input{width:18px;height:18px;margin:0;accent-color:var(--blue)}
 @media (max-width:760px){.view{grid-template-columns:minmax(0,1fr)}.stage{max-height:70dvh}.runs{flex-direction:row;max-height:none;padding-bottom:6px}.runs button{flex:0 0 150px}}
 </style>
+<script src="nav.js"></script>
 </head>
 <body>
 <div id="app">
@@ -47,7 +48,7 @@ input[type=range]{flex:1;min-width:120px;height:34px;accent-color:var(--blue)}
 <script src="patient.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "14.24", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
+const APP_VERSION = "14.25", LS_CATH = "cag2.config.gemini.v2";   // the scanner's settings: sheet URL, edit key and name
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}
@@ -67,6 +68,7 @@ async function api(action, more, ms) {
 }
 
 $("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else if (history.length > 1) history.back(); else location.href = "index.html"; };   // 14.21
+if (window.NAV) NAV.paint({ on: "film", v: APP_VERSION });   // 14.25
 
 /* ---------- one case's films ---------- */
 let F = null, cur = -1, want = 0, asking = 0; const got = new Map();

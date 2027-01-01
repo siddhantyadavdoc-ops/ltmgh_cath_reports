@@ -27,6 +27,8 @@ Back is on every screen, and the phone's or browser's own Back does the same. `B
 
 14.24: the matching reads the whole registry, films and ECG lists, too slow to do for each opened case. Its result is kept ready in the script cache (`patientReady_`, `patientWarm_`), renewed when films are matched and at the Cath lab PC's sign of life; the app asks ahead for the inbox and the newest registry cases (`ptAhead`), so the row is there when a report opens. A changed ECG or film link drops what was kept.
 
+14.25: one menu on every page: the left bar on a computer (1000 px and wider), the bottom bar on a phone. Order: Stents & billing, Inbox, ECG, ECG upload, Films, then the rest; a phone shows the first six and "More". `index.html` draws it itself (`navItems`); `site/nav.js` draws the same on `ecg.html`, `films.html` and `echo.html`, and holds the same dark mode, so the ECG and echo pages follow the app's setting (the film page is always dark). `nav/test/test_menu_pages.js` checks that the two agree: change both. `index.html#view=tech|batch|capture|registry|ot|costs|accuracy|settings` opens a page of the app.
+
 In the registry sheet the patient's name links to that row's film (`nameLinks_` in Films.gs, written whenever films are matched; the cell's text does not change). The Films column still has the same link.
 
 Tests (made-up patients): `node nav/test/test_patient_gs.js`; with `NODE_PATH=$(npm root -g)`: `node nav/test/test_back.js`, `node nav/test/test_patient_page.js` (`ONLY=phone`, `computer` or `keys` for a part).
