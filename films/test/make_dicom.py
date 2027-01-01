@@ -17,11 +17,11 @@ def sof3(a):
     seg = lambda m, p: bytes([0xFF, m]) + (len(p) + 2).to_bytes(2, "big") + p
     return (b"\xff\xd8" + seg(0xC3, bytes([8]) + h.to_bytes(2, "big") + w.to_bytes(2, "big") + bytes([1, 1, 0x11, 0]))
             + seg(0xC4, bytes([0, 0, 0, 0, 10] + [0] * 12) + bytes(range(10))) + seg(0xDA, bytes([1, 1, 0, 1, 0, 0])) + raw + b"\xff\xd9")
-def film(path, name, pid, date, study, n=1, frames=8, ts=LOSSLESS, desc="Left Coronary 15 fps", pixels=True, size=64):
+def film(path, name, pid, date, study, n=1, frames=8, ts=LOSSLESS, desc="Left Coronary 15 fps", pixels=True, size=64, series=None):
     m = FileMetaDataset(); m.TransferSyntaxUID = ts if pixels else ExplicitVRLittleEndian; m.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.12.1"; m.MediaStorageSOPInstanceUID = generate_uid()
     d = Dataset(); d.file_meta = m; d.SOPClassUID = m.MediaStorageSOPClassUID; d.SOPInstanceUID = m.MediaStorageSOPInstanceUID
     d.StudyDate = date; d.StudyTime = "101500"; d.ContentTime = "1015%02d" % n; d.Modality = "XA"; d.SeriesDescription = desc; d.PatientName = name; d.PatientID = pid; d.PatientAge = ""; d.PatientSex = ""
-    d.StudyInstanceUID = study; d.SeriesInstanceUID = generate_uid(); d.SeriesNumber = n; d.InstanceNumber = 1; d.PositionerPrimaryAngle = "31.01"; d.PositionerSecondaryAngle = "-2.53"
+    d.StudyInstanceUID = study; d.SeriesInstanceUID = series or generate_uid(); d.SeriesNumber = n; d.InstanceNumber = 1; d.PositionerPrimaryAngle = "31.01"; d.PositionerSecondaryAngle = "-2.53"
     seq = Dataset(); seq.CodeValue = "X"; seq.CodeMeaning = "made up"; d.ProcedureCodeSequence = [seq]; d["ProcedureCodeSequence"].is_undefined_length = True; seq.is_undefined_length_sequence_item = True
     if pixels:
         a = np.zeros((frames, size, size), np.uint8)
@@ -32,6 +32,12 @@ def film(path, name, pid, date, study, n=1, frames=8, ts=LOSSLESS, desc="Left Co
     os.makedirs(os.path.dirname(path), exist_ok=True); d.save_as(path, enforce_file_format=True)
 if __name__ == "__main__":
     o = sys.argv[1]; j = lambda *a: os.path.join(o, *a)
+    if len(sys.argv) > 2:                                                       # a case sent in two sizes: two shoots, four files
+        u = generate_uid()
+        for n in (1, 2):
+            r = generate_uid()
+            for i, z in enumerate((128, 64)): film(j("CATH_9107_2026", "001", "SERIES00%d" % n, "HDNXA00%d" % i), "TWO SIZES M/60", "CATH/9107/2026", "20261209", u, n, size=z, series=r)
+        sys.exit()
     u = generate_uid(); f = "CATH_9101_AP-501_2026"
     film(j(f, "001", "SERIES001", "HDNXA000"), "TESTA PATIENT  M/49^^^^", "CATH/9101/AP-501/2026", "20261201", u, 1)
     film(j(f, "001", "SERIES002", "HDNPR000"), "TESTA PATIENT  M/49^^^^", "CATH/9101/AP-501/2026", "20261201", u, 2, pixels=False)

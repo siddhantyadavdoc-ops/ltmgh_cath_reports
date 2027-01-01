@@ -7,68 +7,28 @@
 S.books = { costs: { period: "7d", perDay: 25 }, acc: { period: "365d" }, train: {} };
 
 /* ---------- the menu: the same one as the CAG · PTCA pages ---------- */
-const NAV_ICON = {
-  back: "M15 18l-6-6 6-6",
-  echo: "M12 3L4.5 16.5A15 15 0 0 0 19.5 16.5ZM8.6 13a6 6 0 0 0 6.8 0M10.5 9.6a3 3 0 0 0 3 0",   // an echo image: the ultrasound sector, apex at the top
-  up: "M12 16V4M6 10l6-6 6 6M4 20h16",
-  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-  cost: "M4 20V11M10 20V5M16 20v-6M21 20H3",
-  acc: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9",
-  train: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5",
-  gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
-  cath: "M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z",
-};
-function navSvg(k, size) {
-  return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + NAV_ICON[k] + '"/></svg>';
-}
+/* 14.25: the app's one menu (nav.js), with the echo pages under "Echo scans"; on a phone they are the row at the top */
 function navItems() {
   const s = S.step, toCheck = ((S.home.cases || []).filter(function (c) { return c.status === "scanned"; })).length;
   const out = [
-    { k: "echo", t: "Echo scans", s: "Echo", on: s === "home" || (s === "review" && S.cur && S.cur.source === "scan"), go: "goHome()", n: toCheck, main: true },
-    { k: "up", t: "Upload echo sheets", s: "Upload", on: s === "upload", go: "openUpload()", main: true },
-    { k: "list", t: "Echo reports", s: "Reports", on: s === "reports" || (s === "review" && S.cur && S.cur.source !== "scan"), go: "openReports()", main: true },
-    { k: "cath", t: "CAG · PTCA scanner", s: "CAG·PTCA", href: "index.html", main: true },
+    { k: "echo", t: "Echo inbox", on: s === "home" || (s === "review" && S.cur && S.cur.source === "scan"), go: "goHome()", n: toCheck },
+    { k: "up", t: "Upload echo sheets", on: s === "upload", go: "openUpload()" },
+    { k: "list", t: "Echo reports", on: s === "reports" || (s === "review" && S.cur && S.cur.source !== "scan"), go: "openReports()" },
   ];
   if (S.cfg.editKey) {
-    out.push({ k: "cost", t: "Echo costs & thinking", s: "Costs", on: s === "costs", go: "openCosts()" });
-    out.push({ k: "acc", t: "Echo scan accuracy", s: "Accuracy", on: s === "accuracy", go: "openAccuracy()" });
-    out.push({ k: "train", t: "Echo training data", s: "Training", on: s === "training", go: "openTraining()" });
+    out.push({ k: "cost", t: "Echo costs & thinking", on: s === "costs", go: "openCosts()" });
+    out.push({ k: "acc", t: "Echo scan accuracy", on: s === "accuracy", go: "openAccuracy()" });
+    out.push({ k: "train", t: "Echo training data", on: s === "training", go: "openTraining()" });
   }
-  out.push({ k: "gear", t: "Settings", s: "Settings", on: s === "settings" || s === "log", go: "go('settings')" });
+  out.push({ k: "gear", t: "Echo settings", on: s === "settings" || s === "log", go: "go('settings')" });
   return out;
 }
-function navHtml() {
-  const items = navItems();
-  const one = function (x, cls, label) {
-    const badge = x.n ? '<span class="nb">' + x.n + "</span>" : "";
-    if (x.href) return '<a class="' + cls + '" href="' + esc(x.href) + '">' + navSvg(x.k) + "<span>" + esc(label) + "</span></a>";
-    return '<button type="button" class="' + cls + (x.on ? " on" : "") + '" ' + (x.on ? 'aria-current="page" ' : "") + 'onclick="S.navMore=false;' + x.go + '">' + navSvg(x.k) + "<span>" + esc(label) + "</span>" + badge + "</button>";
-  };
-  const st = S.home.status;
-  const foot = '<div class="navfoot">' + (st ? '<span><span class="dot' + (st.scheduled ? "" : " off") + '"></span> Echo scanner ' + (st.scheduled ? "on" : "off") +
-    (st.last && st.last.at ? " · last run " + esc(niceInstant(st.last.at)) : "") + "</span>" : "") + (S.cfg.userName ? "<span>" + esc(S.cfg.userName) + "</span>" : "") + "<span>App v" + APP_VERSION + "</span></div>";
-  const cath = items.filter(function (x) { return x.href; }), echo = items.filter(function (x) { return !x.href; });
-  const main = items.filter(function (x) { return x.main; }), rest = items.filter(function (x) { return !x.main; });
-  const moreOn = rest.some(function (x) { return x.on; });
-  return '<div class="navbrand"><b>CAG · PTCA · Echo</b><span>Cardiology · LTMGH, Sion</span></div>' +
-    cath.map(function (x) { return one(x, "navi navpc", x.t); }).join("") +
-    '<div class="navsec navpc">Echo</div>' + echo.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
-    main.map(function (x) { return one(x, "navph", x.s); }).join("") +
-    '<button type="button" class="navph' + (moreOn || S.navMore ? " on" : "") + '" aria-expanded="' + !!S.navMore + '" onclick="event.stopPropagation();S.navMore=!S.navMore;navPaint()">' + navSvg("more") + "<span>More</span></button>" +
-    (S.navMore ? '<div class="navmore">' + rest.map(function (x) { return one(x, "navi", x.t); }).join("") + "</div>" : "");
-}
 function navPaint() {
-  const on = !!S.cfg.sheetUrl;
-  document.body.classList.toggle("hasnav", on);
-  let el = document.getElementById("appnav");
-  if (!on) { if (el) el.remove(); return; }
-  if (!el) { el = document.createElement("nav"); el.id = "appnav"; el.setAttribute("aria-label", "Pages"); document.body.appendChild(el); }
-  el.innerHTML = navHtml();
+  if (!window.NAV) return;
+  const st = S.home.status;
+  NAV.paint({ on: "echo", back: bkBtn("navi navpc navback"), sub: navItems(),
+    foot: (st ? '<span><span class="dot' + (st.scheduled ? "" : " off") + '"></span> Echo scanner ' + (st.scheduled ? "on" : "off") + (st.last && st.last.at ? " · last run " + esc(niceInstant(st.last.at)) : "") + "</span>" : "") + (S.cfg.userName ? "<span>" + esc(S.cfg.userName) + "</span>" : "") });
 }
-document.addEventListener("click", function (e) {
-  if (S.navMore && !(e.target.closest && e.target.closest("#appnav"))) { S.navMore = false; navPaint(); }
-});
 
 /* ---------- accuracy of one saved report: the scan against what was saved ---------- */
 function accOf(scanned, R, readBy) {

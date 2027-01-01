@@ -7,20 +7,23 @@
 #               (copy only needs no registry address)
 #   -Remove     stop, and no longer start with Windows
 #   -Check      say whether it is working, and start it again if it is not running
+#   -Backup     make the viewer's backup now, then end
 #   -Once       one pass, then end (for testing); -Only NAME takes that one case folder
+# Every night it also backs up the film viewer's database and program folder to the hard drive, and every hour it looks for
+# disk errors and sudden stops in Windows' own log; the app shows them. Both only read this PC.
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
-param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
+param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$Backup, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 4
+$Version = 6
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
-$CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"
+$CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"; $GuardFile = Join-Path $Dir "guard.json"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
 $Utf8 = New-Object System.Text.UTF8Encoding($false); $Inv = [Globalization.CultureInfo]::InvariantCulture
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 # C# 5 only: Windows PowerShell 5.1 compiles it with the compiler that is part of Windows
 Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text;
+using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text; using Microsoft.Win32.SafeHandles;
 public static class FilmTool {
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
   [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr h, uint c);
@@ -28,8 +31,31 @@ public static class FilmTool {
   [DllImport("ntdll.dll")] static extern int NtSetInformationProcess(IntPtr h, int what, ref int value, int size);
   // lowest processor priority, low disk priority. Not Windows' background mode: that holds the program at 32 MB of memory, and every round began minutes late
   public static int Quiet() { int low = 1, r = -1; try { SetPriorityClass(GetCurrentProcess(), 0x40); r = NtSetInformationProcess(GetCurrentProcess(), 33, ref low, 4); } catch { } return r; }
+  // a disk's own health figures, and which disk a letter is on; opened without any right to read or write the disk itself
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(SafeFileHandle h, uint c, IntPtr i, int il, byte[] o, int ol, out int r, IntPtr v);
+  static byte[] Ask(string dev, uint code, int size) { using (var h = CreateFile(dev, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) { if (h.IsInvalid) return null; var b = new byte[size]; int n; return DeviceIoControl(h, code, IntPtr.Zero, 0, b, size, out n, IntPtr.Zero) ? b : null; } }
+  public static int DiskOf(string letter) { try { var b = Ask(@"\\.\" + letter.Substring(0, 1) + ":", 0x2D1080, 12); return b == null ? -1 : BitConverter.ToInt32(b, 4); } catch { return -1; } }
+  // damaged blocks the disk has replaced with spares; -1 when the disk does not say
+  public static long Spared(int disk) {
+    try { var b = Ask(@"\\.\PhysicalDrive" + disk, 0x2D1100, 516); if (b == null) return -1; for (int i = 0; i < 30; i++) { int at = 6 + 12 * i; if (b[at] == 5) return BitConverter.ToUInt32(b, at + 5); } } catch { }
+    return -1;
+  }
   static FileStream Open(string p) { return new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan); }
   static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+  // is nobody writing this file any more? (a case is taken only when its newest file is closed)
+  public static bool Closed(string p) { try { using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { return true; } } catch (IOException) { return false; } catch { return true; } }
+  // Windows tells when something new comes into the film folder, so that nothing has to be searched
+  static FileSystemWatcher eye; static long came;
+  static void Came() { System.Threading.Interlocked.Exchange(ref came, DateTime.UtcNow.Ticks); }
+  public static long Seen() { return System.Threading.Interlocked.Read(ref came); }
+  public static bool Watch(string dir) {
+    try {
+      eye = new FileSystemWatcher(dir); eye.IncludeSubdirectories = true; eye.InternalBufferSize = 65536; eye.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size;
+      eye.Created += delegate { Came(); }; eye.Changed += delegate { Came(); }; eye.Renamed += delegate { Came(); }; eye.Error += delegate { Came(); };
+      eye.EnableRaisingEvents = true; return true;
+    } catch { return false; }
+  }
   // how much is in a folder and when it last changed
   public static long[] Mark(FileInfo[] files) {
     long bytes = 0; DateTime last = DateTime.MinValue, now = DateTime.UtcNow;
@@ -142,7 +168,7 @@ function Log([string]$t) {
     if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 2MB) { Move-Item -LiteralPath $LogFile -Destination ($LogFile + ".old") -Force }
     [IO.File]::AppendAllText($LogFile, (Get-Date).ToString("yyyy-MM-dd HH:mm:ss", $Inv) + "  " + $t + "`r`n", $Utf8)
   } catch {}
-  if ($Once -or $Setup) { Write-Host $t }
+  if ($Once -or $Setup -or $Backup) { Write-Host $t }
 }
 function SaveText([string]$file, [string]$text) { $tmp = $file + ".new"; [IO.File]::WriteAllText($tmp, $text, $Utf8); Move-Item -LiteralPath $tmp -Destination $file -Force }
 function Call($cfg, [string]$action, $more) {
@@ -157,7 +183,7 @@ function Call($cfg, [string]$action, $more) {
 function LoadCfg() {
   if (-not (Test-Path -LiteralPath $CfgFile)) { throw "not set up yet: double-click 'Set up.cmd'" }
   $c = ConvertFrom-Json ([IO.File]::ReadAllText($CfgFile, $Utf8))
-  return @{ url = $c.url; plain = (New-Object System.Net.NetworkCredential("", (ConvertTo-SecureString $c.token))).Password; pc = $c.pc; source = $c.source; drive = $c.drive; quiet = [double]$c.quietMinutes; crf = [int]$c.crf; ffmpeg = $c.ffmpeg; roots = @($c.roots); copyOnly = [bool]$c.copyOnly }
+  return @{ url = $c.url; plain = (New-Object System.Net.NetworkCredential("", (ConvertTo-SecureString $c.token))).Password; pc = $c.pc; source = $c.source; drive = $c.drive; quiet = [double]$c.quietMinutes; crf = [int]$c.crf; ffmpeg = $c.ffmpeg; roots = @($c.roots); copyOnly = [bool]$c.copyOnly; sql = [string]$c.sql; db = [string]$c.db; viewer = [string]$c.viewer }
 }
 function LoadState() {
   $h = @{}
@@ -230,21 +256,31 @@ function ReadCase($s) {
     $k = [FilmTool]::Id((Tag $d "00080018"))
     if ($st[$uid].files.ContainsKey($k)) { continue }
     $st[$uid].files[$k] = $f.FullName
-    [void]$st[$uid].runs.Add(@{ k = $k; n = [int](Num (Tag $d "00200011")); t = (Tag $d "00080033"); d = (Tag $d "0008103e"); a = [math]::Round((Num (Tag $d "00181510"))); b = [math]::Round((Num (Tag $d "00181511"))); f = $frames; r = [math]::Round($fps, 2) })
+    [void]$st[$uid].runs.Add(@{ k = $k; n = [int](Num (Tag $d "00200011")); t = (Tag $d "00080033"); d = (Tag $d "0008103e"); same = "$(Tag $d '0020000e')|$(Tag $d '00200013')|$frames"; size = (Num (Tag $d "00280010")) * (Num (Tag $d "00280011")); a = [math]::Round((Num (Tag $d "00181510"))); b = [math]::Round((Num (Tag $d "00181511"))); f = $frames; r = [math]::Round($fps, 2) })
+  }
+  # some cases come with every shoot in two sizes (1024 and 512): the same shoot, so only the larger one is shown. Both files are copied to the hard drive
+  foreach ($c in $st.Values) {
+    $big = @{}; foreach ($x in $c.runs) { if ($x.same -match '^[^|]+\|[^|]+\|' -and (-not $big.ContainsKey($x.same) -or $x.size -gt $big[$x.same])) { $big[$x.same] = $x.size } }
+    $c.skip = @($c.runs | Where-Object { $big.ContainsKey($_.same) -and $_.size -lt $big[$_.same] } | ForEach-Object { $_.k })
   }
   return @($st.Values)
 }
-# the case's folder: on this PC, or its copy on the hard drive when the PC no longer has it
-function CaseFolder($cfg, [string]$name) {
-  if (-not $name -or $name -match '[\\/:*?"<>|]' -or $name -match '^\.+$') { return "" }
-  $p = Join-Path $cfg.source $name; if ([IO.Directory]::Exists($p)) { return $p }
-  $d = FindDrive $cfg; if ($d) { foreach ($y in [IO.Directory]::GetDirectories($d)) { $p = Join-Path $y $name; if ([IO.Directory]::Exists($p)) { return $p } } }
-  return ""
+# the case's folders: on this PC, and its copy on the hard drive (the viewer deletes old films from the PC, whole cases or parts)
+function CaseFolders($cfg, [string]$name) {
+  if (-not $name -or $name -match '[\\/:*?"<>|]' -or $name -match '^\.+$') { return }
+  $p = Join-Path $cfg.source $name; if ([IO.Directory]::Exists($p)) { $p }
+  $d = FindDrive $cfg; if ($d) { foreach ($y in [IO.Directory]::GetDirectories($d)) { $p = Join-Path $y $name; if ([IO.Directory]::Exists($p)) { $p } } }
 }
 function SendRuns($cfg, $item) {
-  $path = CaseFolder $cfg $item.folder; $c = $null; $left = @($item.need | Where-Object { $_ }); $n = 0; $start = Get-Date; $why = ""
-  if ($path) { try { $c = @(ReadCase @{ name = $item.folder; path = $path; files = @((New-Object IO.DirectoryInfo($path)).GetFiles("*", [IO.SearchOption]::AllDirectories)) } | Where-Object { $_.id -eq $item.id })[0] } catch { $why = $_.Exception.Message } }
+  $c = $null; $left = @($item.need | Where-Object { $_ }); $n = 0; $start = Get-Date; $why = ""
+  foreach ($path in @(CaseFolders $cfg $item.folder)) {
+    try { $x = @(ReadCase @{ name = $item.folder; path = $path; files = @((New-Object IO.DirectoryInfo($path)).GetFiles("*", [IO.SearchOption]::AllDirectories)) } | Where-Object { $_.id -eq $item.id })[0] } catch { $why = $_.Exception.Message; continue }
+    if (-not $x) { continue }
+    if (-not $c) { $c = $x } else { foreach ($y in $x.runs) { if (-not $c.files.ContainsKey($y.k)) { $c.files[$y.k] = $x.files[$y.k]; [void]$c.runs.Add($y) } } }
+    if (-not @($left | Where-Object { -not $c.files.ContainsKey($_) }).Count) { break }       # every run that is asked for is here
+  }
   if (-not $c) { [void](Call $cfg "filmFail" @{ id = $item.id; ks = $left; why = $(if ($why) { "The film cannot be read: $why" } elseif (FindDrive $cfg) { "The film was not found on the PC or its hard drive" } else { "The film is not on the PC, and its hard drive is not connected" }) }); Log "Not found: $($item.folder)"; return $false }
+  $small = @($left | Where-Object { $c.skip -contains $_ }); if ($small.Count) { [void](Call $cfg "filmSkip" @{ id = $item.id; ks = $small }); $left = @($left | Where-Object { $small -notcontains $_ }); Log "Listed twice, only the larger copy is sent: $($item.folder) ($($small.Count) runs)" }
   # the first run of an opened case goes alone, so that it plays at once; then 3, then 6 at a time, which is much quicker for the whole case
   $box = New-Object Collections.ArrayList; $held = 0L; $size = $(if ($item.asked) { 1 } else { 6 }); $net = 0.0; $goog = 0.0; $i = 0
   foreach ($k in $left) {
@@ -298,7 +334,7 @@ function ListCases($cfg, $state, $cases) {
     $out = New-Object Collections.ArrayList; $names = @()
     foreach ($s in $cases[$i..([math]::Min($i + 19, $cases.Count - 1))]) {
       $e = Entry $state $s.name; $cp = $e.copied -eq $s.mark
-      try { foreach ($c in (ReadCase $s)) { $c.Remove("files"); $c.runs = @($c.runs | Sort-Object { $_.n }, { $_.t }); $c.mb = [math]::Round($s.bytes / 1MB, 1); $c.copied = $cp; [void]$out.Add($c) } }
+      try { foreach ($c in (ReadCase $s)) { $c.Remove("files"); $c.runs = @($c.runs | Where-Object { $c.skip -notcontains $_.k } | ForEach-Object { $_.Remove("same"); $_.Remove("size"); $_ } | Sort-Object { $_.n }, { $_.t }); $c.mb = [math]::Round($s.bytes / 1MB, 1); $c.copied = $cp; [void]$out.Add($c) } }
       catch { Log "Not listed: $($s.name): $($_.Exception.Message)" }
       $names += , @($e, "$($s.mark)|$cp"); Tend
     }
@@ -307,40 +343,143 @@ function ListCases($cfg, $state, $cases) {
     SaveState $state
   }
 }
+function AllClosed($s) { foreach ($f in $s.files) { if (([datetime]::UtcNow - $f.LastWriteTimeUtc).TotalMinutes -lt 60 -and -not [FilmTool]::Closed($f.FullName)) { return $false } }; return $true }
+# copies cases to the hard drive; true when it has been at it for 5 minutes and there is more
+function CopyCases($cfg, $state, $cases, [string]$drive, [bool]$talk) {
+  $start = Get-Date
+  foreach ($s in $cases) {
+    $e = Entry $state $s.name
+    if ((FreeGB $drive) -lt (5 + $s.bytes / 1GB)) { Log "The hard drive is nearly full. Copying has stopped."; break }
+    try { $n = CopyCase $s $drive; $e.copied = $s.mark; if ($n) { Log "Copied and checked: $($s.name) ($n files)" } }
+    catch { if (-not (FindDrive $cfg)) { Log "The hard drive went away while copying."; break }; Log "Not copied, will try again: $($s.name): $($_.Exception.Message)" }
+    SaveState $state; if ($talk) { Tend }
+    if (-not $Once -and ((Get-Date) - $start).TotalMinutes -gt 5) { return $true }
+  }
+  return $false
+}
+# ---------- the film viewer's backup, and the watch on the disk ----------
+function LoadGuard() {
+  $g = @{ last = ""; files = ""; filesAt = ""; tried = ""; why = ""; mb = 0; spared = @() }
+  if (Test-Path -LiteralPath $GuardFile) { try { $o = ConvertFrom-Json ([IO.File]::ReadAllText($GuardFile, $Utf8)); foreach ($k in @($g.Keys)) { if ($null -ne $o.$k) { $g[$k] = $o.$k } } } catch { Log "The notes on the backup could not be read; it is made again." } }
+  $g.spared = @($g.spared); foreach ($k in "last", "tried", "filesAt") { if ($g[$k] -is [datetime]) { $g[$k] = $g[$k].ToUniversalTime().ToString("o", $Inv) } }
+  return $g
+}
+function SaveGuard($g) { SaveText $GuardFile (ConvertTo-Json $g -Depth 4 -Compress) }
+function When([string]$t) { if (-not $t) { return [datetime]::MinValue }; return [datetime]::Parse($t, $Inv, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() }
+function Sql($cfg, [string]$text) {
+  $c = New-Object System.Data.SqlClient.SqlConnection($(if ($env:FILM_SQL -and $Home2) { $env:FILM_SQL } else { "Server=$($cfg.sql);Integrated Security=SSPI;Connect Timeout=20" }))
+  try { $c.Open(); $q = $c.CreateCommand(); $q.CommandTimeout = 1800; $q.CommandText = $text; [void]$q.ExecuteNonQuery() } finally { $c.Dispose() }
+}
+# only this Windows user, administrators and the database program may open the backups: they hold patient details and the viewer's passwords
+function Lock($cfg, [string]$dir) {
+  if ($env:OS -ne "Windows_NT") { return }
+  $who = @("$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F")
+  if ($cfg.sql) { $n = ($cfg.sql -split "\\")[1]; $who += "NT SERVICE\$(if ($n) { 'MSSQL$' + $n } else { 'MSSQLSERVER' }):(OI)(CI)M" }
+  # the rights are given first; only when that worked are the ones of everybody else taken off
+  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try { foreach ($w in $who) { [void](& icacls.exe $dir /grant $w 2>&1); if ($LASTEXITCODE) { throw "icacls $LASTEXITCODE" } }; [void](& icacls.exe $dir /inheritance:r 2>&1); if ($LASTEXITCODE) { throw "icacls $LASTEXITCODE" } }
+  catch { Log "The backup folder could not be closed to other users: $($_.Exception.Message)" } finally { $ErrorActionPreference = $old }
+}
+function BackupViewer($cfg, $g, [string]$drive) {
+  $root = Join-Path (Split-Path $drive -Parent) "LTMGH viewer backup"
+  if (-not [IO.Directory]::Exists($root)) { [void][IO.Directory]::CreateDirectory($root); Lock $cfg $root }
+  if ((FreeGB $root) -lt 10) { throw "the hard drive is nearly full" }
+  $to = Join-Path $root (Get-Date).ToString("yyyy-MM-dd HHmmss", $Inv); [void][IO.Directory]::CreateDirectory($to); $sums = Join-Path $to "checksums.txt"; $size = 0L
+  foreach ($db in @($cfg.db, "master")) {
+    $bak = Join-Path $to "$db.bak"; $q = $bak.Replace("'", "''")
+    Sql $cfg "BACKUP DATABASE [$($db.Replace(']', ']]'))] TO DISK = N'$q' WITH COPY_ONLY, CHECKSUM"      # reads the database; fails when a page of it is damaged
+    Sql $cfg "RESTORE VERIFYONLY FROM DISK = N'$q' WITH CHECKSUM"                                         # reads the copy back; restores nothing
+    [IO.File]::AppendAllText($sums, "$([FilmTool]::Sha256($bak))  $db.bak`r`n", $Utf8); $size += (New-Object IO.FileInfo($bak)).Length; Tend
+  }
+  # the viewer's own folder (program and settings): when it has changed, at most once a week
+  $bad = 0
+  if ($cfg.viewer -and [IO.Directory]::Exists($cfg.viewer)) {
+    $files = @((New-Object IO.DirectoryInfo($cfg.viewer)).GetFiles("*", [IO.SearchOption]::AllDirectories)); $mark = ""
+    if ($files.Count) { $m = [FilmTool]::Mark($files); $mark = "$($files.Count)|$($m[0])|$($m[1])" }
+    if ($files.Count -and $mark -ne $g.files -and ([datetime]::UtcNow - (When $g.filesAt)).TotalDays -ge 6.5) {
+      foreach ($f in $files) {
+        $rel = Join-Path "Softlink" $f.FullName.Substring($cfg.viewer.Length).TrimStart([char[]]"\/"); $dst = Join-Path $to $rel
+        try { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst)); $h = [FilmTool]::Copy($f.FullName, $dst); [IO.File]::AppendAllText($sums, "$h  $rel`r`n", $Utf8); $size += $f.Length } catch { $bad++; if ($bad -le 5) { Log "Not in the backup: $rel`: $($_.Exception.Message)" }; if (-not [IO.Directory]::Exists($to)) { throw "the hard drive went away" } }
+        Tend
+      }
+      if ($env:OS -eq "Windows_NT") { $reg = Join-Path $to "Softlink settings.reg"; $p = Start-Process reg.exe -ArgumentList "export HKLM\SOFTWARE\WOW6432Node\Softlink `"$reg`" /y" -WindowStyle Hidden -Wait -PassThru; if ($p.ExitCode) { $bad++; Log "The viewer's registry settings are not in the backup." } }
+      if (-not $bad) { $g.files = $mark; $g.filesAt = [datetime]::UtcNow.ToString("o", $Inv) }
+    }
+  }
+  [IO.File]::WriteAllText((Join-Path $to "READ ME.txt"), "Backup of the film viewer's database, made $((Get-Date).ToString('dd/MM/yyyy HH:mm', $Inv)) and read back.`r`n$($cfg.db).bak is the database, master.bak the database program's own list of users. They go back with RESTORE DATABASE in SQL Server 2014 or later.`r`nThe viewer's folder and settings are in the newest backup that has a folder named Softlink.`r`nThese files hold patient details.`r`n", $Utf8)
+  $g.mb = [math]::Round($size / 1MB); if ($bad) { return "$bad files of the viewer's folder could not be copied" }; return ""
+}
+# once a night after 1 o'clock, or as soon as the PC is on again; after a failure once an hour
+function BackupDue($cfg, $g) {
+  if (-not $cfg.sql) { return $false }
+  if (([datetime]::UtcNow - (When $g.tried)).TotalMinutes -lt 60) { return $false }
+  return (-not $g.last -or (When $g.last).ToLocalTime().AddHours(-1).Date -lt (Get-Date).AddHours(-1).Date)
+}
+function Nightly($cfg, [bool]$now) {
+  $g = LoadGuard; if (-not $now -and -not (BackupDue $cfg $g)) { return }
+  if (-not $cfg.sql) { Log "No film viewer's database was found at set-up, so there is nothing to back up."; return }
+  $g.tried = [datetime]::UtcNow.ToString("o", $Inv)
+  try {
+    $drive = FindDrive $cfg; if (-not $drive) { throw "the hard drive is not connected" }
+    $g.why = BackupViewer $cfg $g $drive; $g.last = [datetime]::UtcNow.ToString("o", $Inv); Log "The film viewer is backed up: $($g.mb) MB$(if ($g.why) { ', but ' + $g.why })"
+  } catch { $x = $_.Exception; while ($x.InnerException) { $x = $x.InnerException }; $g.why = $x.Message; Log "The film viewer was NOT backed up: $($g.why)" }
+  SaveGuard $g
+}
+# Windows' own log of the last 7 days: when, and for the disk errors on which disk
+function Events([string]$from, [int]$id) {
+  try { return @(Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = $from; Id = $id; StartTime = (Get-Date).AddDays(-7) } -ErrorAction Stop | ForEach-Object { @{ t = $_.TimeCreated.ToUniversalTime(); d = $(if ("$($_.Properties[0].Value)" -match "Harddisk(\d+)") { [int]$Matches[1] } else { -1 }) } }) }
+  catch { if ($_.FullyQualifiedErrorId -match "NoMatchingEventsFound") { return @() }; throw }
+}
+$script:Facts = $null; $script:FactsAt = [datetime]::MinValue
+function DiskFacts($cfg) {
+  if ($script:Facts -and ((Get-Date) - $script:FactsAt).TotalMinutes -lt 60) { return $script:Facts }
+  $f = @{ seen = $false; bad = 0; badDrive = 0; badAt = ""; stops = 0; stopAt = ""; spared = -1; sparedWas = -1 }
+  try {
+    $own = [FilmTool]::DiskOf($cfg.source); $d = FindDrive $cfg; $ext = $(if ($d) { [FilmTool]::DiskOf($d) } else { -1 })
+    $e = @(Events "disk" 7); $mine = @($e | Where-Object { $_.d -eq $own -or $own -lt 0 }); $f.bad = $mine.Count; if ($ext -ge 0 -and $ext -ne $own) { $f.badDrive = @($e | Where-Object { $_.d -eq $ext }).Count }
+    if ($mine.Count) { $f.badAt = ($mine | ForEach-Object { $_.t } | Sort-Object)[-1].ToString("yyyy-MM-ddTHH:mm:ssZ", $Inv) }
+    $s = @(Events "Microsoft-Windows-Kernel-Power" 41); $f.stops = $s.Count; if ($s.Count) { $f.stopAt = ($s | ForEach-Object { $_.t } | Sort-Object)[-1].ToString("yyyy-MM-ddTHH:mm:ssZ", $Inv) }
+    $f.seen = $true
+    $n = $(if ($own -ge 0) { [FilmTool]::Spared($own) } else { -1 }); $f.spared = $n
+    if ($n -ge 0) {                                                                # one figure a day is kept, for 8 days: has it risen?
+      $g = LoadGuard; $day = [datetime]::UtcNow.ToString("yyyyMMdd", $Inv); $old = @($g.spared | Where-Object { $_ -and "$_" -notlike "$day|*" } | Select-Object -Last 7)
+      if ($old.Count) { $f.sparedWas = [long]("$($old[0])".Split("|")[1]) }
+      $g.spared = @($old + "$day|$n"); SaveGuard $g
+    }
+  } catch { Log "The disk's state could not be read: $($_.Exception.Message)" }
+  $script:Facts = $f; $script:FactsAt = Get-Date; return $f
+}
+function GuardInfo($cfg) {
+  $o = @{}; $f = DiskFacts $cfg; foreach ($k in $f.Keys) { $o[$k] = $f[$k] }
+  $g = LoadGuard; $o.backup = [bool]$cfg.sql; $o.backupHrs = $(if ($g.last) { [math]::Round(([datetime]::UtcNow - (When $g.last)).TotalHours, 1) } else { -1 }); $o.backupWhy = [string]$g.why; $o.backupMB = $g.mb
+  return $o
+}
 function Pass($cfg, $state) {
   $script:Cfg = $cfg
   if (-not [IO.Directory]::Exists($cfg.source)) { throw "the film folder $($cfg.source) was not found" }
   $all = @(Scan $cfg | Where-Object { -not $Only -or $_.name -eq $Only }); $now = [datetime]::UtcNow; $drive = FindDrive $cfg; $free = if ($drive) { FreeGB $drive } else { -1 }
   $full = $drive -and $free -ge 0 -and $free -lt 5
-  $ready = @($all | Where-Object { ($now - $_.newest).TotalMinutes -ge $cfg.quiet })
-  $receiving = $all.Count -and ($now - $all[0].newest).TotalMinutes -lt [math]::Min(10, $cfg.quiet)
+  $ready = @($all | Where-Object { $age = ($now - $_.newest).TotalMinutes; $age -ge $cfg.quiet -and ($age -gt 60 -or (AllClosed $_)) })
+  $receiving = $all.Count -and ($now - $all[0].newest).TotalSeconds -lt [math]::Min(20, 60 * $cfg.quiet)   # films come in bursts of a few seconds
   $toCopy = @($ready | Where-Object { (Entry $state $_.name).copied -ne $_.mark })
   $toList = @($ready | Where-Object { $e = Entry $state $_.name; $e.listed -ne "$($_.mark)|$($e.copied -eq $_.mark)" })
-  $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving }
+  $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving; guard = (GuardInfo $cfg) }
   $a = @{ allowed = $true }
   if ($cfg.url) { try { $a = Call $cfg "filmPing" @{ info = $info } } catch { if ($script:Net -eq 0) { Log "The registry cannot be reached; copying goes on: $($_.Exception.Message)" }; $script:Net++; $a = @{ allowed = $true; away = $true } } }
   if (-not $a.allowed) { $script:Waiting = "allow"; Log "Waiting to be allowed in the app: Films page, code $($a.code)" }
   $talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
   if ($talk) { $script:Net = 0; Serve $cfg $false }                          # someone may be waiting
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
-  $start = Get-Date
+  $can = $drive -and -not $full; $few = $toCopy.Count -le 3
+  if ($can -and $few) { [void](CopyCases $cfg $state $toCopy $drive $talk) }   # a new case: first safe on the hard drive (half a minute), then into the app
   if ($talk) { ListCases $cfg $state $toList; Serve $cfg $true }
-  if ($drive -and -not $full) {
-    foreach ($s in $toCopy) {
-      $e = Entry $state $s.name
-      if ((FreeGB $drive) -lt (5 + $s.bytes / 1GB)) { Log "The hard drive is nearly full. Copying has stopped."; break }
-      try { $n = CopyCase $s $drive; $e.copied = $s.mark; if ($n) { Log "Copied and checked: $($s.name) ($n files)" } }
-      catch { if (-not (FindDrive $cfg)) { Log "The hard drive went away while copying."; break }; Log "Not copied, will try again: $($s.name): $($_.Exception.Message)" }
-      SaveState $state; if ($talk) { Tend }
-      if (-not $Once -and ((Get-Date) - $start).TotalMinutes -gt 5) { return $true }
-    }
-  }
+  if ($can -and -not $few) { if (CopyCases $cfg $state $toCopy $drive $talk) { return $true } }
   if ($a.away) { throw "the registry cannot be reached" }
   return ($talk -and $toList.Count -gt 100)
 }
 function SaveState($state) { SaveText $StateFile (ConvertTo-Json $state -Depth 4 -Compress) }
 function Running() { try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id; if ($p.ProcessName -match "powershell|pwsh") { return $p } } catch {}; return $null }
-function StartIt() { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Dir 'FilmKeeper.ps1')`"" -WindowStyle Hidden }
+function StartIt() { if ($Home2) { return }; Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Dir 'FilmKeeper.ps1')`"" -WindowStyle Hidden }
 function Shortcut() { return (Join-Path ([Environment]::GetFolderPath("Startup")) "LTMGH Film keeper.lnk") }
 
 if ($Remove) {
@@ -357,6 +496,11 @@ if ($Check) {
   $d = FindDrive $cfg; if ($d) { Write-Host "[ ok ]  The hard drive is $d, $(FreeGB $d) GB free." } else { $bad++; Write-Host "[ !! ]  The hard drive is not connected. Films are not being copied." }
   if ($cfg.copyOnly) { Write-Host "[ ok ]  Set to copy only: no videos are made or sent." }
   if ($cfg.url) { try { $a = Call $cfg "filmPing" @{}; if ($a.allowed) { Write-Host "[ ok ]  The registry answers." } else { $bad++; Write-Host "[ !! ]  Not allowed yet. In the app open Films and allow the code $($a.code)" } } catch { $bad++; Write-Host "[ !! ]  $($_.Exception.Message)" } }
+  $g = GuardInfo $cfg
+  if (-not $g.backup) { Write-Host "[ -- ]  No film viewer's database here: nothing to back up." } elseif ($g.backupHrs -ge 0 -and $g.backupHrs -lt 48 -and -not $g.backupWhy) { Write-Host "[ ok ]  The film viewer was backed up $($g.backupHrs) hours ago." } else { $bad++; Write-Host "[ !! ]  The film viewer's backup: $(if ($g.backupHrs -lt 0) { 'none yet' } else { "the last is $($g.backupHrs) hours old" }). $($g.backupWhy)" }
+  if (-not $g.seen) { Write-Host "[ -- ]  Windows' log of disk errors could not be read." } elseif ($g.bad) { $bad++; Write-Host "[ !! ]  This PC's own disk had $($g.bad) errors in the last 7 days. It should be replaced." } else { Write-Host "[ ok ]  No disk errors in the last 7 days." }
+  if ($g.badDrive) { $bad++; Write-Host "[ !! ]  The hard drive had $($g.badDrive) errors in the last 7 days." }
+  if ($g.stops) { Write-Host "[ -- ]  This PC stopped without a proper shutdown $($g.stops) times in the last 7 days." }
   $st = LoadState; Write-Host "`nCases copied to the hard drive: $(@($st.Values | Where-Object { $_.copied }).Count). Cases listed in the app: $(@($st.Values | Where-Object { $_.listed }).Count)."
   try { Write-Host "The last lines of the log:"; [IO.File]::ReadAllLines($LogFile, $Utf8) | Select-Object -Last 6 | ForEach-Object { Write-Host "  $_" } } catch {}
   if ($bad) { Write-Host "`nNOT RIGHT: see the lines marked [ !! ]."; exit 2 }
@@ -384,9 +528,14 @@ if ($Setup) {
   if (-not $Url) { $a = @{ allowed = $true } } else { try { $a = Call @{ url = $Url; plain = $plain; pc = $pc } "filmPing" @{} } catch { Write-Host "`nNot set up. $($_.Exception.Message)"; exit 1 } }
   $to = Join-Path $Drive $Top; $m = Join-Path $to $Marker
   if ([IO.File]::Exists($m)) { $id = [regex]::Match([IO.File]::ReadAllText($m), "[0-9a-f]{32}").Value } else { $id = [guid]::NewGuid().ToString("N"); [void][IO.Directory]::CreateDirectory($to); [IO.File]::WriteAllText($m, "Copies of the Cath lab's films, made by the LTMGH Film keeper. Keep this file: the program knows the drive by it.`r`n$id`r`n", $Utf8) }
+  # the film viewer on this PC: its folder, and its database when this user may read it
+  $sqlAt = ""; $db = ""; $viewer = Join-Path ([IO.Path]::GetPathRoot($Source)) "Program Files\Softlink"; if ($Home2 -and $env:FILM_VIEWER) { $viewer = $env:FILM_VIEWER }
+  if (-not [IO.Directory]::Exists($viewer)) { $viewer = "" }
+  if (-not $Home2 -or $env:FILM_SQL) { try { Sql @{ sql = ".\SQLEXPRESS" } "IF DB_ID(N'CIS5') IS NULL OR ISNULL(HAS_PERMS_BY_NAME(N'CIS5', 'DATABASE', 'BACKUP DATABASE'), 0) <> 1 RAISERROR('no', 16, 1)"; $sqlAt = ".\SQLEXPRESS"; $db = "CIS5" } catch {} }
+  Write-Host $(if ($sqlAt) { "The film viewer's database is backed up every night." } else { "No film viewer's database that can be backed up was found." })
   $roots = @(); if ($Home2) { $roots = @($Drive) }
   $p = Running; if ($p) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(15000) }
-  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 30; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly })
+  SaveText $CfgFile (ConvertTo-Json @{ url = $Url; token = (ConvertFrom-SecureString (ConvertTo-SecureString $plain -AsPlainText -Force)); pc = $pc; source = $Source; drive = $id; quietMinutes = 1; crf = 23; ffmpeg = $ff; roots = $roots; copyOnly = [bool]$CopyOnly; sql = $sqlAt; db = $db; viewer = $viewer })
   $me = Join-Path $Dir "FilmKeeper.ps1"; if ($PSCommandPath -ne $me) { Copy-Item -LiteralPath $PSCommandPath -Destination $me -Force }
   Write-Host "`nHard drive: $to, $(FreeGB $to) GB free."
   if (-not $Home2) {
@@ -399,17 +548,23 @@ if ($Setup) {
 
 try { $cfg = LoadCfg } catch { Log $_.Exception.Message; exit 1 }
 $state = LoadState
+if ($Backup) { Nightly $cfg $true; $g = LoadGuard; if ($g.why) { Write-Host "NOT RIGHT: $($g.why)"; exit 2 }; Write-Host "Backed up: $($g.mb) MB."; exit 0 }
 if ($Once) { try { [void](Pass $cfg $state); exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
 $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
 try { if (-not $mutex.WaitOne(15000)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
 [void][FilmTool]::Quiet()
 [IO.File]::WriteAllText($PidFile, "$PID"); Log "Started"
-$last = ""
+$last = ""; $handled = 0L; if (-not [FilmTool]::Watch($cfg.source)) { Log "New cases are looked for every 5 minutes." }
 while ($true) {
-  $wait = 300; $script:Waiting = ""
+  $seen = [FilmTool]::Seen(); if (([datetime]::UtcNow.Ticks - $seen) / 600000000 -ge $cfg.quiet) { $handled = $seen }
+  $wait = 300; $script:Waiting = ""; $began = [datetime]::UtcNow
   try { if (Pass $cfg $state) { $wait = 2 } elseif ($script:Waiting) { $wait = 60 }; if ($last) { Log "Working again"; $last = "" } }
   catch { $m = $_.Exception.Message; if ($m -ne $last) { Log ("Will try again: " + $m); $last = $m }; $wait = 600 }
+  try { Nightly $cfg $false } catch { Log "The film viewer was NOT backed up: $($_.Exception.Message)" }
   # between passes: look for opened cases every 20 seconds
   $until = (Get-Date).AddSeconds($wait)
-  do { Start-Sleep -Seconds ([math]::Max(1, [math]::Min(20, ($until - (Get-Date)).TotalSeconds))); if (-not $script:Waiting) { Tend } } while ((Get-Date) -lt $until)
+  do { Start-Sleep -Seconds ([math]::Max(1, [math]::Min(20, ($until - (Get-Date)).TotalSeconds))); if (-not $script:Waiting) { Tend }
+    $seen = [FilmTool]::Seen(); $t = [datetime]::UtcNow
+    if ($seen -gt $handled -and $wait -le 300 -and (($t.Ticks - $seen) / 600000000 -ge ($cfg.quiet + 0.05) -or ($t - $began).TotalSeconds -ge 90)) { break }   # something new came in: when it is complete, or every 90 s while many cases come one after another
+  } while ((Get-Date) -lt $until)
 }

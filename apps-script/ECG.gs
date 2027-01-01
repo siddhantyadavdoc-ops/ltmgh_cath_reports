@@ -442,21 +442,25 @@ var ECG = (function () {
      the name on the ECG must still fit the case; not where a person made the link. An ECG not matched yet is offered to a case
      that is not saved yet by the same rules as the matching itself. */
   function sameName(a, b) { var x = tokens_(typed_(a, "").name), y = tokens_(b); return !x.length || x.some(function (t) { return y.some(function (u) { return sim_(t, u) >= 0.6; }); }); }
-  function owner(sha) {
-    var r = rows_(sheet_()).filter(function (x) { return String(x[C.SHA1]) === sha; })[0], s = r ? String(r[C.Status]) : "";
-    return r && r[C["Case id"]] && (s === "matched" || s === "linked") ? { caseId: String(r[C["Case id"]]), name: String(r[C.Name]), hand: s === "linked" } : null;
+  /* 14.24: what these two look up in, kept ready by Patient.gs */
+  function index() {
+    return rows_(sheet_()).map(function (r) { return { s: String(r[C.Status]), c: String(r[C["Case id"]] || ""), sha: String(r[C.SHA1]), rec: rowObj_(r, 0).recorded, n: String(r[C.Name]), nums: String(r[C["IPD/OPD on ECG"]] || "") }; })
+      .filter(function (x) { return /^(matched|linked|waiting|expired)$/.test(x.s); });
   }
-  function ofPerson(cases, me) {
-    var byId = {}, mine = null, out = []; cases.forEach(function (c) { byId[c.id] = c; });
+  function owner(sha, X) {
+    var x = X.filter(function (r) { return r.sha === sha; })[0];
+    return x && x.c && (x.s === "matched" || x.s === "linked") ? { caseId: x.c, name: x.n, hand: x.s === "linked" } : null;
+  }
+  function ofPerson(cases, me, X) {
+    var byId = {}, mine = null; cases.forEach(function (c) { byId[c.id] = c; });
     if (me && me.day) mine = { id: "me", t: tokens_(me.name), name: me.name, proc: me.day, dxd: 0, nums: numsOf_(me.ipd) };
-    rows_(sheet_()).forEach(function (r) {
-      var s = String(r[C.Status]), c = byId[String(r[C["Case id"]])], ok = false;
-      if (s === "linked") ok = !!c;
-      else if (s === "matched") ok = !!c && sameName(r[C.Name], c.name);
-      else if (mine && mine.t.length && (s === "waiting" || s === "expired")) { var v = verdict_(typed_(r[C.Name], "").name, r[C.Recorded], [mine], numsOf_(r[C["IPD/OPD on ECG"]])); ok = !!v && v.status === "matched"; }
-      if (ok) { var o = rowObj_(r, 0); out.push({ sha1: String(o.sha1), recorded: o.recorded }); }
-    });
-    return out.sort(function (a, b) { return a.recorded < b.recorded ? -1 : 1; }).slice(-20);
+    return X.filter(function (x) {
+      var c = byId[x.c];
+      if (x.s === "linked") return !!c;
+      if (x.s === "matched") return !!c && sameName(x.n, c.name);
+      if (!mine || !mine.t.length) return false;
+      var v = verdict_(typed_(x.n, "").name, x.rec, [mine], numsOf_(x.nums)); return !!v && v.status === "matched";
+    }).map(function (x) { return { sha1: x.sha, recorded: x.rec }; }).sort(function (a, b) { return a.recorded < b.recorded ? -1 : 1; }).slice(-20);
   }
 
   /* ---------- actions ---------- */
@@ -723,12 +727,13 @@ var ECG = (function () {
       else if (action === "ecgPurge") r = purge_(req);
       else if (action === "ecgPcStatus") r = pcStatus_(req);
       else return out({ ok: false, error: "unknown ECG action " + action });
+      if (/^ecg(Link|Delete|Rematch|Dedupe|Purge)$/.test(action) && typeof patientDrop_ === "function") patientDrop_("E");   // 14.24: a changed link must not linger on the reports
       return out(Object.assign({ ok: true }, r));
     } catch (err) {
       return out({ ok: false, error: String(err && err.message || err) });
     }
   }
-  return { handle: handle, owner: owner, ofPerson: ofPerson, sameName: sameName, _day: day_, _tokens: tokens_, _verdict: verdict_, _dxDay: dxDay_ };
+  return { handle: handle, owner: owner, ofPerson: ofPerson, index: index, sameName: sameName, _day: day_, _tokens: tokens_, _verdict: verdict_, _dxDay: dxDay_ };
 })();
 
 function ecgRoute_(e) { return !!(e && e.parameter && e.parameter.app === "ecg"); }

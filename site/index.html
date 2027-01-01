@@ -742,7 +742,7 @@ details.rvfold[open]>summary::after{transform:rotate(90deg)}
 /* 13.46 — the menu */
 #appnav{display:none}
 body.hasnav #appnav{display:flex}
-.navi{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;color:var(--ink);text-decoration:none;font:500 14px inherit;font-family:inherit;border:0;background:transparent;cursor:pointer;width:100%;text-align:left;box-sizing:border-box}
+.navi{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;color:var(--ink);text-decoration:none;font:500 14px inherit;font-size:14px;font-weight:500;font-family:inherit;border:0;background:transparent;cursor:pointer;width:100%;text-align:left;box-sizing:border-box}
 .navi svg{flex:none;color:var(--steel)}
 .navi.on{background:var(--ink);color:#fff;font-weight:600}.navi.on svg{color:#fff}
 .navi:not(.on):hover{background:#eceef2}
@@ -757,7 +757,7 @@ body.hasnav #appnav{display:flex}
   body.hasnav{padding-bottom:64px}
   #appnav{position:fixed;left:0;right:0;bottom:0;z-index:40;height:64px;background:#fff;border-top:1px solid var(--hair);padding:0 4px env(safe-area-inset-bottom);box-sizing:content-box}
   #appnav .navbrand,#appnav .navfoot,#appnav .navpc{display:none}
-  .navph{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:0;background:transparent;color:var(--steel);font:500 11px inherit;font-family:inherit;text-decoration:none;position:relative;cursor:pointer}
+  .navph{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-width:0;height:64px;padding:9px 0 0;box-sizing:border-box;text-align:center;border:0;background:transparent;color:var(--steel);font:500 11px inherit;font-family:inherit;font-size:11px;line-height:12px;text-decoration:none;position:relative;cursor:pointer}
   .navph.on{color:var(--ink);font-weight:700}
   .navph .nb{position:absolute;top:3px;left:50%;margin-left:5px;background:var(--wine);color:#fff;font-size:10px;font-weight:700;padding:0 5px;border-radius:8px;line-height:16px}
   .navmore{position:fixed;right:8px;bottom:72px;z-index:41;background:#fff;border:1px solid var(--hair);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;min-width:240px;display:flex;flex-direction:column}
@@ -895,6 +895,7 @@ body.hasnav #appnav{display:flex}
   .brow .ba{justify-content:flex-end;flex-wrap:nowrap;margin-top:0!important}
   .brow .ba .b{min-height:36px}.brow .ba .b.primary{flex:0 0 auto}
 }
+@media (min-width:1000px) and (max-width:1330px){.bhead,.pick.brow{grid-template-columns:58px minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr) 130px}.brow .ba{grid-column:2/-1}}      /* 14.25: beside the left bar there is no room for the buttons in the row */
 @media (max-width:520px){
   .invtiles{gap:6px}.invtile{padding:7px 8px}.invtile b{font-size:18px}
   .invrow{padding:10px 12px 10px 16px}
@@ -8039,6 +8040,7 @@ function loadLocal() {
     if (h.get("sheet")) { S.cfg.sheetUrl = h.get("sheet"); saveCfg(); }
     if (h.get("view") === "ot") S.step = "ot";
     if (h.get("view") === "registry") S.step = "registry";
+    if (/^(tech|batch|capture|costs|accuracy|settings)$/.test(h.get("view") || "")) S.link = { view: h.get("view") };   // 14.25: from the menu on the other pages
     if (h.get("case") || h.get("bill")) S.link = { case: h.get("case") || "", bill: h.get("bill") || "" };   // 14.21
     if (h.has("sheet") || h.has("view") || S.link) history.replaceState(null, "", location.pathname + location.search);
   } catch (e) {}
@@ -15567,6 +15569,13 @@ function ptSlot(id, q, o) {
   o = Object.assign({ tab: true }, o);
   return PATIENT.slot(id, q, o);
 }
+/* 14.24: asked ahead for the cases in the inbox and the newest in the registry, so the row is there when a report opens */
+function ptAhead() {
+  if (typeof PATIENT === "undefined" || !S.cfg.sheetUrl || !String(S.cfg.editKey || "").trim()) return;
+  const q = function (c, t) { return { type: t, cagNo: c.cagNo || "", ptcaNo: c.ptcaNo || (t === "PTCA" && /AP/i.test(String(c.cagNo)) ? c.cagNo : ""), name: c.name || "", age: c.age || "", date: c.date || "", ipd: c.ipd || "" }; };
+  PATIENT.ahead(S.cfg, ((S.batch && S.batch.list) || []).filter(function (c) { return c.status !== "saved" && c.status !== "removed"; }).slice(0, 80).map(function (c) { return q(c, c.type === "PTCA" ? "PTCA" : "CAG"); })
+    .concat((S.shared.cases || []).slice(0, 120).map(function (c) { return q(c, regTypeOf(c)); })));
+}
 function ptRow(X, type) {
   const s = function (v) { return String(v == null ? "" : v).trim(); };
   return ptSlot("ptCase", { type: type, cagNo: s(X.cagNo), ptcaNo: s(X.ptcaNo), name: s(X.name), age: s(X.age), sex: s(X.sex), date: s(X.date), ipd: s(X.ipdNo) },
@@ -15574,6 +15583,7 @@ function ptRow(X, type) {
 }
 /* index.html#case=PTCA|9101AP501|PTCA 2026!12 and #bill=9101AP501, from the ECG and film pages. The number finds the case; the row only when it has none */
 async function openLinked(l) {
+  if (l.view) { navGo(l.view); return; }
   if (l.bill) { const B = billSt(); B.view = "case"; B.caseKey = B.linked = billCaseKey(l.bill, ""); openTech("billing"); return; }
   const a = l.case.split("|"), t = a[0] === "PTCA" ? "PTCA" : "CAG", no = a[1] || "";
   openRegistry();
@@ -15625,7 +15635,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.21", SCRIPT_WANTED = 21;
+const APP_VERSION = "14.26", SCRIPT_WANTED = 26;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -15694,6 +15704,7 @@ async function loadShared(force) {
   } catch (e) { S.shared.err = e.message || String(e); }
   S.shared.busy = false;
   chkAfterList();          // 13.69
+  setTimeout(ptAhead, 800);       // 14.24
   render();
 }
 /* The OT-list approval id from a stored label or from the ticked boxes. */
@@ -16995,6 +17006,7 @@ async function loadBatch(force) {
     S.batch.list = j.cases || [];
     S.batch.at = Date.now();
     setTimeout(batchPrefetch, 400);
+    setTimeout(ptAhead, 1200);       // 14.24
     setTimeout(function () { invScanSync(false); }, 1500);       // 13.70
   } catch (e) {
     S.batch.err = /unknown action/i.test(String(e && e.message))
@@ -17294,6 +17306,7 @@ function dkSheet() {
 function dkInline(root) {
   const one = function (el) {
     const t = el.getAttribute("style"); if (!t || el._dk === t) return;
+    el._lt = t;
     if (/#[0-9a-f]{3}|rgb|white|black|var\(/i.test(t)) dkDecls(el.style).forEach(function (d) {
       const i = d.indexOf(":"); el.style.setProperty(d.slice(0, i), d.slice(i + 1).replace(" !important", ""), / !important$/.test(d) ? "important" : "");
     });
@@ -17308,7 +17321,7 @@ function themeApply() {
   const on = themeDark(), mt = document.querySelector('meta[name="theme-color"]');
   if (mt) mt.setAttribute("content", on ? "#16181d" : "#1a1a1a");
   if (DK_OBS) { DK_OBS.disconnect(); DK_OBS = null; }
-  if (!on) return;
+  if (!on) { document.querySelectorAll("[style]").forEach(function (e) { if (e._dk && e._dk === e.getAttribute("style")) e.setAttribute("style", e._lt); e._dk = null; }); return; }      // 14.25: back to the colours they were written with
   dkSheet(); dkInline(document.body);
   if (window.MutationObserver) {
     DK_OBS = new MutationObserver(function (L) { L.forEach(function (m) { m.addedNodes.forEach(dkInline); }); });
@@ -17333,18 +17346,19 @@ function navItems() {
   const sheetWeb = (S.batch && S.batch.status && S.batch.status.sheetWebUrl) || S.cfg.sheetWebUrl || "";
   const out = [
     // 14.01: the technicians' page (billing first) at the top of the menu and on the phone's bar
-    ...(techOn() ? [{ k: "box", t: "Stents & billing", s: "Stents", on: step === "tech", go: "navGo('tech')", main: true }] : []),
-    { k: "inbox", t: "Inbox scans", s: "Inbox", on: step === "batch" || (review && !!S.batchCase), go: "navGo('batch')", n: toCheck, main: true },
-    { k: "cam", t: "Scan on this phone", s: "Scan", on: step === "capture" || (review && !S.batchCase), go: "navGo('capture')", main: true },
-    { k: "list", t: "View cases", s: "Cases", on: step === "registry", go: "navGo('registry')", main: true },
-    { k: "cal", t: "OT list", s: "OT", on: step === "ot", go: "navGo('ot')", main: true },
-    // 13.74: the echo scanner — its own pages (echo.html) on the same sheet, key and settings
-    { k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true, main: true },
+    ...(techOn() ? [{ k: "box", t: "Stents & billing", s: "Stents", on: step === "tech", go: "navGo('tech')" }] : []),
+    { k: "inbox", t: "Inbox scans", s: "Inbox", on: step === "batch" || (review && !!S.batchCase), go: "navGo('batch')", n: toCheck },
   ];
+  // 14.25: Siddhant's order (1 Jan): stents, inbox, ECG, its upload, films, then the rest. The first six are the phone's bar. nav.js has the same list for the other pages
   // 13.83: ECG scans page (search, graphs); the badge counts ECGs where two patients fit and a person must choose
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "ecg", t: "ECG scans", s: "ECG", href: "ecg.html", same: true, n: S.ecgN || 0 });
-  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "Upload", href: "ecg.html?upload=1", same: true });   // 13.87
-  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "film", t: "Cath lab films", s: "Films", href: "films.html", same: true });   // 14.17
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "up", t: "Upload new ECGs", s: "ECG upload", href: "ecg.html?upload=1", same: true });   // 13.87
+  if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "film", t: "Cath lab films", s: "Films", href: "films.html", same: true, n: S.filmWarn || 0, red: true });   // 14.17; 14.23: how many things are wrong at the Cath lab PC
+  out.push({ k: "cam", t: "Scan on this phone", s: "Scan", on: step === "capture" || (review && !S.batchCase), go: "navGo('capture')" });
+  out.push({ k: "list", t: "View cases", s: "Cases", on: step === "registry", go: "navGo('registry')" });
+  out.push({ k: "cal", t: "OT list", s: "OT", on: step === "ot", go: "navGo('ot')" });
+  // 13.74: the echo scanner — its own pages (echo.html) on the same sheet, key and settings
+  out.push({ k: "echo", t: "Echo scans", s: "Echo", href: "echo.html", same: true });
   if (sheetWeb) out.push({ k: "sheet", t: "Registry sheet", s: "Sheet", href: sheetWeb });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "cost", t: "Gemini costs", s: "Costs", on: step === "costs", go: "navGo('costs')" });
   if (S.cfg.editKey && S.cfg.sheetUrl) out.push({ k: "acc", t: "Scan accuracy", s: "Accuracy", on: step === "accuracy", go: "navGo('accuracy')" });
@@ -17362,13 +17376,15 @@ async function ecgAuto(force) {
   ECGAUTO.busy = true; ECGAUTO.at = Date.now();
   try {
     const u = S.cfg.sheetUrl + (S.cfg.sheetUrl.indexOf("?") >= 0 ? "&" : "?") + "app=ecg";
-    const call = async function (action) {
+    const call = async function (action, app) {
       const ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 30000);
       try {
-        const j = JSON.parse(await (await fetch(u, { method: "POST", body: JSON.stringify({ action: action, key: S.cfg.editKey }), signal: ctrl.signal })).text());
+        const j = JSON.parse(await (await fetch(app ? u.replace(/app=ecg$/, "app=" + app) : u, { method: "POST", body: JSON.stringify({ action: action, key: S.cfg.editKey }), signal: ctrl.signal })).text());
         return j && j.ok ? j : null;
       } finally { clearTimeout(t); }
     };
+    const fw = await call("filmAlerts", "films").catch(function () { return null; });            // 14.23: disk, backup or hard drive trouble at the Cath lab PC
+    if (fw) { S.filmWarn = fw.n || 0; navPaint(); }
     await call("ecgRematch");
     const sm = await call("ecgSummary");
     if (sm) { S.ecgN = sm.ambiguous || 0; S.ecgWaiting = sm.waiting || 0; S.ecgTotal = sm.total || 0; navPaint(); }
@@ -17397,7 +17413,7 @@ function navTime(at) {
 function navHtml() {
   const items = navItems();
   const one = function (x, cls, label) {
-    const badge = x.n ? `<span class="nb">${x.n}</span>` : "";
+    const badge = x.n ? `<span class="nb"${x.red ? ` style="background:#b42318;color:#fff" title="Needs attention at the Cath lab PC"` : ""}>${x.n}</span>` : "";
     // 13.74: the echo pages open in this tab (same app, same settings)
     if (x.href && x.same) return `<a class="${cls}" href="${esc2(x.href)}">${navSvg(x.k)}<span>${esc2(label)}</span>${badge}</a>`;
     if (x.href) return `<a class="${cls}" href="${esc2(x.href)}" target="_blank" rel="noopener">${navSvg(x.k)}<span>${esc2(label)}</span>${cls === "navi" ? `<span class="nx">${navSvg("ext", 14)}</span>` : ""}</a>`;
@@ -17405,8 +17421,7 @@ function navHtml() {
   };
   const st = S.batch && S.batch.status;
   const foot = st ? `<div class="navfoot"><span><span class="dot${st.scheduled ? "" : " off"}"></span> Scanner ${st.scheduled ? "on" : "off"}${st.last && st.last.at ? " · last run " + esc2(navTime(st.last.at)) : ""}</span>${S.cfg.userName ? `<span>Editing as ${esc2(S.cfg.userName)}</span>` : ""}<span>App v${APP_VERSION}</span></div>` : `<div class="navfoot"><span>App v${APP_VERSION}</span></div>`;
-  const main = items.filter(function (x) { return x.main; });
-  const rest = items.filter(function (x) { return !x.main; });
+  const main = items.slice(0, 6), rest = items.slice(6);
   const moreOn = rest.some(function (x) { return x.on; });
   return bkBtn("navi navpc") + `<div class="navbrand"><b>CAG · PTCA Scanner</b><span>Cardiology · LTMGH, Sion</span></div>` +
     items.map(function (x) { return one(x, "navi navpc", x.t); }).join("") + foot +
@@ -17421,6 +17436,7 @@ function navPaint() {
   if (!on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("nav"); el.id = "appnav"; el.setAttribute("aria-label", "Pages"); document.body.appendChild(el); }
   el.innerHTML = navHtml();
+  try { const n = {}; navItems().forEach(function (x) { if (x.n) n[x.k] = x.n; }); localStorage.setItem("cag2.nav", JSON.stringify({ inbox: n.inbox || 0, ecg: n.ecg || 0, at: Date.now() })); } catch (e) {}      // 14.25: for the menu on the ECG, films and echo pages
 }
 /* the Inbox page's scanner card folds behind one line */
 function batchStatusStrip(st, card, restSlow) {
