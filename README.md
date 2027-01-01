@@ -67,4 +67,6 @@ Access is by a key of its own. Someone with the edit key sets it on the page ("S
 
 While the review is open its films stay loaded in Drive (`reviewPins_`, used by `kept_` in Films.gs). "Close the review" ends the key and lets them go; the answers stay in the sheet's tab "Angio review answers", one row per save, for testing or training again.
 
+14.30: a segment can carry kinds of lesion (plaque, discrete, diffuse, calcific, thrombus, dissection, ostial, bifurcation, ectasia); diagonals and OMs are numbered, each with its own finding and size; LAD type I (short of the apex), II (reaches it), III (wraps around it); size of LCx, RCA, ramus, PDA and PLV. The `diag` and `om` columns hold the worst branch, `Findings` says it all in words and `Details` holds it as JSON. Readings begun before are carried over.
+
 Test (made-up cases): `NODE_PATH=$(npm root -g) node review/test/test_review.js`

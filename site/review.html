@@ -30,8 +30,10 @@ input[type=range]{flex:1;min-width:100px;height:34px;accent-color:var(--blue)}in
 .stage{background:#000;border-radius:12px;overflow:hidden;position:relative;height:min(calc(100dvh - 250px),100vw);min-height:240px;display:flex;align-items:center;justify-content:center}
 .stage video{width:100%;height:100%;object-fit:contain;display:block}.stage p{position:absolute;margin:0;padding:16px;text-align:center}
 .runs{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.runs button{flex:0 0 auto;font-weight:500;line-height:1.25;text-align:left;padding:6px 10px}.runs button[aria-current=true]{border-color:var(--blue);background:#22304a}.runs b{display:block}
-.seg{display:grid;grid-template-columns:1fr 130px auto;gap:8px;align-items:center;padding:4px 0}.seg select{width:100%}.seg select.todo{border-color:var(--amber)}
-.seg label{display:inline-flex;gap:6px;align-items:center;min-height:42px;cursor:pointer}
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0}.seg>.nm{flex:1 1 76px}.seg select{padding:8px 4px}.seg select.v{flex:0 0 120px}.seg select.n{flex:0 0 68px}.seg select.z{flex:0 0 94px}.seg .ty{padding:6px 2px}select.todo{border-color:var(--amber)}
+.seg label{display:inline-flex;gap:6px;align-items:center;min-height:42px;cursor:pointer}.seg .x{padding:6px 10px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:0 0 8px}.tags button{min-height:36px;padding:4px 10px;font-weight:500;font-size:14px}.tags button[aria-pressed=true]{background:#2b5cc4;border-color:#2b5cc4}
+.link{background:none;border-color:transparent;color:var(--blue);font-weight:500;padding:6px 8px}tr.ed td{border-top:0;padding-bottom:12px}td button.fin{font-weight:600;text-align:left;padding:6px 8px;min-width:76px}
 .ves{border-top:1px solid var(--line);padding:10px 0}.ves:first-of-type{border-top:0}
 .pick{display:flex;flex-wrap:wrap;gap:6px}.pick button{font-weight:500}.pick button[aria-pressed=true]{background:#2b5cc4;border-color:#2b5cc4}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:middle}th{font-size:13px;color:var(--soft);font-weight:600;border-top:0}
@@ -51,7 +53,7 @@ td.sig{font-weight:700}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12
 </div>
 <script>
 "use strict";
-const APP_VERSION = "14.29", LS = "angio.review.v1";
+const APP_VERSION = "14.30", LS = "angio.review.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } };
@@ -71,11 +73,45 @@ const busy = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e)
 
 /* ---------- segments ---------- */
 const VES = [["Left main", [["left_main", "Left main"]]], ["LAD", [["prox_lad", "Proximal LAD"], ["mid_lad", "Mid LAD"], ["dist_lad", "Distal LAD"], ["diag", "Diagonals"]]], ["LCx", [["prox_lcx", "Proximal LCx"], ["mid_lcx", "Mid LCx"], ["dist_lcx", "Distal LCx"], ["om", "OM"], ["ramus", "Ramus"]]], ["RCA", [["prox_rca", "Proximal RCA"], ["mid_rca", "Mid RCA"], ["dist_rca", "Distal RCA"], ["pda", "PDA"], ["plv", "PLV"]]]];
-const SEG = VES.flatMap((v) => v[1]), VAL = [["0", "Normal"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"], ["95", "95%"], ["99", "99%"], ["100", "100%"], ["NS", "Not seen"]];
-const DOM = ["Right", "Left", "Co-dominant", "Cannot say"], QUAL = ["Good", "Fair", "Poor"];
+const SEG = VES.flatMap((v) => v[1]), VAL = [["0", "Normal"], ["10", "Plaque <30%"], ["30", "30%"], ["40", "40%"], ["50", "50%"], ["60", "60%"], ["70", "70%"], ["80", "80%"], ["90", "90%"], ["95", "95%"], ["99", "99%"], ["100", "100%"], ["NS", "Not seen"]];
+const DOM = ["Right", "Left", "Co-dominant", "Cannot say"], QUAL = ["Good", "Fair", "Poor"], SIZE = ["Small", "Moderate", "Major"], LADT = ["I", "II", "III"];
+const TAGS = ["Plaque", "Discrete", "Diffuse", "Calcific", "Thrombus", "Dissection", "Ostial", "Bifurcation", "Ectasia"], NUM = { diag: "D", om: "OM" }, SIZED = ["ramus", "pda", "plv"];
 const sig = (s, v) => parseInt(v, 10) >= (s === "left_main" ? 50 : 70);
-const show = (v) => { const st = /S$/.test(v) && v !== "NS", n = st ? v.slice(0, -1) : v; return v == null || v === "" ? "–" : n === "NS" ? "Not seen" : st ? (n === "0" ? "Stent, open" : "Stent, " + n + "%") : n === "0" ? "Normal" : n + "%"; };
-const options = (v, both) => (v ? "" : '<option value="">Choose</option>') + VAL.concat(both ? VAL.slice(0, -1).map(([a, b]) => [a + "S", a === "0" ? "Stent, open" : "Stent, " + b]) : []).map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${b}</option>`).join("");
+const show = (v) => { const st = /S$/.test(v) && v !== "NS", n = st ? v.slice(0, -1) : v; return v == null || v === "" ? "–" : n === "NS" ? "Not seen" : st ? (n === "0" ? "Stent, open" : "Stent, " + (n === "10" ? "plaque" : n + "%")) : n === "0" ? "Normal" : n === "10" ? "Plaque" : n + "%"; };
+const options = (v) => (v ? "" : '<option value="">Choose</option>') + VAL.map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${esc(b)}</option>`).join("");
+const isSt = (v) => /\dS$/.test(v || ""), bare = (v) => (isSt(v) ? v.slice(0, -1) : v || ""), num = (v) => (v === "NS" ? -1 : parseInt(v, 10));
+const words = (v, k) => [show(v)].concat(k && k.t ? k.t.map((x) => x.toLowerCase()) : [], k && k.z ? [k.z.toLowerCase() + " vessel"] : []).join(", ");
+const brs = (A, s) => A.br && A.br[s] && A.br[s].length ? A.br[s] : null;
+const told = (A, s) => (NUM[s] && brs(A, s) ? A.br[s].map((x) => NUM[s] + (x.n || "?") + " " + words(x.v, x)).join("; ") : words(A.seg[s], (A.d || {})[s]));
+/* 14.30: an answer begun or saved before there were numbered branches keeps its finding; only the number is asked */
+function whole(A) {
+  A.seg = A.seg || {}; A.d = A.d || {}; A.br = A.br || {};
+  Object.keys(NUM).forEach((s) => { if (!brs(A, s)) { const v = A.seg[s] || ""; A.br[s] = [{ n: !v || v === "0" || v === "NS" ? "1" : "", v, z: "", t: [] }]; } }); return A;
+}
+function sum(A) { Object.keys(NUM).forEach((s) => { const L = A.br[s]; A.seg[s] = L.every((x) => x.v) ? L.map((x) => x.v).sort((a, b) => num(b) - num(a))[0] : ""; }); }
+const short = (A) => SEG.reduce((n, [s]) => n + (NUM[s] ? A.br[s].filter((x) => !x.v || !x.n).length : A.seg[s] ? 0 : 1), 0);
+/* one segment, or one group of numbered branches: narrowing, stent, size and what the lesion is like */
+function segUI(A, s, t, done) {
+  const box = document.createElement("div"), opened = new Set(); box.dataset.box = s;
+  const paint = () => {
+    const L = NUM[s] ? A.br[s] : [{ v: A.seg[s], t: (A.d[s] || {}).t, z: (A.d[s] || {}).z }], used = L.map((x) => x.n); box.innerHTML = "";
+    L.forEach((x, i) => {
+      const nm = NUM[s] ? NUM[s] + (x.n || "") : t, open = opened.has(i) || num(x.v) > 0 || isSt(x.v) || (x.t || []).length, e = document.createElement("div"), sized = NUM[s] || SIZED.includes(s);
+      e.innerHTML = `<div class="seg">${NUM[s] ? `<select class="n ${x.n ? "" : "todo"}" aria-label="${t}, number">${x.n ? "" : `<option value="">${NUM[s]} ?</option>`}${[1, 2, 3, 4, 5, 6].filter((n) => String(n) === x.n || !used.includes(String(n))).map((n) => `<option value="${n}"${String(n) === x.n ? " selected" : ""}>${NUM[s]}${n}</option>`).join("")}</select>` : `<span class="nm">${t}</span>`}
+        <select class="v ${x.v ? "" : "todo"}" ${NUM[s] ? `data-b="${s}${i}"` : `data-s="${s}"`} aria-label="${nm}, narrowing">${options(bare(x.v))}</select>${sized ? `<select class="z" aria-label="${nm}, size"><option value="">Size</option>${SIZE.map((z) => `<option${z === x.z ? " selected" : ""}>${z}</option>`).join("")}</select>` : ""}
+        <label><input type="checkbox" data-t="${s}" aria-label="Stent in ${nm}"${isSt(x.v) ? " checked" : ""}${!x.v || x.v === "NS" ? " disabled" : ""}> Stent</label>${L.length > 1 ? `<button type="button" class="x" aria-label="Remove ${nm}">×</button>` : ""}${!open && x.v && x.v !== "NS" ? '<button type="button" class="link ty">Type</button>' : ""}</div>
+        ${open && x.v !== "NS" ? `<div class="tags" role="group" aria-label="${nm}, type of lesion">${TAGS.map((g) => `<button type="button" aria-pressed="${(x.t || []).includes(g)}">${g}</button>`).join("")}</div>` : ""}`;
+      const put = (y) => { Object.assign(x, y); if (!NUM[s]) { A.seg[s] = x.v || ""; A.d[s] = { t: x.t || [], z: x.z || "" }; } sum(A); paint(); done(); }, q = (c) => e.querySelector(c);
+      q(".v").onchange = (ev) => put({ v: ev.target.value + (isSt(x.v) && ev.target.value !== "NS" ? "S" : ""), t: ev.target.value === "NS" ? [] : x.t || [] }); q("input").onchange = (ev) => put({ v: bare(x.v) + (ev.target.checked ? "S" : "") });
+      if (q(".n")) q(".n").onchange = (ev) => put({ n: ev.target.value }); if (q(".z")) q(".z").onchange = (ev) => put({ z: ev.target.value }); if (q(".x")) q(".x").onclick = () => { A.br[s].splice(i, 1); opened.clear(); sum(A); paint(); done(); }; if (q(".link")) q(".link").onclick = () => { opened.add(i); paint(); };
+      e.querySelectorAll(".tags button").forEach((b) => { b.onclick = () => { opened.add(i); const g = b.textContent, T = x.t || []; put({ t: T.includes(g) ? T.filter((y) => y !== g) : T.concat(g) }); }; }); box.append(e);
+    });
+    if (NUM[s] && L.length < 6) { const b = document.createElement("button"); b.type = "button"; b.className = "link"; b.textContent = s === "om" ? "+ Another OM" : "+ Another diagonal"; b.onclick = () => { const n = [1, 2, 3, 4, 5, 6].find((k) => !used.includes(String(k))); A.br[s].push({ n: String(n), v: "", z: "", t: [] }); sum(A); paint(); done(); }; box.append(b); }
+  };
+  box.again = paint; paint(); return box;
+}
+const SHAPE = { LAD: ["lad", "LAD type", LADT], LCx: ["lcx", "LCx size", SIZE], RCA: ["rca", "RCA size", SIZE] }, LADSAY = '<span class="small">I stops short of the apex, II reaches it, III wraps around it</span>';
+const shape = (n, A) => (SHAPE[n] ? pick(SHAPE[n][0], SHAPE[n][1] + (n === "LAD" ? " " + LADSAY : ""), SHAPE[n][2], A[SHAPE[n][0]]) : "");
 
 /* ---------- signing in ---------- */
 
@@ -176,22 +212,20 @@ async function openCase(study, agree) {
 }
 const draftKey = () => LS + "." + ME.name + "." + C.study;
 const pick = (k, t, L, v) => `<div style="margin-bottom:12px"><div class="soft" id="l${k}" style="margin-bottom:4px">${t}</div><div class="pick" data-p="${k}" role="group" aria-labelledby="l${k}">${L.map((x) => `<button type="button" aria-pressed="${x === v}" data-v="${x}">${x}</button>`).join("")}</div></div>`;
-const wirePicks = (A, then) => document.querySelectorAll("[data-p]").forEach((p) => p.querySelectorAll("button").forEach((b) => { b.onclick = () => { A[p.dataset.p] = b.dataset.v; p.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); then(); }; }));
+const wirePicks = (A, then) => document.querySelectorAll("[data-p]").forEach((p) => p.querySelectorAll("button").forEach((b) => { b.onclick = () => { const k = p.dataset.p, off = A[k] === b.dataset.v && /^(lad|lcx|rca)$/.test(k); A[k] = off ? "" : b.dataset.v; p.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", !off && x === b)); then(); }; }));
 
 /* step 1: what the reader sees, before the report and the AI are sent to this device at all */
 function reading() {
-  const A = Object.assign({ seg: {} }, read(draftKey()));
-  $("side").innerHTML = `<div class="card"><h2>1. What do you see?</h2><p class="soft small">The report and the AI's answer appear after you save. Write the tightest narrowing in each segment.</p>
-    ${VES.map(([n, L], i) => `<div class="ves"><div class="row between"><b>${n}</b><button type="button" data-n="${i}">${L.length > 1 ? "All normal" : "Normal"}</button></div>${L.map(([s, t]) => `<div class="seg"><span>${t}</span><select data-s="${s}" aria-label="${t}"></select><label><input type="checkbox" data-t="${s}" aria-label="Stent in ${t}"> Stent</label></div>`).join("")}</div>`).join("")}</div>
+  const A = whole(read(draftKey()));
+  $("side").innerHTML = `<div class="card"><h2>1. What do you see?</h2><p class="soft small">The report and the AI's answer appear after you save. Write the tightest narrowing in each segment. Size, LAD type and the kind of lesion are optional.</p>
+    ${VES.map(([n, L], i) => `<div class="ves"><div class="row between"><b>${n}</b><button type="button" data-n="${i}">${L.length > 1 ? "All normal" : "Normal"}</button></div>${shape(n, A)}<div data-v="${i}"></div></div>`).join("")}</div>
     <div class="card">${pick("dom", "Dominance", DOM, A.dom)}${pick("q", "Film quality", QUAL, A.q)}<label class="f" style="margin:0"><span>Note, if needed</span><textarea id="note" rows="2" maxlength="1000"></textarea></label></div>
     <button class="main big" id="save">Save and show the report</button><p id="left" class="small soft" style="margin-top:8px"></p>`;
-  const paint = () => { document.querySelectorAll("[data-s]").forEach((e) => { const v = A.seg[e.dataset.s] || "", st = /\dS$/.test(v), b = st ? v.slice(0, -1) : v; e.innerHTML = options(b); e.className = v ? "" : "todo"; const t = document.querySelector(`[data-t="${e.dataset.s}"]`); t.checked = st; t.disabled = !v || v === "NS"; }); after(); };
-  const after = () => { try { localStorage.setItem(draftKey(), JSON.stringify(A)); } catch (e) {} const n = SEG.filter(([s]) => !A.seg[s]).length, m = [n ? n + (n === 1 ? " segment" : " segments") : "", A.dom ? "" : "dominance", A.q ? "" : "film quality"].filter(Boolean); $("save").disabled = !!m.length; $("left").textContent = m.length ? "Still to fill: " + m.join(", ") + "." : ""; };
+  const after = () => { try { localStorage.setItem(draftKey(), JSON.stringify(A)); } catch (e) {} const n = short(A), m = [n ? n + (n === 1 ? " segment" : " segments") : "", A.dom ? "" : "dominance", A.q ? "" : "film quality"].filter(Boolean); $("save").disabled = !!m.length; $("left").textContent = m.length ? "Still to fill: " + m.join(", ") + "." : ""; };
   $("note").value = A.note || ""; $("note").oninput = () => { A.note = $("note").value; after(); };
-  document.querySelectorAll("[data-s]").forEach((e) => { e.onchange = () => { const s = e.dataset.s; A.seg[s] = e.value + (/\dS$/.test(A.seg[s] || "") && e.value !== "NS" ? "S" : ""); paint(); }; });
-  document.querySelectorAll("[data-t]").forEach((e) => { e.onchange = () => { const s = e.dataset.t; A.seg[s] = A.seg[s].replace(/(\d)S$/, "$1") + (e.checked ? "S" : ""); after(); }; });
-  document.querySelectorAll("[data-n]").forEach((b) => { b.onclick = () => { VES[b.dataset.n][1].forEach(([s]) => { A.seg[s] = "0"; }); paint(); }; });
-  wirePicks(A, after); paint();
+  document.querySelectorAll("[data-v]").forEach((e) => { if (e.tagName === "DIV") VES[e.dataset.v][1].forEach(([s, t]) => e.append(segUI(A, s, t, after))); });
+  document.querySelectorAll("[data-n]").forEach((b) => { b.onclick = () => { VES[b.dataset.n][1].forEach(([s]) => { if (NUM[s]) A.br[s].forEach((x) => { x.v = "0"; x.t = []; x.n = x.n || ["1", "2", "3", "4", "5", "6"].find((k) => !A.br[s].some((y) => y.n === k)); }); else { A.seg[s] = "0"; A.d[s] = { t: [], z: (A.d[s] || {}).z || "" }; } document.querySelector(`[data-box="${s}"]`).again(); }); sum(A); after(); }; });
+  wirePicks(A, after); after();
   $("save").onclick = () => busy($("save"), async () => {
     const k = draftKey(), id = C.study; await api("revSave", { study: id, stage: "first", ans: A }); localStorage.removeItem(k);
     const j = await api("revCase", { study: id }); if (!C || C.study !== id) return; Object.assign(C, { first: j.first, report: j.report, rep: j.rep, ai: j.ai }); say(""); compare("final"); $("side").scrollIntoView({ block: "start" }); if (innerWidth <= 960) scrollTo(0, 0);
@@ -200,22 +234,22 @@ function reading() {
 
 /* step 2: the reader's answer, the report and the AI side by side. Step 3, for two readers who differ: one agreed answer */
 function compare(stage) {
-  const both = stage === "agreed", base = both ? C.agreed || C.both[0] : C.final || C.first, A = { seg: Object.assign({}, base.seg), dom: base.dom, q: base.q, note: both || C.final ? base.note : C.first.note, fix: !!base.fix, two: !!base.two };
+  const both = stage === "agreed", base = both ? C.agreed || C.both[0] : C.final || C.first, A = whole({ seg: Object.assign({}, base.seg), d: JSON.parse(JSON.stringify(base.d || {})), br: JSON.parse(JSON.stringify(base.br || {})), lad: base.lad, lcx: base.lcx, rca: base.rca, dom: base.dom, q: base.q, note: both || C.final ? base.note : C.first.note, fix: !!base.fix, two: !!base.two });
   const R = C.rep || {}, M = C.ai || {}, ms = M.seg || {}, cols = both ? C.both.map((b) => [b.by, b]) : [["You", C.first]]; let all = false;
   const ai = (s) => (s in ms ? (ms[s] ? "Yes" : "No") : "–"), dif = (s) => { const t = cols.map((c) => c[1].seg[s]).filter((v) => v !== "NS").map((v) => sig(s, v)); if (R[s] != null && R[s] !== "?") t.push(sig(s, R[s])); if (s in ms) t.push(!!ms[s]); return t.includes(true) && t.includes(false); };
-  const plain = (s) => !dif(s) && cols.every((c) => c[1].seg[s] === "0") && (R[s] == null || R[s] === "0") && !ms[s];
+  const plain = (s) => !dif(s) && cols.every((c) => c[1].seg[s] === "0" && !/,/.test(told(c[1], s))) && (R[s] == null || R[s] === "0") && !ms[s];
   const rep = (s) => (R[s] == null ? "–" : R[s] === "?" ? "No % given" : show(R[s])), p = C.report;
-  $("side").innerHTML = `<div class="card"><h2>${both ? "Agree on one answer" : "2. Compare and correct"}</h2><p class="soft small">Yellow rows: not everyone agrees on a significant narrowing (70% or more, left main 50%). AI "Yes" means it calls the narrowing significant.${both ? "" : " Change the last column where you now think otherwise."}</p><div class="scroll"><table><thead><tr><th>Segment</th>${cols.map((c) => `<th>${esc(c[0])}</th>`).join("")}<th>Report</th><th>AI</th><th>${both ? "Agreed" : "Final"}</th></tr></thead><tbody id="tb"></tbody></table></div><button id="more" style="margin-top:8px"></button></div>
+  $("side").innerHTML = `<div class="card"><h2>${both ? "Agree on one answer" : "2. Compare and correct"}</h2><p class="soft small">Yellow rows: not everyone agrees on a significant narrowing (70% or more, left main 50%). AI "Yes" means it calls the narrowing significant.${both ? "" : " Tap the last column where you now think otherwise."}</p><div class="scroll"><table><thead><tr><th>Segment</th>${cols.map((c) => `<th>${esc(c[0])}</th>`).join("")}<th>Report</th><th>AI</th><th>${both ? "Agreed" : "Final"}</th></tr></thead><tbody id="tb"></tbody></table></div><button id="more" style="margin-top:8px"></button></div>
     <div class="card"><h2>Saved report</h2>${p ? `<dl>${p.v.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("") || "<dt></dt><dd>No lesion written</dd>"}${p.f.map(([a, b]) => `<dt class="small">${esc(a)}</dt><dd class="small">${esc(b)}</dd>`).join("")}</dl>${p.img ? '<button id="dgo" style="margin-top:10px">Show the diagram</button><div id="dia"></div>' : ""}` : '<p class="warn">The report was not found in the registry.</p>'}</div>
-    <div class="card">${pick("dom", "Dominance" + (M.left == null ? "" : ` <span class="small">(${cols.map((c) => esc(c[0] === "You" ? "you" : c[0]) + ": " + esc(c[1].dom.toLowerCase())).join(", ")}; AI: ${M.left ? "left" : "not left"})</span>`), DOM, A.dom)}
+    <div class="card">${pick("dom", "Dominance" + (M.left == null ? "" : ` <span class="small">(${cols.map((c) => esc(c[0] === "You" ? "you" : c[0]) + ": " + esc(c[1].dom.toLowerCase())).join(", ")}; AI: ${M.left ? "left" : "not left"})</span>`), DOM, A.dom)}${["LAD", "LCx", "RCA"].map((n) => shape(n, A)).join("")}
       <label class="tick"><input type="checkbox" id="fix"${A.fix ? " checked" : ""}> The saved report needs correcting</label>${both ? "" : `<label class="tick"><input type="checkbox" id="two"${A.two ? " checked" : ""}> I want a second reader for this case</label>`}<label class="f" style="margin:8px 0 0"><span>Note, if needed</span><textarea id="note" rows="2" maxlength="1000">${esc(A.note)}</textarea></label></div>
     <button class="main big" id="save">${both ? "Save the agreed answer" : "Save and go to the next case"}</button><p class="small soft" style="margin-top:8px">The AI is research software. It marks segments yes or no; distal segments and branches are its weakest. Nothing here changes the registry.</p>`;
-  const rows = () => { $("tb").innerHTML = SEG.filter(([s]) => all || !plain(s)).map(([s, t]) => `<tr class="${dif(s) ? "dif" : ""}"><td>${t}</td>${cols.map((c) => `<td class="${sig(s, c[1].seg[s]) ? "sig" : ""}">${show(c[1].seg[s])}</td>`).join("")}<td class="${sig(s, R[s]) ? "sig" : ""}">${rep(s)}</td><td class="${ms[s] ? "sig" : ""}">${ai(s)}</td><td><select data-s="${s}" aria-label="${both ? "Agreed" : "Final"} answer, ${t}">${options(A.seg[s], true)}</select></td></tr>`).join("") || `<tr><td colspan="${cols.length + 4}" class="good">Everything is normal for everyone.</td></tr>`;
-    $("more").textContent = all ? "Show fewer segments" : "Show all segments"; $("tb").querySelectorAll("select").forEach((e) => { e.onchange = () => { A.seg[e.dataset.s] = e.value; }; }); };
+  const rows = () => { $("tb").innerHTML = SEG.filter(([s]) => all || !plain(s)).map(([s, t]) => `<tr class="${dif(s) ? "dif" : ""}"><td>${t}</td>${cols.map((c) => `<td class="${sig(s, c[1].seg[s]) ? "sig" : ""}">${esc(told(c[1], s))}</td>`).join("")}<td class="${sig(s, R[s]) ? "sig" : ""}">${rep(s)}</td><td class="${ms[s] ? "sig" : ""}">${ai(s)}</td><td><button type="button" class="fin" data-e="${s}" aria-expanded="false" aria-label="${both ? "Agreed" : "Final"} answer, ${t}">${esc(told(A, s))}</button></td></tr><tr class="ed" hidden><td colspan="${cols.length + 4}"></td></tr>`).join("") || `<tr><td colspan="${cols.length + 4}" class="good">Everything is normal for everyone.</td></tr>`;
+    $("more").textContent = all ? "Show fewer segments" : "Show all segments"; $("tb").querySelectorAll("[data-e]").forEach((b) => { b.onclick = () => { const e = b.closest("tr").nextElementSibling, s = b.dataset.e, td = e.firstElementChild; e.hidden = !e.hidden; b.setAttribute("aria-expanded", !e.hidden); if (!td.firstChild) td.append(segUI(A, s, SEG.find((x) => x[0] === s)[1], () => { b.textContent = told(A, s); })); }; }); };
   $("more").onclick = () => { all = !all; rows(); }; rows(); wirePicks(A, () => {});
   if ($("dgo")) $("dgo").onclick = () => busy($("dgo"), async () => { const d = await api("revDiagram", { study: C.study }, 120000); $("dia").innerHTML = ""; const i = new Image(); i.alt = "Diagram sheet of this case"; i.src = `data:${d.mime};base64,${d.b64}`; $("dia").append(i); $("dgo").hidden = true; });
   $("save").onclick = () => busy($("save"), async () => {
-    Object.assign(A, { note: $("note").value, fix: $("fix").checked, two: !both && $("two").checked }); const was = !both && !C.final; await api("revSave", { study: C.study, stage, ans: A });
+    if (short(A)) throw new Error("Give each diagonal and OM a number and a finding"); Object.assign(A, { note: $("note").value, fix: $("fix").checked, two: !both && $("two").checked }); const was = !both && !C.final; await api("revSave", { study: C.study, stage, ans: A });
     if (!was) { await home(); say("Saved.", "good"); return; }
     const d = await api("revList"); if (d.next) { await openCase(d.next); say("Saved. This is the next case.", "good"); setTimeout(() => { if ($("msg").textContent.startsWith("Saved.")) say(""); }, 4000); } else { await home(); say("Saved.", "good"); }
   });

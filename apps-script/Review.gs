@@ -14,7 +14,9 @@
 var REVIEW = (function () {
   var LIST = "Angio review list", ANS = "Angio review answers", HL = ["Study", "Film", "Cath no.", "Group", "Readers", "Data"];
   var SEG = ["left_main", "prox_lad", "mid_lad", "dist_lad", "diag", "ramus", "prox_lcx", "mid_lcx", "dist_lcx", "om", "prox_rca", "mid_rca", "dist_rca", "pda", "plv"];
-  var HA = ["Saved at", "Reader", "Study", "Film", "Stage", "Dominance", "Quality"].concat(SEG, ["Report needs correcting", "Second opinion", "Note"]);
+  var HA = ["Saved at", "Reader", "Study", "Film", "Stage", "Dominance", "Quality"].concat(SEG, ["Report needs correcting", "Second opinion", "Note", "LAD type", "LCx size", "RCA size", "Findings", "Details"]);   // 14.30: the last five
+  var TAGS = ["Plaque", "Discrete", "Diffuse", "Calcific", "Thrombus", "Dissection", "Ostial", "Bifurcation", "Ectasia"], SIZE = ["Small", "Moderate", "Major"], NUM = { diag: "D", om: "OM" };
+  var VAL = /^(NS|(0|10|30|40|50|60|70|80|90|95|99|100)S?)$/;                              // 10 = plaque under 30%; S = stent
   var DAYS = 30, TRIES = 20, WAIT = 600, CLAIM = 5400;
   var REPORT = ["CAG No", "Date", "Age", "Sex", "Dominance", "Vessel disease", "Final diagnosis", "Plan", "Diagram differences", "Grafts"];
   var VESSELS = ["LM", "LAD", "D1", "Ramus", "LCx", "OM", "RCA", "PDA", "PLV"];
@@ -49,11 +51,31 @@ var REVIEW = (function () {
   }
 
   /* ---------- the two tabs ---------- */
-  function vals_(name, head) { var sh = sheet(name, head), n = sh.getLastRow(); return n > 1 ? sh.getRange(2, 1, n - 1, head.length).getValues() : []; }
+  function vals_(name, head) { var sh = name === ANS ? tab_() : sheet(name, head), n = sh.getLastRow(); return n > 1 ? sh.getRange(2, 1, n - 1, head.length).getValues() : []; }
   function items_() { return vals_(LIST, HL).map(function (r, i) { var d = {}; try { d = JSON.parse(r[5]) || {}; } catch (e) {} return { at: i, study: String(r[0]), film: String(r[1]).replace(/^'/, ""), need: Number(r[4]) || 1, rep: d.rep || {}, ai: d.ai || {}, hide: d.hide || [] }; }).filter(function (x) { return x.study; }); }
+  /* the tab as 14.29 made it gets the new columns' names */
+  function tab_() { var sh = sheet(ANS, HA), w = sh.getLastColumn(); if (w < HA.length) { ensureCols(sh, HA.length); sh.getRange(1, w + 1, 1, HA.length - w).setValues([HA.slice(w)]); } return sh; }
+  function one_(L, v) { return L.indexOf(v) >= 0 ? v : ""; }
+  function mark_(x) { x = x || {}; return { t: TAGS.filter(function (t) { return Array.isArray(x.t) && x.t.indexOf(t) >= 0; }), z: one_(SIZE, x.z) }; }
+  /* lesion details, vessel sizes and numbered branches. A branch group's column holds its worst branch */
+  function more_(a) {
+    var m = { lad: one_(["I", "II", "III"], a.lad), lcx: one_(SIZE, a.lcx), rca: one_(SIZE, a.rca), d: {}, br: {} };
+    SEG.forEach(function (s) { if (NUM[s]) return; var x = mark_((a.d || {})[s]); if (x.t.length || x.z) m.d[s] = x; });
+    Object.keys(NUM).forEach(function (s) {
+      var L = (a.br || {})[s]; if (!Array.isArray(L) || !L.length) return; var seen = {};
+      m.br[s] = L.slice(0, 6).map(function (x) { var n = String(x.n); if (!/^[1-6]$/.test(n) || seen[n]) throw new Error("give each " + (s === "om" ? "OM" : "diagonal") + " its own number"); seen[n] = 1; if (!VAL.test(String(x.v))) throw new Error("fill in every segment"); var k = mark_(x); return { n: n, v: String(x.v), t: k.t, z: k.z }; });
+    });
+    return m;
+  }
+  function worst_(L) { return L.map(function (x) { return x.v; }).sort(function (a, b) { return (b === "NS" ? -1 : parseInt(b, 10)) - (a === "NS" ? -1 : parseInt(a, 10)); })[0]; }
+  function words_(g, m) {
+    var say = function (name, v, k) { k = k || { t: [], z: "" }; var st = /\dS$/.test(v), n = parseInt(v, 10), t = (st ? ["stent"] : []).concat(k.t.map(function (x) { return x.toLowerCase(); }), k.z ? [k.z.toLowerCase() + " vessel"] : []); return v === "0" && !t.length ? "" : name + " " + (v === "NS" ? "not seen" : n === 0 ? (st ? "open" : "no narrowing") : n === 10 ? "plaque under 30%" : n + "%") + (t.length ? " (" + t.join(", ") + ")" : ""); }, o = [];
+    SEG.forEach(function (s) { if (m.br[s]) m.br[s].forEach(function (x) { o.push(say(NUM[s] + x.n, x.v, x)); }); else o.push(say(s.replace("_", " "), g[s], m.d[s])); });
+    return o.filter(String).join("; ") || "normal";
+  }
   function answers_() {
     return vals_(ANS, HA).map(function (r) {
-      var o = { at: cell(r[0]), by: String(r[1]), study: String(r[2]), stage: String(r[4]), dom: String(r[5]), q: String(r[6]), seg: {}, fix: !!r[7 + SEG.length], two: !!r[8 + SEG.length], note: String(r[9 + SEG.length] || "") };
+      var o = { at: cell(r[0]), by: String(r[1]), study: String(r[2]), stage: String(r[4]), dom: String(r[5]), q: String(r[6]), seg: {}, fix: !!r[7 + SEG.length], two: !!r[8 + SEG.length], note: String(r[9 + SEG.length] || ""), more: {} }; try { o.more = JSON.parse(r[HA.length - 1] || "{}") || {}; } catch (e) {}
       SEG.forEach(function (s, i) { o.seg[s] = String(r[7 + i]).replace(/^'/, ""); }); return o;
     });
   }
@@ -100,7 +122,7 @@ var REVIEW = (function () {
     }
     return null;
   }
-  function view_(x) { return x && { by: x.by, at: x.at, dom: x.dom, q: x.q, seg: x.seg, fix: x.fix, two: x.two, note: x.note }; }
+  function view_(x) { return x && { by: x.by, at: x.at, dom: x.dom, q: x.q, seg: x.seg, fix: x.fix, two: x.two, note: x.note, lad: x.more.lad || "", lcx: x.more.lcx || "", rca: x.more.rca || "", d: x.more.d || {}, br: x.more.br || {} }; }
   function case_(req) {
     var me = who_(req), x = item_(req.study), t = state1_(x, last_(answers_())), a = t.s.first[me], agree = !!req.agree && t.fin.length > 1;
     var o = { study: x.study, runs: FILMS._bare(x.film).filter(function (r) { return x.hide.indexOf(r.n) < 0; }), first: view_(a) || null, final: view_(t.s.final[me]) || null };
@@ -110,17 +132,17 @@ var REVIEW = (function () {
     return o;
   }
   function save_(req) {
-    var me = who_(req), x = item_(req.study), stage = String(req.stage), a = req.ans || {}, g = a.seg || {};
+    var me = who_(req), x = item_(req.study), stage = String(req.stage), a = req.ans || {}, g = Object.assign({}, a.seg || {}), m = more_(a); Object.keys(m.br).forEach(function (s) { g[s] = worst_(m.br[s]); });
     if (["first", "final", "agreed"].indexOf(stage) < 0) throw new Error("unknown stage");
     if (["Right", "Left", "Co-dominant", "Cannot say"].indexOf(a.dom) < 0) throw new Error("choose the dominance");
     if (["Good", "Fair", "Poor"].indexOf(a.q) < 0) throw new Error("choose the film quality");
-    SEG.forEach(function (s) { if (!/^(NS|(0|30|40|50|60|70|80|90|95|99|100)S?)$/.test(String(g[s]))) throw new Error("fill in every segment"); });
+    SEG.forEach(function (s) { if (!VAL.test(String(g[s]))) throw new Error("fill in every segment"); });
     return alone_(function () {
       var t = state1_(x, last_(answers_()));
       if (stage === "first" && t.s.first[me]) throw new Error("your first reading is already saved");
       if (stage === "final" && !t.s.first[me]) throw new Error("save your own reading first");
       if (stage === "agreed" && t.fin.length < 2) throw new Error("two readings are needed first");
-      var sh = sheet(ANS, HA), at = sh.getLastRow() + 1, row = [cell(new Date()), safe_(me, 40), x.study, x.film, stage, a.dom, a.q].concat(SEG.map(function (s) { return String(g[s]); }), [a.fix ? "yes" : "", a.two && stage === "final" ? "yes" : "", safe_(a.note, 1000)]);
+      var sh = tab_(), at = sh.getLastRow() + 1, row = [cell(new Date()), safe_(me, 40), x.study, x.film, stage, a.dom, a.q].concat(SEG.map(function (s) { return String(g[s]); }), [a.fix ? "yes" : "", a.two && stage === "final" ? "yes" : "", safe_(a.note, 1000), m.lad, m.lcx, m.rca, words_(g, m), JSON.stringify(m)]);
       if (at > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
       sh.getRange(at, 1, 1, HA.length).setNumberFormat("@").setValues([row]); return { saved: true };
     });
