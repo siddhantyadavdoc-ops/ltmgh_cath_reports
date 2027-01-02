@@ -341,7 +341,8 @@ var FILMS = (function () {
           var id = id_(s.id), at = find_(R, id), row = row_(s, at >= 0 ? R.v[at] : null);
           if (at >= 0 && at < R.v.length - fresh.length) [[1, 6], [C.Runs + 1, 4], [C["Runs (data)"] + 1, 1]].forEach(function (g) {      // not Status, Case, or what a person set: those have their own writers
             var rg = R.sh.getRange(at + 2, g[0], 1, g[1]); if (g[0] === 1) rg.setNumberFormat("@"); rg.setValues([row.slice(g[0] - 1, g[0] - 1 + g[1])]); });
-          else if (at < 0) { fresh.push(row); R.v.push(row); }
+          else if (at >= 0) fresh[at - (R.v.length - fresh.length)] = row;                                // 14.31: twice in one call
+          if (at >= 0) R.v[at] = row; else { fresh.push(row); R.v.push(row); }
         } catch (e) { bad.push(str_(s && s.folder, 60) + ": " + String(e && e.message || e)); }
       });
       if (fresh.length) {
@@ -351,19 +352,26 @@ var FILMS = (function () {
       bump_(); return { listed: L.length - bad.length, bad: bad };
     });
   }
+  function noTick_(v) { return String(v == null ? "" : v).replace(/^'/, ""); }
   function row_(s, was) {
     var p = person_(s.name, s.age, s.sex), d = /^\d{8}$/.test(String(s.date)) ? s.date.slice(0, 4) + "-" + s.date.slice(4, 6) + "-" + s.date.slice(6) : "", have = {};
+    /* 14.31: one study can lie in two case folders (a run filed in the neighbour's folder). The folder with most of its runs gives the row its details; a run from another folder has that folder's name in p */
+    var here = noTick_(safe_(s.folder, 80)), old = was ? noTick_(was[1]) : here, came = {}, main = true;
     if (was) runs_(was).forEach(function (x) { have[x.k] = x; });
-    (Array.isArray(s.runs) ? s.runs : s.runs ? [s.runs] : []).slice(0, 150).forEach(function (x) {
+    var list = (Array.isArray(s.runs) ? s.runs : s.runs ? [s.runs] : []).slice(0, 150);
+    if (here !== old) { var mine = {}; list.forEach(function (x) { mine[String(x.k)] = 1; }); main = list.length > 0 && list.length >= Object.keys(have).filter(function (k) { return !mine[k]; }).length; }
+    list.forEach(function (x) {
       var k = id_(x.k), num = function (v) { return Math.round((Number(v) || 0) * 100) / 100; }, o = have[k] || {};
-      have[k] = { k: k, n: num(x.n), d: str_(x.d, 40), a: num(x.a), b: num(x.b), c: num(x.f), r: num(x.r), f: o.f || "" }; if (o.z) have[k].z = o.z; if (o.e) have[k].e = o.e;
+      have[k] = { k: k, n: num(x.n), d: str_(x.d, 40), a: num(x.a), b: num(x.b), c: num(x.f), r: num(x.r), f: o.f || "" }; if (o.z) have[k].z = o.z; if (o.e && !/not (found|on the PC)/i.test(o.e)) have[k].e = o.e;      // it is there now
+      if (!main) have[k].p = here; came[k] = 1;
     });
+    if (main && old !== here) Object.keys(have).forEach(function (k) { if (!came[k] && !have[k].p) have[k].p = old; });
     ks_(s.skip).forEach(function (k) { if (have[k]) { if (have[k].f) drop_(have[k].f); delete have[k]; } });            // 14.23: the smaller copy of a shoot that came in two sizes
     var runs = Object.keys(have).map(function (k) { return have[k]; }).sort(function (a, b) { return a.n - b.n; }), data = JSON.stringify(runs);
     if (data.length > 42000) throw new Error("too many runs in one case");
     var row = was ? was.slice() : HEAD.map(function () { return ""; });
-    row[0] = id_(s.id); row[1] = safe_(s.folder, 80); row[2] = safe_(s.pid, 60); row[3] = safe_(p.name, 60); row[4] = p.age || p.sex ? (p.age + "/" + p.sex) : ""; row[5] = d;
-    row[C.Runs] = runs.length; row[C.Videos] = runs.filter(function (x) { return x.f; }).length; row[C["Size MB"]] = Number(s.mb) || 0;
+    row[0] = id_(s.id); if (main) { row[1] = safe_(s.folder, 80); row[2] = safe_(s.pid, 60); row[3] = safe_(p.name, 60); row[4] = p.age || p.sex ? (p.age + "/" + p.sex) : ""; row[5] = d; row[C["Size MB"]] = Number(s.mb) || 0; }
+    row[C.Runs] = runs.length; row[C.Videos] = runs.filter(function (x) { return x.f; }).length;
     if (s.copied) row[C["Copied to hard drive"]] = row[C["Copied to hard drive"]] || "yes"; if (!row[C.Received]) row[C.Received] = cell(new Date());
     row[C["Runs (data)"]] = data; return row;
   }
@@ -385,7 +393,9 @@ var FILMS = (function () {
     allowed_(req);
     var R = rows_(), L = kept_(R), items = [], by = function (a, b) { return b.asked - a.asked; };
     if (!full_()) L.filter(function (x) { return x.wanted; }).sort(by).concat(L.filter(function (x) { return x.isNew && !x.wanted; }), L.filter(function (x) { return x.pin && !x.isNew && !x.wanted; })).forEach(function (x) {
-      var n = need_(x.runs); if (n.length && items.length < 40) items.push({ id: String(R.v[x.at][0]), folder: String(R.v[x.at][1]).replace(/^'/, ""), asked: x.wanted, need: n }); });
+      var own = noTick_(R.v[x.at][1]), at = {}; x.runs.forEach(function (y) { at[y.k] = y.p || own; });
+      var n = need_(x.runs), dirs = n.map(function (k) { return at[k]; }).filter(function (d, i, a) { return a.indexOf(d) === i; });                             // 14.31: each folder's runs are asked for by themselves
+      dirs.forEach(function (d) { if (items.length < 40) items.push({ id: String(R.v[x.at][0]), folder: d, asked: x.wanted, need: n.filter(function (k) { return at[k] === d; }) }); }); });
     return { items: items, q: props_().getProperty("FILM_ASKED") || "0", trimmed: req.trim ? trim_() : 0 };
   }
   function drop_(fid) {                                                                                  // only a video this script made

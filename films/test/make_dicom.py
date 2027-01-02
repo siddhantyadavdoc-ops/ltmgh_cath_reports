@@ -32,6 +32,10 @@ def film(path, name, pid, date, study, n=1, frames=8, ts=LOSSLESS, desc="Left Co
     os.makedirs(os.path.dirname(path), exist_ok=True); d.save_as(path, enforce_file_format=True)
 if __name__ == "__main__":
     o = sys.argv[1]; j = lambda *a: os.path.join(o, *a)
+    if sys.argv[2:] == ["stray"]:                                               # one run of a case filed in the neighbour's folder
+        u = generate_uid()
+        for n in (1, 2, 3, 4): film(j("CATH_9109_2026" if n == 4 else "CATH_9108_2026", "001", "SERIES00%d" % n, "HDNXA000"), "SPLIT CASE M/60", "CATH/9108/2026", "20261209", u, n)
+        film(j("CATH_9109_2026", "001", "SERIES001", "HDNXA000"), "NEIGHBOUR CASE F/40", "CATH/9109/2026", "20261209", generate_uid(), 1); sys.exit()
     if len(sys.argv) > 2:                                                       # a case sent in two sizes: two shoots, four files
         u = generate_uid()
         for n in (1, 2):
