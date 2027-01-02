@@ -14370,7 +14370,7 @@ function regListHtml() {
   return shown.slice(0, 60).map(function (c) {
     return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")} <span class="tag" style="background:${c.ptype === "PTCA" ? "#1f5fc2" : "#1c7a55"}">${c.ptype}</span>${/planned/i.test(c.caseStatus || "") ? ` <span class="tag" style="background:#8a6a12">PLANNED</span>` : ""}</b>
       <span>${c.ptype === "PTCA" && c.ptcaNo ? "PTCA " + esc2(c.ptcaNo) + " \u00b7 " : ""}CAG ${esc2(c.cagNo || "\u2014")} \u00b7 IPD ${esc2(c.ipd || "\u2014")}${c.opd ? " \u00b7 OPD " + esc2(c.opd) : ""} \u00b7 ${esc2(c.date || c.savedAt || "")}${c.age ? " \u00b7 " + esc2(c.age) + (c.sex ? "/" + esc2(c.sex) : "") : ""}</span>
-      <span>${esc2([c.dx, c.vessel].filter(Boolean).join(" \u00b7 ") || "\u2014")}</span>${c.wordAt ? `<span class="wcby">Corrected in Word by ${esc2(c.wordBy || "a resident")}${c.wordLeft ? ", with wording the fields do not hold" : ""}${c.wordCheck ? ". <b>Stent: check against the sticker</b>" : ""}</span>` : ""}</div>
+      <span>${esc2([c.dx, c.vessel].filter(Boolean).join(" \u00b7 ") || "\u2014")}</span>${c.wordAt ? `<span class="wcby">Corrected in Word by ${esc2(c.wordBy || "a resident")}${c.wordLeft ? ", with wording the fields do not hold" : ""}${c.wordCheck ? ". <b>Something to check against the sticker or the paper</b>" : ""}</span>` : ""}</div>
       <div class="btns" style="margin:0">
         <button class="b live" onclick="downloadSharedDocx('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regDl === c.id ? "Fetching\u2026" : "Word report"}</button>
         ${sh.canEdit ? `<button class="b" onclick="editSharedCase('${esc2(c.id)}')" ${S.regDl || S.regOpen ? "disabled" : ""}>${S.regOpen === c.id ? "Opening\u2026" : "Edit"}</button>` : ""}
@@ -14495,15 +14495,17 @@ function wcRender(type, obj) { return wcOwnAtoms(wcXml(type, obj)); }
 function wcLog(o) { return o && o._word && Array.isArray(o._word.log) ? o._word.log : []; }
 /* the changes still in force: one the app has changed again since is left out */
 function wcMarks(o) {
-  const f = {}, t = [];
+  const f = {}, t = [], h = {};
   wcLog(o).forEach(function (e) {
+    (e.h || []).forEach(function (x) { h[x.p] = { p: x.p, was: x.was, now: x.now, why: x.why, ck: x.ck, held: 1, e: e }; });
     (e.f || []).forEach(function (x) { const y = f[x.p]; f[x.p] = { p: x.p, was: y && y.now === x.was ? y.was : x.was, now: x.now, ck: x.ck, e: e }; });
     (e.t || []).forEach(function (x) {
       const y = x.was ? t.filter(function (z) { return z.now === x.was; })[0] : null;
-      if (y) { y.now = x.now; y.e = e; } else if (!t.some(function (z) { return z.was === x.was && z.now === x.now; })) t.push({ was: x.was, now: x.now, e: e });
+      if (y) { y.now = x.now; y.e = e; if (!x.same) delete y.same; } else if (!t.some(function (z) { return z.was === x.was && z.now === x.now; })) t.push(Object.assign({ was: x.was, now: x.now, e: e }, x.same ? { same: 1 } : {}));
     });
   });
-  return { f: Object.keys(f).map(function (k) { return f[k]; }).filter(function (x) { return x.was !== x.now && wcGet2(o, x.p) === x.now; }), t: t.filter(function (x) { return x.was !== x.now; }) };
+  return { f: Object.keys(f).map(function (k) { return f[k]; }).filter(function (x) { return x.was !== x.now && wcGet2(o, x.p) === x.now; }), t: t.filter(function (x) { return x.was !== x.now; }),
+    h: Object.keys(h).map(function (k) { return h[k]; }).filter(function (x) { return String(wcVal(wcGet2(o, x.p))) === String(wcVal(x.was)); }) };
 }
 function wcGet2(o, path) { return path.split(".").reduce(function (a, k) { return a == null ? undefined : a[k]; }, o); }
 /* the case as it was typed */
@@ -14558,8 +14560,9 @@ function wcSrc(e) { return (e.u ? WC_NOBOLD : e.by || WC_NOBOLD) + ", " + wcWhen
 /* the registry row: which cells came from Word, and the columns that say so */
 function wcRow(rec, o) {
   const m = wcMarks(o), say = function (x) { return "  [" + wcSrc(x.e) + "]"; };
-  setRecField(rec, WC_CH_COL, m.f.map(function (x) { return wcLabel(x.p) + ": " + wcShow(x.was) + " \u2192 " + wcShow(x.now) + (x.ck ? " (check against the sticker)" : "") + say(x); }).join("\n").slice(0, WC_TEXT_MAX));
-  setRecField(rec, WC_LEFT_COL, m.t.map(function (x) { return (x.now ? (x.was ? x.was + " \u2192 " + x.now : "Added: " + x.now) : "Removed: " + x.was) + say(x); }).join("\n").slice(0, WC_TEXT_MAX));
+  setRecField(rec, WC_CH_COL, m.f.map(function (x) { return wcLabel(x.p) + ": " + wcShow(x.was) + " \u2192 " + wcShow(x.now) + (x.ck ? " (check against the sticker)" : "") + say(x); })
+    .concat(m.h.map(function (x) { return x.p[0] === "~" ? "Percentage: " + x.now + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x) : wcLabel(x.p) + ": kept " + wcShow(x.was) + ", the Word file says " + wcShow(x.now) + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x); })).join("\n").slice(0, WC_TEXT_MAX));
+  setRecField(rec, WC_LEFT_COL, m.t.filter(function (x) { return !x.same; }).map(function (x) { return (x.now ? (x.was ? x.was + " \u2192 " + x.now : "Added: " + x.now) : "Removed: " + x.was) + say(x); }).join("\n").slice(0, WC_TEXT_MAX));
 }
 function wcCellMarks(rec) {
   if (!/"_(word|typ)":/.test(rec.caseJson || "")) return [];
@@ -14615,17 +14618,19 @@ function wcTypNote(o) {
 function wcOpenObj() { return S.step === "ptcaReview" ? S.P : S.step === "review" ? S.D : null; }
 function wcHistHtml() {
   const o = wcOpenObj(), log = wcLog(o); if (!log.length) return "";
-  const m = wcMarks(o), all = m.f.concat(m.t), ck = m.f.some(function (x) { return x.ck; });
+  const m = wcMarks(o), all = m.f.concat(m.h, m.t.filter(function (x) { return !x.same; })), same = m.t.length + m.f.length + m.h.length - all.length, ck = m.f.concat(m.h).some(function (x) { return x.ck; });
   const row = function (x) { const d = x.p ? [wcShow(x.was), wcShow(x.now)] : x.was && x.now ? wcBits(x.was, x.now) : [x.was || "(nothing)", x.now || "(removed)"];
+    if (x.held) return `<tr><td>${esc2(x.p[0] === "~" ? "Percentage" : wcLabel(x.p))}</td><td><b>${x.p[0] === "~" ? "(see the field)" : esc2(d[0]) + "</b><br><i>kept</i><b>"}</b></td><td>${esc2(d[1])}<br><i>${x.p[0] === "~" ? "" : "not taken: "}${esc2(x.why)}${x.ck ? ". Check the paper" : ""}</i></td><td>${esc2(wcSrc(x.e))}<br><i>${esc2(x.e.from || "")}</i></td></tr>`;
     return `<tr><td>${esc2(x.p ? wcLabel(x.p) : "Wording")}</td><td><s>${esc2(d[0])}</s></td><td><b>${esc2(d[1])}</b>*${x.ck ? "<br><i>check the sticker</i>" : ""}</td><td>${esc2(wcSrc(x.e))}<br><i>${esc2(x.e.from || "")}</i></td></tr>`; };
   return `<details class="wchist" ${(S.wcHistShut == null ? window.innerWidth < 700 : S.wcHistShut) ? "" : "open"} ontoggle="S.wcHistShut=!this.open"><summary><b>* ${all.length} change${all.length === 1 ? "" : "s"} came from Word</b></summary>
     <div class="scrollx"><table><tr><th>What</th><th>Before</th><th>Word file</th><th>Who and when</th></tr>${all.map(row).join("")}</table></div>
+    ${same ? `<p class="hint">${same} more line${same === 1 ? "" : "s"} with only spacing, commas or order changed.</p>` : ""}
     <p class="hint">The printed report carries none of this: no * and no list.</p>
-    ${ck ? `<button class="b" onclick="wcStentOk()">I checked the stent against the sticker</button>` : ""}</details>`;
+    ${ck ? `<button class="b" onclick="wcStentOk()">${m.h.some(function (x) { return x.ck; }) ? "I checked these against the sticker and the paper" : "I checked the stent against the sticker"}</button>` : ""}</details>`;
 }
 function wcStentOk() {
   if (!nameOk()) { S.nameAsk = true; flash("err", "Put your own name in Settings first."); return; }
-  const o = wcOpenObj(); wcLog(o).forEach(function (e) { (e.f || []).forEach(function (x) { if (x.ck) { x.ck = 0; x.ckBy = String(S.cfg.userName).trim(); x.ckAt = wcStampNow(); } }); });
+  const o = wcOpenObj(); wcLog(o).forEach(function (e) { (e.f || []).concat(e.h || []).forEach(function (x) { if (x.ck) { x.ck = 0; x.ckBy = String(S.cfg.userName).trim(); x.ckAt = wcStampNow(); } }); });
   flash("ok", "Noted. Save the report to keep it in the registry.");
 }
 const WC_SRC = { scan: "Scan", first: "As first saved", typist: "in the app", word: "in Word" };
@@ -14891,6 +14896,9 @@ function wcProbe(type, obj, leaves) {
 function wcDist(a, b) { return 1 - wcSim(a, b); }
 /* the same words, whatever the spaces, commas and capitals: nothing about the case has changed */
 function wcLoose(t) { return String(t).toLowerCase().replace(/anaesthe/g, "anesthe").replace(/(\d)\.(?=\d)/g, "$1\u00b7").replace(/[^a-z0-9\u00b7%+\-<>\u2191\u2193]+/g, "").replace(/([a-z])-|-(?=[a-z])/g, "$1"); }
+/* "(diagram: 90-95%)" is the app's own remark, printed as soon as a value differs from the diagram sheet. Residents take it
+   out, and a corrected stenosis brings it in: it must not keep the value from being read. */
+function wcNoDia(t) { return String(t).replace(/\s*\(diagram:[^)]*\)/gi, "").replace(/\s+([,.])/g, "$1"); }
 function wcWords(t) { return String(t).toLowerCase().match(/[a-z0-9%+]+(?:\.\d+)?/g) || []; }
 /* A sentence with several changes, of which no set of fields prints all: the values
    that can be read off it for certain go into their fields, the rest stays as wording.
@@ -14919,7 +14927,7 @@ function wcPart(type, obj, pr, i, want) {
     const L = words(old.slice(0, x.s)).slice(-1)[0], R = words(old.slice(x.e))[0], w1 = words(want.slice(0, m.start(x.s))).slice(-1)[0], w2 = words(want.slice(Math.max(m.start(x.s), m.end(x.e))))[0];
     if (L !== w1 || (R !== w2 && R && w2)) return;
     const q = wcWith(o, x.leaf.p, v); let a; try { a = wcRender(type, q); } catch (e) { return; }
-    const t = wcAtNow(a, n0, i, want); if (t !== now.slice(0, x.s) + v + now.slice(x.e)) return;
+    const t = wcAtNow(a, n0, i, want); if (wcNoDia(t || "") !== wcNoDia(now.slice(0, x.s) + v + now.slice(x.e))) return;
     if (wcDist(t, want) < wcDist(now, want) - 1e-9) { o = q; now = t; n++; }
   });
   return n ? o : null;
@@ -14968,7 +14976,7 @@ function wcSolve(type, obj, pr, i, want, loose) {
     });
     return n ? r : null;
   };
-  const hit = function (t) { return t === want || !!(loose && t && wcLoose(t) === wcLoose(want)); };
+  const hit = function (t) { return t === want || !!(t && !/\(diagram:/i.test(want) && wcNoDia(t) === wcNoDia(want)) || !!(loose && t && wcLoose(t) === wcLoose(want)); };
   let r = values(obj, old, spots);
   if (r && hit(shows(r))) return r;
   // b: ticks and choices, one at a time while each brings the sentence closer
@@ -15035,7 +15043,7 @@ const WC_CAGR = [["lm", /^(left main|lt\.? main|LMCA)\b.{0,20}$/i], ["lad", /^(l
    goes to res.odd: a person looks before it is saved. */
 function wcPtNo(v) { return ptcaNoNorm(v).v || ""; }
 function wcTidy(type, X, cur0, res, f) {
-  const now = wcFlat(X), odd = function (k, why) { (res.odd = res.odd || []).push({ path: k, why: why }); };
+  const now = wcFlat(X), odd = function (k, why) { (res.odd = res.odd || []).push({ path: k, why: why, file: cur0Now[k] }); }, cur0Now = Object.assign({}, now);
   const put = function (k, v) { if (has(now[k]) && has(v) && now[k] !== v) (res.form = res.form || []).push([String(now[k]), String(v)]); X = wcWith(X, k.split(".").map(function (q) { return /^\d+$/.test(q) ? Number(q) : q; }), v); };
   const day = function (v) { const q = isoFromLoose(String(v || "").trim()); return q ? new Date(q + "T00:00:00Z").getTime() / 864e5 : null; };
   const saved = f.savedAt && f.savedAt > "2010" ? new Date(f.savedAt.slice(0, 10) + "T00:00:00Z").getTime() / 864e5 : Date.now() / 864e5;
@@ -15061,6 +15069,19 @@ function wcTidy(type, X, cur0, res, f) {
   });
   return X;
 }
+/* The same phrases in another order, or joined without their commas ("T inversion V4-V6; sinus bradycardia" the other way
+   round): nothing was corrected. A line naming two arteries is never called that: there the order carries the meaning. */
+function wcSameParts(a, b) {
+  const ves = function (t) { const m = String(t).match(/\b(LMCA|LM|left main|LAD|LCx|RCA|PDA|PLV?B?|OM\s?\d?|D\d|ramus|circumflex|LIMA|RIMA|SVG|MR|AR|TR|MS|AS)\b/gi) || []; return m.map(function (x) { return x.toLowerCase(); }).filter(function (x, i, l) { return l.indexOf(x) === i; }).length; };
+  if (!a || !b || ves(a + " " + b) > 1) return false;
+  let n = " " + wcWords(b).join(" ") + " ";
+  const ps = String(a).split(/[,;:]|\.(?!\d)/).map(function (x) { return wcWords(x).join(" "); }).filter(Boolean).sort(function (x, y) { return y.length - x.length; });
+  return ps.length > 1 && ps.every(function (x) { const i = n.indexOf(" " + x + " "); if (i < 0) return false; n = n.slice(0, i) + " \u0001 " + n.slice(i + x.length + 2); return true; }) && !/[a-z0-9]/.test(n);
+}
+/* wording that says the same as before is kept but counted as no correction */
+function wcSame(l) { return l.why === WC_LOOK || l.why === WC_ORDER || l.why === WC_DIA; }
+function wcReal(it) { return it.r.left.filter(function (l) { return !wcSame(l); }); }
+const WC_DIA = "only the diagram sheet's remark left out", WC_ORDER = "the same words in another order";
 const WC_LOOK = "only the way it is written", WC_SOME = "its values went into the fields, the rest is wording";
 function wcCompare(f, type, obj, before) {
   const seen = {}; String(before || "").split(/[\n\t]/).forEach(function (t) { t = wcNorm(t); if (t) seen[t] = 1; });
@@ -15152,6 +15173,13 @@ function wcCompare(f, type, obj, before) {
     const k = pr0.map(function (q, n) { return q.t === l.was ? n : -1; }).filter(function (n) { return n >= 0; })[0], y = k == null ? null : wcAlign(pr0, pr.atoms).filter(function (z) { return z[0] === k; })[0];
     if (y && y[1] >= 0) l.was = pr.atoms[y[1]].t;
   });
+  res.left.forEach(function (l, i) {
+    if (wcSame(l) || !l.was || !l.now) return;
+    if (wcLoose(wcNoDia(l.was)) === wcLoose(wcNoDia(l.now))) { l.why = wcNoDia(l.was) === l.was ? WC_LOOK : WC_DIA; return; }
+    if (wcSameParts(l.was, l.now)) { l.why = WC_ORDER; return; }
+    const n = res.left[i + 1];                                 // two lines that changed places
+    if (n && !wcSame(n) && n.was && n.now && wcSameParts(l.was + "; " + n.was, l.now + "; " + n.now)) l.why = n.why = WC_ORDER;
+  });
   const fin = wcFlat(X), atomsX = pr.atoms, e2 = {};
   wcAlign(base, f.atoms).forEach(function (x) { if (x[0] >= 0 && x[1] >= 0 && b2c[x[0]] >= 0) e2[b2c[x[0]]] = f.atoms[x[1]].t; });
   Object.keys(fin).forEach(function (k) {
@@ -15160,10 +15188,26 @@ function wcCompare(f, type, obj, before) {
     res.changes.push({ path: k, p: L.p, was: cur0[k], now: fin[k], on: true, back: !!back[k], label: wcLabel(k), stent: /stent|deb(Balloon|Atm|Sec|Site)/i.test(k), id: /^(cagNo|ptcaNo|ipdNo|opdNo|ipdOpdNo|name|date)$/.test(k),
       note: L.kind === "text" && !has(cur0[k]) && /(^|\.)(note|others|finalDiagnosisExtra|doppler|recommendationsExtra)$/.test(k) });
   });
+  // the file is the signed report: it goes in as it is. Only a value that cannot be right as it stands, or that would undo
+  // an earlier correction, keeps its place and is listed for a person; everything else of the file is taken.
+  (res.odd || []).forEach(function (o) {
+    const c = res.changes.filter(function (x) { return x.path === o.path; })[0];
+    if (c) { c.on = false; c.hold = c.hold || o.why; } else if (!(res.kept || []).some(function (x) { return x.p === o.path; })) (res.kept = res.kept || []).push({ p: o.path, was: cur0[o.path], now: o.file, why: o.why });
+  });
+  res.changes.forEach(function (c) { if (c.back) { c.on = false; c.hold = c.hold || "an earlier Word file of this case had corrected it"; } });
   // places the file still prints the old value: the resident changed one copy only, or a line the app works out itself
-  if (res.changes.length) wcAlign(cur, atomsX).forEach(function (y) {
+  let atomsN = atomsX;
+  if (res.changes.some(function (c) { return c.hold; })) {      // what will be printed while those keep their old value
+    let o = obj; res.changes.forEach(function (c) { if (c.on) o = wcWith(o, c.p, c.now); }); atomsN = wcRender(type, o);
+    const al = wcAlign(atomsX, atomsN); res.left.forEach(function (l) {
+      if (!l.was || atomsN.some(function (q) { return q.t === l.was; })) return;
+      const k = atomsX.map(function (q, n) { return q.t === l.was ? n : -1; }).filter(function (n) { return n >= 0; })[0], y = k == null ? null : al.filter(function (z) { return z[0] === k; })[0];
+      if (y && y[1] >= 0) l.was = atomsN[y[1]].t;
+    });
+  }
+  if (res.changes.length) wcAlign(cur, atomsN).forEach(function (y) {
     if (y[0] < 0 || y[1] < 0) return;
-    const was = cur[y[0]].t, now = atomsX[y[1]].t, inFile = e2[y[0]];
+    const was = cur[y[0]].t, now = atomsN[y[1]].t, inFile = e2[y[0]];
     if (was !== now && inFile === was && was) res.notes.push({ file: was, now: now });
   });
   res.obj = X;
@@ -15229,6 +15273,12 @@ async function wcLoad(it, c) {
     const seen = String(it.fields[WC_TEXT_COL] || "") && it.fields[WC_TEXT_COL] === wcVerbatim(it);
     it.r = seen ? { changes: [], left: [], notes: [], odd: [], edits: 0, obj: it.was } : wcCompare(it.f, c.ptype, it.was, it.fields[WC_TEXT_COL]);
     it.stored = !it.r.changes.length && String(it.fields[WC_TEXT_COL] || "") === wcVerbatim(it) && (!it.f.signed || String(it.fields[WC_BY_COL] || "") === it.f.signed);
+    const cl = wcClash(it); if (cl) it.r.changes.forEach(function (x) { if (x.path === (c.ptype === "PTCA" ? "ptcaNo" : "cagNo")) { x.on = false; x.hold = "it already belongs to " + (cl.name || "another case"); } });
+    const ok = function (p, now) { return wcLog(it.was).some(function (e) { return (e.h || []).some(function (h) { return h.p === p && String(h.now) === String(now) && !h.ck; }); }); };      // a person has settled this one
+    it.r.changes = it.r.changes.filter(function (x) { return !(x.hold && ok(x.path, x.now)); }); if (it.r.kept) it.r.kept = it.r.kept.filter(function (x) { return !ok(x.p, x.now); });
+    // a file without the inside stamp is compared with the registry as it is now: one the app has saved again since then may be right
+    const at = String(it.fields["Saved at"] || "").slice(0, 16), wat = (/"_wcAt":"([^"]{16})/.exec(it.json) || [])[1] || "", ms = function (t) { return new Date(t.replace(" ", "T")).getTime(); };
+    it.late = !it.f.stamp && !seen && !!it.r.edits && !!at && (!it.f.savedAt || at > it.f.savedAt) && !(wat && Math.abs(ms(at) - ms(wat)) < 3 * 60000);
     it.old = !!(it.f.savedAt && it.fields[WC_SAVED_COL] && it.f.savedAt < String(it.fields[WC_SAVED_COL]).slice(0, 16));
     it.state = "ready";
   } catch (e) { it.state = "bad"; it.err = String(e && e.message || e); }
@@ -15242,7 +15292,14 @@ function wcTick(id, i) { const it = wcState().items.filter(function (x) { return
 function wcSure(id) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.sure = !it.sure; render(); } }
 function wcDrop(id) { const W = wcState(); W.items = W.items.filter(function (x) { return x.id !== id; }); wcTwins(); render(); }
 function wcClear() { const W = wcState(); W.items = W.items.filter(function (x) { return x.state !== "saved" && !(x.state === "ready" && x.stored); }); render(); }
-function wcEmpty(it) { return it.stored || (!it.r.changes.length && !it.r.left.length); }
+function wcEmpty(it) { return it.stored || (!it.r.changes.length && !it.r.left.length && !(it.r.kept || []).length); }
+/* what the file says and the registry does not take by itself */
+function wcHeld(it) { return it.r.changes.filter(function (c) { return !c.on && c.hold; }).map(function (c) { return { p: c.path, was: c.was, now: c.now, why: c.hold }; }).concat(it.r.kept || [], wcPctLeft(it)); }
+/* a stenosis corrected inside a sentence the fields could not follow: the report prints the new one, the field has the old */
+function wcPctLeft(it) {
+  const pc = function (t) { return (wcNoDia(t).match(/\d[\d.\s\u2013-]*(?=%)/g) || []).map(function (x) { return x.replace(/[\s\u2013-]+/g, "-"); }).sort().join(); };
+  return wcReal(it).filter(function (l) { return l.was && l.now && pc(l.was) !== pc(l.now) && pc(l.now); }).map(function (l, i) { return { p: "~" + i, was: "", now: l.now.slice(0, 400), why: "a percentage in this line was corrected, but its field could not be found" }; });
+}
 /* a resident read the report and changed nothing: worth recording, as the values are then known to be right */
 function wcMark(id) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.mark = true; wcSave(id).then(function (ok) { if (!ok) it.mark = false; }); } }
 function wcFinal(it) { let o = it.was; it.r.changes.forEach(function (c) { if (c.on) o = wcWith(o, c.p, c.now); }); return JSON.parse(JSON.stringify(o)); }
@@ -15261,23 +15318,23 @@ function wcNeeds(it) {
   if (it.unlike) n.push({ tick: "The number or name in the file does not agree with this report. I have checked it is the same patient." });
   if (it.f.stamp && it.f.stamp.hold) n.push({ tick: "Look at this first: " + it.f.stamp.hold + ". What is ticked above is right." });
   if (it.old) n.push({ tick: "A newer Word file of this case was read before. This older one is right." });
-  if (on.some(function (c) { return c.back; })) n.push({ tick: "This file goes back to an older value than the last Word file of this case. The value listed here is right." });
-  (it.r.odd || []).forEach(function (o) { n.push({ tick: "Check this first: " + o.why + ". What is ticked above is right." }); });
+  if (it.late) n.push({ tick: "The app saved this case again after this file was last saved in Word. What the file says is right." });
   if (it.twin) n.push("Two of these files are for this case. Remove the older one.");
   if (cl) n.push((it.c.ptype === "PTCA" ? "PTCA " + cl.ptcaNo : "CAG " + cl.cagNo) + " already belongs to " + (cl.name || "another case") + ". Untick the number, or correct the other case first.");
-  if (on.some(function (c) { return c.stent; })) n.push({ tick: "Stent details changed. I have checked them against the sticker.", soft: 1 });
-  else if (on.some(function (c) { return /^(cagNo|ptcaNo|ipdNo|opdNo|ipdOpdNo|name)$/.test(c.path); })) n.push({ tick: "The patient's name or a number changed. I have checked it is the same patient.", soft: 1 });
-  else if (it.r.notes.length) n.push({ tick: "Some lines of the file still say the old value. The new value is right.", soft: 1 });
+  if (on.some(function (c) { return c.stent; })) n.push({ tick: "Stent", say: "Stent details changed. They go in, and the case is listed until somebody has checked them against the sticker.", soft: 1 });
+  else if (on.some(function (c) { return /^(cagNo|ptcaNo|ipdNo|opdNo|ipdOpdNo|name)$/.test(c.path); })) n.push({ tick: "Name", say: "The patient's name or a number changed.", soft: 1 });
+  else if (it.r.notes.length) n.push({ tick: "Lines", say: "Some lines of the file still say the old value. The new value is taken.", soft: 1 });
   return n;
 }
 /* force: what the typing PCs sent goes in with its * and old values; only what could spoil another case or undo newer work waits */
-function wcCan(it) { return it.state === "ready" && (it.mark || !it.stored) && wcNeeds(it).every(function (x) { return typeof x !== "string" && (it.sure || ((it.auto || it.f.stamp && it.f.stamp.ok) && x.soft)); }); }
+function wcCan(it) { return it.state === "ready" && (it.mark || !it.stored) && wcNeeds(it).every(function (x) { return typeof x !== "string" && (it.sure || x.soft); }); }
 /* one line for each change, for the sheet's "Word changes" tab */
 function wcRowsOut(it, fin, chg) {
-  const P = it.c.ptype === "PTCA", e = wcLog(fin).slice(-1)[0]; if (!chg.length && !it.r.left.length) return it.f.signed ? [[wcStampNow(), it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), "Checked, nothing changed", "", "", it.fields["Saved by"] || "", it.f.signed, it.f.savedAt || "", it.pc ? "sent by " + it.pc : "uploaded in the app", it.file, "name in bold"]] : [];
+  const P = it.c.ptype === "PTCA", e = wcLog(fin).slice(-1)[0]; if (!chg.length && !it.r.left.length && !wcHeld(it).length) return it.f.signed ? [[wcStampNow(), it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), "Checked, nothing changed", "", "", it.fields["Saved by"] || "", it.f.signed, it.f.savedAt || "", it.pc ? "sent by " + it.pc : "uploaded in the app", it.file, "name in bold"]] : [];
   const row = function (what, was, now, note) { return [e.at, it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), what, was, now, it.fields["Saved by"] || "", e.by, e.saved, e.from, e.file, note]; };
   return chg.map(function (x) { return row(x.label, wcShow(x.was), wcShow(x.now), x.stent && e.f.some(function (y) { return y.ck; }) ? "check against the sticker" : ""); })
-    .concat(it.r.left.map(function (x) { return row("Wording", x.was.slice(0, 2000), x.now.slice(0, 2000) || "(removed)", "no field for this"); }));
+    .concat(wcHeld(it).map(function (x) { return row(x.p[0] === "~" ? "Percentage" : wcLabel(x.p), x.p[0] === "~" ? "" : wcShow(x.was), wcShow(x.now), (x.p[0] === "~" ? "" : "not taken, ") + "check against the paper: " + x.why); }),
+      it.r.left.map(function (x) { return row("Wording", x.was.slice(0, 2000), x.now.slice(0, 2000) || "(removed)", wcSame(x) ? "no correction: " + x.why : "no field for this"); }));
 }
 async function wcSave(id, quiet, auto) {
   const it = wcState().items.filter(function (x) { return x.id === id; })[0];
@@ -15289,10 +15346,12 @@ async function wcSave(id, quiet, auto) {
     if (j.caseJson !== it.json) { await wcLoad(it, it.c); it.sure = false; it.err = "The registry changed while this was open. Look at it again."; if (!auto) render(); return false; }
     const fin = wcFinal(it), P = it.c.ptype === "PTCA", by = it.f.signed || WC_NOBOLD, typist = it.fields["Saved by"] || "", now = wcStampNow();
     const chg = it.r.changes.filter(function (x) { return x.on; });
-    if (chg.length || it.r.left.length) {
+    const held = wcHeld(it);
+    if (chg.length || it.r.left.length || held.length) {
       const e = { at: now, by: by, u: it.f.signed ? 0 : 1, saved: it.f.savedAt || "", from: it.q ? "sent by " + (it.pc || "a typing PC") + (it.f.signed || !it.f.savedBy ? "" : ", Word user " + it.f.savedBy) : "uploaded in the app by " + String(S.cfg.userName).trim(), file: it.file,
-        f: chg.map(function (x) { return Object.assign({ p: x.path, was: x.was, now: x.now }, x.stent && (auto || it.f.stamp && it.f.stamp.ok && !it.sure) ? { ck: 1 } : {}); }),
-        t: it.r.left.map(function (x) { return Object.assign({ was: x.was, now: x.now }, x.after ? { after: x.after } : {}); }) };
+        f: chg.map(function (x) { return Object.assign({ p: x.path, was: x.was, now: x.now }, x.stent && !it.sure ? { ck: 1 } : {}); }),
+        t: it.r.left.map(function (x) { return Object.assign({ was: x.was, now: x.now }, x.after ? { after: x.after } : {}, wcSame(x) ? { same: 1 } : {}); }) };
+      if (held.length) e.h = held.map(function (x) { return { p: x.p, was: x.was, now: x.now, why: x.why, ck: 1 }; });
       fin._word = { log: wcLog(fin).concat([e]) };
       // the case must stay openable: its cell holds 50,000 letters, and the whole text has a column of its own
       while (JSON.stringify(fin).length > 47000 && fin._word.log.some(function (y) { return y.t && y.t.length; })) fin._word.log.filter(function (y) { return y.t && y.t.length; })[0].t = [];
@@ -15300,6 +15359,7 @@ async function wcSave(id, quiet, auto) {
     // a name made bold only now stands for the unsigned rounds before it too
     if (it.f.signed && fin._word) fin._word.log.forEach(function (y) { if (y.u) { y.u = 0; y.by = it.f.signed; } });
     if (it.f.signed && !it.r.edits) it.mark = true;            // checked and found right: worth recording
+    fin._wcAt = now;                                           // this save is a Word file's, not somebody's in the app
     const rec = P ? ptcaRecord(fin) : caseRecord(fin);
     setRecField(rec, "Saved by", typist || it.f.signed || String(S.cfg.userName || "").trim());                // who typed it stays; the resident has a column of their own
     if (it.r.edits || it.mark) { setRecField(rec, WC_AT_COL, now); setRecField(rec, WC_BY_COL, by); }
@@ -15314,10 +15374,10 @@ async function wcSave(id, quiet, auto) {
     if (it.r.edits || it.mark) {
     const d = accDiff({ type: c.ptype, base: it.was, slots: [], rb: {}, th: {}, pa: {} }, fin);
     sheetApi("wordLog", { accId: String(fin._accId || ""), type: c.ptype, no: String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), by: by, typist: typist, n: d.n, w: d.w, a: d.a, perSect: d.sect, changes: d.changes.join("\n"),
-      left: it.r.left.slice(0, 60), text: wcVerbatim(it), final: fin, app: APP_VERSION }, 60000)
+      left: wcReal(it).slice(0, 60), text: wcVerbatim(it), final: fin, app: APP_VERSION }, 60000)
       .then(function () { if (S.acc) S.acc.at = 0; }).catch(function (e) { addLog("Notice", "Word corrections", "The case was saved, but the correction could not be logged for training", String(e && e.message || e)); });
     }
-    if (it.q) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: (c.ptype + " " + (P ? fin.ptcaNo || fin.cagNo : fin.cagNo)).trim(), note: it.r.changes.filter(function (x) { return x.on; }).length + " values changed, " + it.r.left.length + " kept as text", by: auto ? "app" : S.cfg.userName || "" }).catch(function () {});
+    if (it.q) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: (c.ptype + " " + (P ? fin.ptcaNo || fin.cagNo : fin.cagNo)).trim(), note: it.r.changes.filter(function (x) { return x.on; }).length + " values changed, " + wcReal(it).length + " kept as text" + (wcHeld(it).length ? ", " + wcHeld(it).length + " to check" : ""), by: auto ? "app" : S.cfg.userName || "" }).catch(function () {});
     if (it.rep) wcRepDone(it, fin);
     if (!quiet) { await loadShared(true); flash("ok", "Registry updated for " + (fin.name || c.name) + "."); }
     return true;
@@ -15356,17 +15416,20 @@ function wcItemHtml(it) {
     return wrap(`<span>${l.length ? "Which case is this? The number or name in the file does not agree with one case." : "No case in the registry matches this file. If you know the case, open its report and upload the file there."} The file says: ${esc2([it.f.now.name, it.f.now.cagNo || it.f.now.ptcaNo, it.f.now.ids, it.f.now.date].filter(Boolean).join(" · "))}</span>
       <div class="btns">${l.map(function (x) { return `<button class="b" onclick="wcPick(${it.id},'${esc2(x.c.id)}')">${esc2(x.c.name || "(no name)")} · ${esc2(x.c.ptype === "PTCA" ? x.c.ptcaNo : x.c.cagNo)} · ${esc2(x.c.date)} <i>(${esc2(x.why)})</i></button>`; }).join("")}</div>`, drop);
   }
-  if (wcEmpty(it)) return wrap(`<span>${it.stored ? "This file has been read before. Nothing new." : "Nothing in this file differs from the registry."}</span>${wcNeeds(it).map(function (x) { return typeof x === "string" ? `<span class="err">${esc2(x)}</span>` : `<label class="wcsure"><input type="checkbox" ${it.sure ? "checked" : ""} onchange="wcSure(${it.id})"> <b>${esc2(x.tick)}</b></label>`; }).join("")}`,
+  if (wcEmpty(it)) return wrap(`<span>${it.stored ? "This file has been read before. Nothing new." : "Nothing in this file differs from the registry."}</span>${wcNeeds(it).filter(function (x) { return !x.soft; }).map(function (x) { return typeof x === "string" ? `<span class="err">${esc2(x)}</span>` : `<label class="wcsure"><input type="checkbox" ${it.sure ? "checked" : ""} onchange="wcSure(${it.id})"> <b>${esc2(x.tick)}</b></label>`; }).join("")}`,
     (it.fields[WC_AT_COL] || it.twin ? "" : `<button class="b" onclick="wcMark(${it.id})" ${wcState().busy ? "disabled" : ""}>I checked it, no changes needed</button>`) + (wcCan(it) ? `<button class="b" onclick="wcSave(${it.id})" ${wcState().busy ? "disabled" : ""}>Save its text</button>` : "") + drop);
   const r = it.r, needs = wcNeeds(it);
   const linked = c.ptype === "CAG" && r.changes.some(function (x) { return x.path === "cagNo" && x.on; }) ? (S.shared.cases || []).filter(function (x) { return x.ptype === "PTCA" && cagNoSame(x.cagNo, c.cagNo); }) : [];
-  let b = r.changes.length ? `<ul class="wcl">${r.changes.map(function (x, i) { return `<li><label><input type="checkbox" ${x.on ? "checked" : ""} onchange="wcTick(${it.id},${i})"> <span>${esc2(x.label)}: <s>${esc2(wcShow(x.was))}</s> → <b>${esc2(wcShow(x.now))}</b>${x.note ? " <i>(kept as a note)</i>" : ""}</span></label></li>`; }).join("")}</ul>` : "";
-  if (r.left.length) b += `<div class="warn amber"><b>${r.left.length} change${r.left.length === 1 ? "" : "s"} could not be matched to a field.</b> It goes into the report as written, and into the registry in a column of its own.
-    <ul class="wcl">${r.left.slice(0, 12).map(function (x) { return `<li>${x.was ? `<s>${esc2(x.now ? wcBits(x.was, x.now)[0] : x.was.slice(0, 300))}</s> → ` : ""}<b>${esc2(x.was && x.now ? wcBits(x.was, x.now)[1] : x.now.slice(0, 300) || "(removed)")}</b> <i>(${esc2(x.why)})</i></li>`; }).join("")}${r.left.length > 12 ? `<li>and ${r.left.length - 12} more</li>` : ""}</ul></div>`;
+  let b = r.changes.length ? `<ul class="wcl">${r.changes.map(function (x, i) { return `<li><label><input type="checkbox" ${x.on ? "checked" : ""} onchange="wcTick(${it.id},${i})"> <span>${esc2(x.label)}: <s>${esc2(wcShow(x.was))}</s> → <b>${esc2(wcShow(x.now))}</b>${x.note ? " <i>(kept as a note)</i>" : ""}${x.hold ? ` <i>(not taken unless you tick it: ${esc2(x.hold)})</i>` : ""}</span></label></li>`; }).join("")}</ul>` : "";
+  const real = wcReal(it), same = r.left.length - real.length, line = function (x) { return `<li>${x.was ? `<s>${esc2(x.now ? wcBits(x.was, x.now)[0] : x.was.slice(0, 300))}</s> → ` : ""}<b>${esc2(x.was && x.now ? wcBits(x.was, x.now)[1] : x.now.slice(0, 300) || "(removed)")}</b> <i>(${esc2(x.why)})</i></li>`; };
+  if (r.kept && r.kept.length) b += `<div class="warn">${r.kept.map(function (x) { return `<b>${esc2(wcLabel(x.p))} stays ${esc2(wcShow(x.was))}:</b> ${esc2(x.why)}.`; }).join("<br>")}</div>`;
+  if (real.length) b += `<div class="warn amber"><b>${real.length} line${real.length === 1 ? "" : "s"} worded differently in Word.</b> ${real.length === 1 ? "It is" : "They are"} kept as written, in the report and in the registry.
+    <ul class="wcl">${real.slice(0, 12).map(line).join("")}${real.length > 12 ? `<li>and ${real.length - 12} more</li>` : ""}</ul></div>`;
+  if (same) b += `<details class="hint wcsame"><summary>${same} line${same === 1 ? "" : "s"} with only spacing, commas or order changed: no correction</summary><ul class="wcl">${r.left.filter(wcSame).map(line).join("")}</ul></details>`;
   if (r.notes.length) b += `<div class="warn"><b>The file still says, elsewhere:</b><ul class="wcl">${r.notes.slice(0, 6).map(function (x) { const d = wcBits(x.file, x.now); return `<li>${esc2(d[0])} <i>(the app will print: ${esc2(d[1])})</i></li>`; }).join("")}</ul></div>`;
   if (linked.length) b += `<div class="warn">The old CAG number is also on PTCA ${esc2(linked.map(function (x) { return x.ptcaNo || x.name; }).join(", "))}. Correct it there too.</div>`;
   if (r.changes.some(function (x) { return x.stent && x.on; })) b += `<p class="hint">The stock is not changed from Word files. If the stent itself was wrong, correct the utilization sheet with Edit.</p>`;
-  needs.forEach(function (x) { b += typeof x === "string" ? `<div class="warn err">${esc2(x)}</div>` : `<label class="wcsure"><input type="checkbox" ${it.sure ? "checked" : ""} onchange="wcSure(${it.id})"> <b>${esc2(x.tick)}</b></label>`; });
+  needs.forEach(function (x) { b += x.soft ? `<p class="hint">${esc2(x.say)}</p>` : typeof x === "string" ? `<div class="warn err">${esc2(x)}</div>` : `<label class="wcsure"><input type="checkbox" ${it.sure ? "checked" : ""} onchange="wcSure(${it.id})"> <b>${esc2(x.tick)}</b></label>`; });
   return wrap(b, `<button class="b primary" onclick="wcSave(${it.id})" ${wcCan(it) && !wcState().busy ? "" : "disabled"}>Save to registry</button>${drop}`);
 }
 /* the last tab of the inbox: Word files that wait for a person, and stents to be checked against the sticker */
@@ -15377,12 +15440,12 @@ function wcTabHtml(q) {
   const W = wcState(), hit = function (t) { return !q || t.toLowerCase().indexOf(q) >= 0; };
   const l = W.items.filter(function (x) { return x.q && hit([x.file, x.c && x.c.name, x.c && x.c.cagNo, x.c && x.c.ptcaNo].join(" ")); }), st = wcStents().filter(function (c) { return hit([c.name, c.cagNo, c.ptcaNo].join(" ")); });
   if (!S.cfg.editKey) return `<p class="hint">Add the edit key in Settings to see these.</p>`;
-  return `<div id="wordtab"><div class="wtop"><b>These reports need checking.</b> A resident changed them in Word after they were downloaded. Compare each change with the paper or the sticker, then save it.</div>
-    <div class="card"><div class="cardhead"><b>Reports changed in Word, to be checked</b><span class="${l.length ? "miss" : "dim"}">${W.wait || wcWaiting().length}</span></div>
-    ${W.busy ? `<p class="hint">${esc2(W.busy)}</p>` : W.wait ? `<div class="btns"><button class="b primary" onclick="wcReview()">Load them</button></div>` : l.length ? "" : `<p class="hint">Nothing waits. Corrected files go into the registry by themselves.</p>`}
+  return `<div id="wordtab"><div class="wtop"><b>Corrected Word files go into the registry by themselves, and every change is logged.</b> Only what the app could not settle is listed here.</div>
+    <div class="card"><div class="cardhead"><b>Files that could not go in by themselves</b><span class="${l.length ? "miss" : "dim"}">${W.wait || wcWaiting().length}</span></div>
+    ${W.busy ? `<p class="hint">${esc2(W.busy)}</p>` : W.wait ? `<div class="btns"><button class="b primary" onclick="wcReview()">Load them</button></div>` : l.length ? "" : `<p class="hint">Nothing waits.</p>`}
     ${l.map(function (x) { return (x.why && x.state !== "saved" ? `<p class="hint wcwhy">Waits because: ${esc2(x.why)}</p>` : "") + wcItemHtml(x); }).join("")}</div>
-    <div class="card"><div class="cardhead"><b>Stents changed in Word, to check against the sticker</b><span class="${st.length ? "miss" : "dim"}">${st.length}</span></div>
-    ${st.length ? st.map(function (c) { return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")}</b><span>PTCA ${esc2(c.ptcaNo)} · ${esc2(c.date)} · changed by ${esc2(c.wordBy || "a resident")}</span></div><div class="btns" style="margin:0"><button class="b primary" onclick="wcOpenStent('${esc2(c.id)}')">Open &amp; check</button></div></div>`; }).join("") : `<p class="hint">None.</p>`}</div></div>`;
+    <div class="card"><div class="cardhead"><b>Already in the registry: stents and numbers to check against the sticker or the paper</b><span class="${st.length ? "miss" : "dim"}">${st.length}</span></div>
+    ${st.length ? st.map(function (c) { return `<div class="pick"><div class="who"><b>${esc2(c.name || "(no name)")}</b><span>${c.ptype === "PTCA" ? "PTCA " + esc2(c.ptcaNo) : "CAG " + esc2(c.cagNo)} · ${esc2(c.date)} · changed by ${esc2(c.wordBy || "a resident")}</span></div><div class="btns" style="margin:0"><button class="b primary" onclick="wcOpenStent('${esc2(c.id)}')">Open &amp; check</button></div></div>`; }).join("") : `<p class="hint">None.</p>`}</div></div>`;
 }
 async function wcOpenStent(id) { S.step = "registry"; render(); await editSharedCase(id); }
 /* ---------- 14.15: is the typing PCs' program working ----------
@@ -15496,7 +15559,7 @@ const WCAUTO = { at: 0, busy: false };
 function wcAutoWhy(it) {
   if (it.state === "pick") return "not surely matched to one case";
   if (it.state !== "ready") return it.err || "could not be read";
-  if (!it.f.stamp) return "downloaded before version 14.14";
+  if (it.late) return "the app saved this case after the file was last saved in Word";
   const n = wcNeeds(it).filter(function (x) { return !x.soft; }); return n.length ? (typeof n[0] === "string" ? n[0] : n[0].tick.split(". ")[0]) : "";
 }
 async function wcGet1(q) {
@@ -15515,13 +15578,13 @@ async function wcAuto(force) {
   if (!force && Date.now() - WCAUTO.at < 4.5 * 60000) return;
   WCAUTO.busy = true; WCAUTO.at = Date.now();
   try {
-    const j = await sheetApi("wordClaim", { max: 5 }, 40000);
+    const j = await sheetApi("wordClaim", { max: 5, direct: 1 }, 40000);
     W.pcs = j.pcs || []; ["late", "queue", "total", "done", "last"].forEach(function (k) { W[k] = j[k] || 0; }); WCAUTO.err = ""; if (!S.shared.cases) await wcList();   // the stents to check are counted from the list
     for (let i = 0; i < (j.files || []).length; i++) {
       await wcList();
-      const it = await wcGet1(j.files[i]), same = it.state === "ready" && it.stored;
-      const why = same ? "" : wcAutoWhy(it);
-      if (same) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: it.c.ptype + " " + (it.c.ptcaNo || it.c.cagNo), note: "read before, nothing new", by: "app" });
+      const it = await wcGet1(j.files[i]), same = it.state === "ready" && it.stored, older = it.state === "ready" && it.old && !same;
+      const why = same || older ? "" : wcAutoWhy(it);
+      if (same || older) await sheetApi("wordMark", { sha: it.q, status: "done", caseNo: it.c.ptype + " " + (it.c.ptcaNo || it.c.cagNo), note: same ? "read before, nothing new" : "older copy, a newer file of this case is already in", by: "app" });
       else if (why || S.edit) await sheetApi("wordMark", { sha: it.q, status: why ? "needs a person" : "waiting", note: why, caseNo: it.c ? it.c.ptype + " " + (it.c.ptcaNo || it.c.cagNo) : "", by: "app" });
       else {
         it.auto = true;
@@ -15667,7 +15730,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.28", SCRIPT_WANTED = 28;
+const APP_VERSION = "14.34", SCRIPT_WANTED = 34;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };

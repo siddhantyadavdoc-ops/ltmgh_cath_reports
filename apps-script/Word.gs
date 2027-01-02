@@ -100,7 +100,8 @@ function wordInbox_(req) {
 function wordClaim_(req) {
   var W = wordRows_(), now = Date.now(), max = Math.max(0, Math.min(10, Number(req.max) || 0)), files = [];
   W.rows.forEach(function (r) {
-    if (files.length >= max || !(r.status === "waiting" || (r.status === "being read" && now - r.taken > 15 * 60000))) return;
+    if (files.length >= max || !(r.status === "waiting" || (r.status === "being read" && now - r.taken > 15 * 60000)
+      || (req.direct && r.status === "needs a person" && r.note === "downloaded before version 14.14"))) return;      // 14.34: held only by the app's older rule
     W.sh.getRange(r.at, 6).setValue("being read"); W.sh.getRange(r.at, 12).setValue(now);
     files.push({ sha: r.sha, name: r.name, pc: r.pc });
   });
