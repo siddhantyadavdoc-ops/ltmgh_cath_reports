@@ -1,0 +1,11 @@
+const http=require("http"),path=require("path");
+const REPO=path.join(__dirname, "../../..");
+const {makeSim}=require(REPO+"/echo/test/gas_sim.js");
+const sim=makeSim({now:Date.parse("2026-12-05T05:00:00Z"),props:{EDIT_KEY:"edit"}});
+sim.load(REPO+"/apps-script/Code.gs");sim.load(REPO+"/apps-script/ECG.gs");
+const reg=sim.sandbox.sheet("CAG 2026",["Date","CAG No","Name","Age","Sex","Clinical Diagnosis","Vessel disease"]);
+reg.appendRow(["04/12/2026","2201/2026","MADHURI DEVI","55","F","CAD, Anterior Wall MI (03/12/26)","SVD"]);
+http.createServer((q,s)=>{let b="";q.on("data",c=>b+=c);q.on("end",()=>{const u=new URL(q.url,"http://x");
+ const out=sim.sandbox.doPost({parameter:Object.fromEntries(u.searchParams),postData:{contents:b}}).getContent();
+ s.writeHead(200,{"Content-Type":"application/json"});s.end(out);});}).listen(8787,"127.0.0.1",()=>console.log("up"));
+setInterval(()=>{},1e6);
