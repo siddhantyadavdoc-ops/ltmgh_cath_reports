@@ -19,6 +19,7 @@ To set up (once, no administrator rights)
   From then on it starts with Windows, when this user signs in.
 
 Is it working?       Double-click "Check.cmd". The Films page in the app shows it too.
+Older films          In other folders of the hard drive: FilmKeeper.ps1 -Older "folder;folder" reads them once, then the app can open them too.
 To back up now       Double-click "Back up now.cmd".
 To stop it           Double-click "Remove.cmd". Copies and videos stay.
 The hard drive       May be unplugged and plugged in again, under any letter. Keep the file "LTMGH film drive.txt" on it.
