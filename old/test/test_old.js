@@ -1,7 +1,7 @@
 /* 14.37: old Word reports: Old.gs in the simulator, old.html and the Report button in a browser, all with made-up people.
    NODE_PATH=$(npm root -g) node old/test/test_old.js [folder for pictures] */
 "use strict";
-const http = require("http"), fs = require("fs"), path = require("path"), zlib = require("zlib"), { chromium } = require("playwright"), { makeSim } = require("../../echo/test/gas_sim.js");
+const http = require("http"), fs = require("fs"), path = require("path"), zlib = require("zlib"), vm = require("vm"), { chromium } = require("playwright"), { makeSim } = require("../../echo/test/gas_sim.js");
 const REPO = path.join(__dirname, "../.."), OUT = process.argv[2]; let pass = 0, fail = 0; const ok = (c, w, x) => { if (c) pass++; else { fail++; console.log("  ✗ " + w + (x !== undefined ? " → " + JSON.stringify(x).slice(0, 700) : "")); } };
 const sim = makeSim({ now: Date.parse("2027-01-02T07:00:00Z"), props: { EDIT_KEY: "edit" } }), G = sim.sandbox;
 Object.assign(G.Utilities, { DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, t) => sim.toSigned(require("crypto").createHash("sha256").update(t, "utf8").digest()) }); G.SpreadsheetApp.flush = G.SpreadsheetApp.flush || (() => {});
@@ -61,5 +61,11 @@ const Z = zip([["links.csv", "\ufeff" + [H].concat(rows).map(q).join("\r\n") + "
   film(6, "CATH_2583_2025", "CATH/2583/2025", "OLDEST PERSEN M/57", "20251208"); film(7, "CATH_2583_2025b", "CATH/2583/2025", "QUITE ANOTHER M/57", "20251208"); ok(post("films", "filmGet", { film: id(6) }).film.old.length === 1 && post("films", "filmGet", { film: id(7) }).film.old.length === 0, "an older film finds its report once it is listed, by number and name");
   p = await open("films.html?film=" + id(2), {}, { width: 390, height: 844 }); await p.click("[data-old]"); await p.waitForSelector("dialog.oldrep"); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("dialog article").scrollWidth <= document.querySelector("dialog article").clientWidth + 1), "it fits a phone"); await p.waitForTimeout(150); await shot(p, "report-phone");
   // an older script without this part, and the page without the old part of the answer
+/* the key of the first loading: adding and asking what is there, no more, and only until its last day */
+{ const k = "ab".repeat(32), L = vm.runInContext("OLD", G).LOADER, was = L.sha, last = L.last; const can = (a) => !/edit key/.test(post("old", a, { items: [] }, k).error || "");
+  ok(!can("oldKnown") && !can("oldAdd"), "an unknown long key opens nothing"); L.sha = require("crypto").createHash("sha256").update(k).digest("hex");
+  ok(can("oldKnown") && can("oldAdd") && !can("oldFile") && !can("oldSet") && !can("constructor"), "the loading key adds and asks, it does not read or change a report");
+  ok(!post("films", "filmList", {}, k).ok, "the loading key opens nothing else");
+  L.last = "2027-01-01"; ok(!can("oldKnown") && !can("oldAdd"), "after its last day it opens nothing"); L.sha = was; L.last = last; }
   ok(!errs.length, "no page errors", errs); await b.close(); srv.close(); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

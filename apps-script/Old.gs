@@ -98,14 +98,21 @@ var OLD = (function () {
     var by = by_(req), f = film_(req.film);
     return alone_(function () { var at = at_(req.k), sh = tab_(); sh.getRange(at, C.Film + 1).setNumberFormat("@").setValue(f); sh.getRange(at, C["Film link"] + 1).setValue(f && !/^OLD_/.test(f) ? FILMS._link(f) : ""); sh.getRange(at, C["Changed by"] + 1).setNumberFormat("@").setValue(safe_(by, 60) + " " + cell(new Date()).slice(0, 16)); FILMS._bump(); return {}; });
   }
+  /* The first loading, done once from outside the app at Dr Yadav's request: a long random key of its own (only its
+     SHA-256 is here) that may add old reports and ask which are there, nothing else, and stops by itself after the day below. */
+  var LOADER = { sha: "0e1b429f55ba3d676f081fa48d1c3af56f76eca40c6840c94d6777a065d9bd55", last: "2027-01-04", may: { oldKnown: true, oldAdd: true } };
+  function loader_(key, n) {
+    if (!Object.prototype.hasOwnProperty.call(LOADER.may, n) || !/^[0-9a-f]{64}$/.test(String(key || "")) || cell(new Date()).slice(0, 10) > LOADER.last) return false;
+    return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key), Utilities.Charset.UTF_8).map(function (b) { return ("0" + (b & 255).toString(16)).slice(-2); }).join("") === LOADER.sha;
+  }
   function handle(e) {
     var req = {}; try { req = JSON.parse(e.postData.contents) || {}; } catch (err) { return out({ ok: false, error: "bad request" }); }
     try {
-      if (!editAllowed(req.key)) return out({ ok: false, error: "needs the edit key" });
       var a = { oldKnown: known, oldAdd: add, oldFile: file, oldSet: set }, n = String(req.action || "");
+      if (!editAllowed(req.key) && !loader_(req.key, n)) return out({ ok: false, error: "needs the edit key" });
       return out(Object.prototype.hasOwnProperty.call(a, n) ? Object.assign({ ok: true }, a[n](req)) : { ok: false, error: "unknown action " + n });
     } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
   }
-  return { handle: handle, ofFilm: ofFilm, mark: mark, DATA: DATA };
+  return { handle: handle, LOADER: LOADER, ofFilm: ofFilm, mark: mark, DATA: DATA };
 })();
 function oldRoute_(e) { return !!(e && e.parameter && e.parameter.app === "old"); }
