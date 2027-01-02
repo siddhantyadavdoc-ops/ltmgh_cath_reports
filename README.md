@@ -60,6 +60,8 @@ Numbers and dates are stored in the registry's own form however they were typed 
 
 **14.35.** Stents go in all together or not at all: when one stent line of the file cannot be read into its fields, all stents stay and the lines are listed to check (`wcStentLine`). A copy of a report that was opened before a Word correction cannot be saved over it: the script refuses it and says to open the case again (`wordKeep_`). An age the file gives two ways stays and is listed. The three seniors' names bold together are not taken as a signature.
 
+**14.36.** A valve ticked on the sheet is trusted over a line added in Word such as "No MR, No AR" (`wcValveProse`): the tick stays and the difference is listed to check. A severity corrected in the echo sentence itself still goes in.
+
 **Is it working (14.15).** `Check.cmd` on the PC says YES or what is wrong, and starts the watcher again. The Registry page lists each PC's last contact (the watcher calls at least hourly) and the count of files; a warning shows at the top of the scan, inbox and registry pages only when a folder is gone, a file was refused, files stay unread for over an hour, or a PC is silent while reports were saved on two later days (`wcPcState`). A PC that is merely off is not called a fault.
 
 The printed report carries no marks. The resident makes their own name bold at the foot of the report once they have checked it, and the changes are recorded under that name (`wcSigned`); a bold name with nothing changed counts as checked. What waits for a person is in the last tab of the inbox, "To check: Word file changes". A report with no name in bold goes in as "No name in bold".

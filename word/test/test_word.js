@@ -269,6 +269,23 @@ function pageHelpers() {
   });
   eq(r, ["ok", "quiet", "quiet", "bad", "bad", "bad", true, true, 1, true], "a PC switched off is no fault; silence on two working days, a lost folder and unread files are");
 
+  r = await p.evaluate(async () => {
+    const run = async (type, valves, edits, lineAfter, line) => {
+      const o = type === "PTCA" ? T.ptca() : T.cag(); Object.assign(o.valves, valves); o.rwma.aAlAs = true;
+      const f = await wcReadFile(await T.edit(T.build(type, o), edits || []), "x.docx");
+      const i = f.atoms.findIndex((a) => lineAfter.test(a.t)); if (i < 0) throw new Error("no echo line"); if (edits === 0 && type === "CAG") f.atoms = f.atoms.filter((a) => !/Mitral reg/.test(a.t)); else if (edits === 0) f.atoms[i].t = wcRender(type, wcWith(o, ["valves", "mr"], "")).find((a) => lineAfter.test(a.t)).t;   // the MR taken out: its own line in a CAG, part of the sentence in a PTCA
+      if (line) f.atoms.splice(i + 1, 0, Object.assign({}, f.atoms[i], { t: line }));
+      const q = wcCompare(f, type, o, ""), v = (x) => /^valves/.test(x.path || x.p);
+      return [q.changes.filter(v).map((c) => c.path.slice(7) + ":" + c.was + ">" + c.now + (c.on ? "" : " held")), (q.kept || []).filter(v).map((k) => k.p.slice(7) + ":" + k.was + "/" + k.now)];
+    };
+    const E = /2d Echo/, out = [], M = "Mild Mitral regurgitation";
+    for (const t of ["CAG", "PTCA"]) out.push(await run(t, { mr: "Mild" }, 0, E, "No MR, No AR, No TR, No PAH"), await run(t, { mr: "Mild" }, [], E, "NO MR/TR/AR/PAH"),
+      await run(t, { mr: "Mild" }, 0, E, "Mild MR, No AR, No TR, No PAH"), await run(t, { mr: "Mild" }, [[M, "Moderate Mitral regurgitation"]], E, ""), await run(t, { mr: "Mild" }, 0, E, ""));
+    return out;
+  });
+  const vw = [[["mr:Mild> held"], []], [[], ["mr:Mild/No MR"]], [[], []], [["mr:Mild>Moderate"], []], [["mr:Mild>"], []]];
+  eq(r, vw.concat(vw), "a ticked valve stays when an added line says No MR; a severity corrected in its sentence goes in");
+
   console.log("== what came from Word, shown");
   r = await p.evaluate(async () => {
     const o = T.ptca(), LEFT = "Patient had slow flow, treated, then stable"; let P = o; const rd = (u) => wcReadFile(u, "x.docx");

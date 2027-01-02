@@ -15083,6 +15083,24 @@ function wcSameParts(a, b) {
 }
 /* a line of the stent list ("3.0x24 Biomime Aura \u2013 Mid LAD"), not the sentences of the procedure */
 function wcStentLine(t) { t = String(t || ""); return t.length < 120 && /\d(?:\.\d+)?\s*[x\u00d7*]\s*\d{1,3}\b/i.test(t) && !/balloon|cannulat|deployed|dilat|guid|wire|sheath/i.test(t); }
+/* what the lines added in Word say of each valve ("Mild MR, No AR, NO TR/PAH"). Siddhant, 2 Jan 2027: that line is sometimes
+   pasted from another report, so a valve ticked on the sheet is trusted over it. */
+function wcValveProse(lines) {
+  const out = {}, sv = { no: "", nil: "", mild: "Mild", mod: "Moderate", moderate: "Moderate", sev: "Severe", severe: "Severe" };
+  const full = { "mitral r": "mr", "mitral s": "ms", "aortic s": "as", "aortic r": "ar", "tricuspid r": "tr" };
+  lines.forEach(function (t) {
+    String(t).split(/[.;\n](?!\d)/).forEach(function (part) {
+      let now = null, m; const re = /\b(no|nil|mild|mod(?:erate)?|sev(?:ere)?)\b|\b(MR|MS|AS|AR|TR)\b|\b((?:mitral|aortic|tricuspid) (?:regurg|stenos))/gi;
+      while ((m = re.exec(part))) {
+        if (m[1]) { now = sv[m[1].toLowerCase()]; continue; }
+        if (m[2] && m[2] !== m[2].toUpperCase()) continue;       // the words "as" and "ms"
+        const k = m[2] ? m[2].toLowerCase() : full[/^\w+ ./.exec(m[3].toLowerCase())[0]];
+        if (k && now != null) out[k] = { v: now, t: (now || "No") + " " + k.toUpperCase() };
+      }
+    });
+  });
+  return out;
+}
 /* wording that says the same as before is kept but counted as no correction */
 function wcSame(l) { return l.why === WC_LOOK || l.why === WC_ORDER || l.why === WC_DIA; }
 function wcReal(it) { return it.r.left.filter(function (l) { return !wcSame(l); }); }
@@ -15198,6 +15216,14 @@ function wcCompare(f, type, obj, before) {
   (res.odd || []).forEach(function (o) {
     const c = res.changes.filter(function (x) { return x.path === o.path; })[0];
     if (c) { c.on = false; c.hold = c.hold || o.why; } else if (!(res.kept || []).some(function (x) { return x.p === o.path; })) (res.kept = res.kept || []).push({ p: o.path, was: cur0[o.path], now: o.file, why: o.why });
+  });
+  // a valve ticked on the sheet stays when a line added in Word says otherwise; a severity corrected in the sentence itself goes in
+  const vp = wcValveProse(f.atoms.filter(function (a) { return a.t && !known[a.t]; }).map(function (a) { return a.t; })), vNew = wcValveProse(f.atoms.filter(function (a) { return a.t && !known[a.t] && !seen[a.t]; }).map(function (a) { return a.t; }));
+  Object.keys(vp).forEach(function (k) {
+    const q = "valves." + k, tick = cur0[q], c = res.changes.filter(function (x) { return x.path === q; })[0], why = "ticked on the report, but a line added in Word says " + vp[k].t + "; such lines are sometimes pasted";
+    if (!has(tick) || (c && has(c.now) && vp[k].v === c.now)) return;
+    if (c && vp[k].v === tick) { res.changes = res.changes.filter(function (x) { return x !== c; }); return; }      // only moved to the added line
+    if (c) { c.on = false; c.hold = c.hold || why; } else if (vNew[k] && vp[k].v !== tick) (res.kept = res.kept || []).push({ p: q, was: tick, now: vp[k].t, why: why });
   });
   // stents go in all together or not at all: when one stent line of the file could not be read into its fields, the others may
   // have moved up or down a line (2 Jan 2027: two stents listed the other way round came in as the same stent twice)
