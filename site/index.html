@@ -4161,7 +4161,12 @@ function blankTarget() {
     /* 13.62: deb — this target was drug-eluting balloon angioplasty (no
        stent); debBalloon / debAtm / debSec — the DEB itself; debSite — DEB
        segments of a stented vessel */
-    deb: false, debBalloon: "", debAtm: "", debSec: "", debSite: "" };
+    deb: false, debBalloon: "", debAtm: "", debSec: "", debSite: "",
+    /* 14.40 (proforma v3.0, one column per lesion; see deriveFromSteps): lesion = its number in
+       the order treated; how = how the wire crossed; direct = no predilation; preDone / postDone =
+       dilated with a balloon nobody wrote; stentBlank = Stent ticked, no stent written anywhere */
+    lesion: "", how: "", direct: false, preDone: false, postDone: false, stentBlank: false,
+    posNote: "", supPre: "", supStent: "", supPost: "", postNote: "" };
 }
 
 function PBLANK() {
@@ -4198,7 +4203,7 @@ function PBLANK() {
     /* CAG findings printed in the report — auto-filled from the registry by
        CAG / IPD-OPD number, editable. Complete except grafts (LIMA/RIMA) and
        the renals, which the PTCA report deliberately leaves out. */
-    cagr: { lm: "", lad: "", lcx: "", rca: "", rentrop: "", impression: "", auto: false },
+    cagr: { lm: "", lad: "", lcx: "", rca: "", rentrop: "", impression: "", note: "", auto: false },
     // a PTCA planned from a CAG (not yet done): labelled "Planned PTCA" in the
     // registry until the real procedure's proforma is scanned and saved
     planned: false, plannedFrom: "",
@@ -4212,6 +4217,7 @@ function PBLANK() {
       performedBy: ["", ""], technician: "",
       targets: [blankTarget()],
       complications: "", otherHardware: "",
+      steps: [], stepDup: [], utilAttached: "", freeText: "",   // 14.40: proforma v3.0
     },
     /* the technique checklists on pages 3–4 of the proforma */
     tech: {
@@ -4233,6 +4239,7 @@ function PBLANK() {
          side branch (1: through the crushed SB stent, 2: through the MB stent
          struts) and the two POT ticks of a two-stent case */
       bifRecross1: "", bifRecross2: "", bifPot1: false, bifPot2: false,
+      bifLesion: [], thrombusLesion: [], calciumLesion: [],      // 14.40: which lesion each was for
       thrombusMx: [],
       /* what the thrombus line says beyond its ticks, and what deriveThrombus
          works out from the utilization sheet: dotter = the balloon the lesion
@@ -4396,7 +4403,7 @@ function pobaVessels(P) {
 function debVessels(P) {
   const toks = ((P.proc || {}).deb || []).map(function (t) { return String(t).trim(); });
   return PTCA_SEG_GROUPS.filter(function (g) {
-    return toks.some(function (t) { return g.segs[t] != null || g.cross[t] != null; });
+    return toks.some(function (t) { return g.segs[t] != null || g.cross[t] != null || t === g.name; });   // 14.40: a vessel with no segment ticked
   }).map(function (g) { return g.name; });
 }
 /* a drug-eluting balloon among a vessel's balloons, by its name */
@@ -4406,7 +4413,7 @@ const DEB_RE = /\b(deb|dcb|drug[- ]?(coated|eluting)|sequent|restore|elutax|glut
 function ptcaToVessels(P) {
   const toks = ((P.proc || {}).to || []).map(function (t) { return String(t).trim(); });
   return PTCA_SEG_GROUPS.filter(function (g) {
-    return toks.some(function (t) { return g.segs[t] != null || g.cross[t] != null; });
+    return toks.some(function (t) { return g.segs[t] != null || g.cross[t] != null || t === g.name; });   // 14.40: a vessel with no segment ticked
   }).map(function (g) { return g.name; });
 }
 
@@ -5267,6 +5274,7 @@ function lcFirst(s) { s = String(s || ""); return s ? s.charAt(0).toLowerCase() 
    Never touches targets that already have content unless force is true. */
 function deriveTargets(P, force) {
   if (!force && (P.proc.targets || []).some(targetHasContent)) return false;
+  if (((P.proc || {}).steps || []).length) return deriveFromSteps(P);      // 14.40: proforma v3.0
   const toks = ((P.proc || {}).to || []).map(function (t) { return String(t).trim(); });
   // 13.62: proforma v2.7's POBA grid — segments opened with a balloon only
   const pobaParts = pobaPartsOf(P);
@@ -5402,6 +5410,277 @@ function deriveTargets(P, force) {
   return true;
 }
 
+/* ---------- 14.40: proforma v3.0, one column per lesion ----------
+   Page 3 holds lesions 1 and 2 in the order treated; the loose page 3A holds 3-4 and, used
+   again, 5-6. Each column is one entry of proc.steps, and each entry becomes one target, so the
+   report follows the order of the work and says how each lesion was done. */
+const STEP_LISTS = { vessel: ["LM", "LAD", "LCx", "RCA", "D1", "D2", "OM1", "OM2", "Ramus", "PDA", "PLV"], seg: ["Ostial", "Proximal", "Mid", "Distal"],
+  over: ["LAD", "LCx", "Diag", "OM"], cross: ["Simple", "Parallel", "Reverse loop", "IVUS guided", "Balloon blocking"],
+  crossSupport: ["Balloon", "Microcatheter", "Grenadoplasty", "Carlino", "HDR", "STAR"], position: ["Floating wire", "Szabo"], why: ["Movement", "Ostial"],
+  supPre: ["Buddy wire", "Deep engagement", "Balloon anchor", "Guide extension"] };
+STEP_LISTS.supStent = STEP_LISTS.supPost = STEP_LISTS.supPre;
+const STEP_ONE = { predil: ["Simple", "Sequential"], device: ["Stent", "DEB", "POBA"], overlap: ["Distal first", "Prox first"], post: ["None", "Simple", "Differential", "POT"] };
+const STEP_TEXT = { guide: "guide", wire: "wire", pre: "balloon", stent1: "stent", stent2: "stent", postBalloon: "balloon", whyOther: "", residual: "", timi: "", words: "" };
+function ucFirst(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+/* one column as read → the exact spellings, hardware names in full; null when it is empty */
+function stepNormal(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = {}, key = function (v) { return String(v == null ? "" : v).toLowerCase().replace(/[^a-z0-9]/g, ""); };
+  const pick = function (v, L) { const k = key(v); return k ? L.filter(function (y) { return key(y) === k; })[0] || "" : ""; };
+  Object.keys(STEP_LISTS).forEach(function (k) {
+    const a = (Array.isArray(x[k]) ? x[k] : has(x[k]) ? [x[k]] : []).map(function (v) { return pick(v, STEP_LISTS[k]); }).filter(Boolean);
+    if (a.length) o[k] = STEP_LISTS[k].filter(function (y) { return a.indexOf(y) >= 0; });
+  });
+  Object.keys(STEP_ONE).forEach(function (k) { const v = pick(x[k], STEP_ONE[k]); if (v) o[k] = v; });
+  Object.keys(STEP_TEXT).forEach(function (k) {
+    if (!has(x[k])) { if (isUnread(x[k])) o[k] = UNREAD_IN; return; }
+    o[k] = String(x[k]).trim();
+    if (STEP_TEXT[k]) { try { o[k] = hwExpandCell(o[k], STEP_TEXT[k], null); } catch (e) {} }
+  });
+  if (x.direct === true || /^(true|yes)$/i.test(String(x.direct))) o.direct = true;
+  if (!Object.keys(o).length) return null;
+  const n = parseInt(x.no, 10); if (n >= 1 && n <= 6) o.no = String(n);
+  return o;
+}
+function stepCol(v) { v = String(v || "").trim(); return /^d\d|^diag/i.test(v) ? "D1" : /^om/i.test(v) ? "OM" : bifVesselName(v); }
+function stepPhrase(x, part) {
+  const v = (x.vessel || [])[0] || "", ords = (x.seg || []).map(function (g) { return STEP_LISTS.seg.indexOf(g); });
+  if (!v) return (x.seg || []).join(" and ");
+  const lo = Math.min.apply(null, ords), hi = Math.max.apply(null, ords);
+  if (part === "distal" && ords.length) return SEG_ORD_NAMES[hi] + " " + v;
+  if (part === "prox" && ords.length) return SEG_ORD_NAMES[lo] + " " + v;
+  const over = stepOver(x);
+  return (ords.length ? segRangePhrase(lo, hi, v) : v) + (over.length ? " across into " + over.map(function (k) { return k === "Diag" ? "the diagonal" : k; }).join(" and ") : "");
+}
+/* LM and LAD both ticked as the vessel is the LM into the LAD */
+function stepOver(x) {
+  const v = x.vessel || [], map = { D1: "Diag", D2: "Diag", OM1: "OM", OM2: "OM" };
+  return uniqList((x.over || []).concat(v.slice(1).map(function (k) { return map[k] || k; }))).filter(function (k) { return k !== v[0]; });
+}
+/* the "PTCA to" boxes the older pages had, from the columns: the title, register and OT list use them */
+function stepsTokens(P) {
+  const to = [], deb = [], poba = [];
+  (P.proc.steps || []).forEach(function (x) {
+    const v = (x.vessel || [])[0]; if (!v) return;
+    const main = ["LAD", "LCx", "RCA"].indexOf(v) >= 0, out = [];
+    if (v === "LM") (x.seg && x.seg.length ? x.seg : ["Mid"]).forEach(function (g) { out.push(g === "Ostial" ? "Ostial LM" : g === "Distal" ? "Distal LM" : "LM"); });
+    else if (main) { (x.seg || []).forEach(function (g) { out.push((g === "Proximal" ? "Prox" : g) + " " + v); }); if (!out.length) out.push(v); }
+    else out.push(v);
+    stepOver(x).forEach(function (k) { const t = v + " over " + (k === "Diag" ? "Diagonal" : k); if (PTCA_TO_TOKENS.indexOf(t) >= 0) out.push(t); });
+    if (x.device === "DEB") deb.push.apply(deb, out); else if (x.device === "POBA") poba.push(stepPhrase(x)); else to.push.apply(to, out);
+  });
+  P.proc.to = uniqList(to); P.proc.deb = uniqList(deb); P.proc.pobaText = poba.join(", ");
+}
+/* ---- is it the same page twice? ----
+   Only pages of one printing can be one page (3 with 3, 3A with 3A). Ticks and words are
+   compared column by column: the same lesions with nearly everything alike is one page
+   photographed twice ("same"); the same lesions but differing ticks is for a person ("maybe"). */
+function stepMarks(x) {
+  const out = [], norm = function (v) { return String(v).toLowerCase().replace(/[×*]/g, "x").replace(/[^a-z0-9.?]/g, ""); };
+  Object.keys(x).forEach(function (k) {
+    if (/^(no|sheet|at)$/.test(k)) return;
+    if (Array.isArray(x[k])) x[k].forEach(function (v) { out.push(k + ":" + v); }); else out.push(k + "=" + norm(x[k]));
+  });
+  return out;
+}
+function stepsPageSame(a, b) {
+  const A = (a && a.steps) || [], B = (b && b.steps) || [];
+  const pa = a.printedAs === "3A" ? "3A" : "3", pb = b.printedAs === "3A" ? "3A" : "3";
+  if (!A.length || A.length !== B.length || pa !== pb) return "";
+  let all = 0, both = 0;
+  for (let i = 0; i < A.length; i++) {
+    const where = function (x) { return (x.vessel || []).join() + "|" + (x.seg || []).join(); };
+    if (where(A[i]) !== where(B[i])) return "";
+    const m = stepMarks(A[i]), n = stepMarks(B[i]), c = m.filter(function (k) { return n.indexOf(k) >= 0; }).length;
+    both += c; all += m.length + n.length - c;
+  }
+  const numbersDiffer = pa === "3A" && A.some(function (x, i) { return has(x.no) && has(B[i].no) && x.no !== B[i].no; });
+  return both / (all || 1) >= 0.75 && !numbersDiffer ? "same" : "maybe";
+}
+/* every lesion page of the case, in one list: repeats left out, numbers settled */
+function stepsFill(P, res) {
+  const pages = ["q3", "q3b", "q3c"].map(function (k) { return { slot: k, r: (res || {})[k] }; }).filter(function (p) { return p.r && (p.r.steps || []).length; });
+  P.proc.steps = []; P.proc.stepDup = [];
+  if (!pages.length) return;
+  const kept = [], taken = {};
+  const copy = function (p) { return p.r.steps.map(function (x, i) { return Object.assign({}, x, { sheet: p.slot, at: i }); }); };
+  const place = function (list, printed3) {
+    // a page 3 used again prints "1st / 2nd" over its columns: its lesions come after those already there
+    const hit = list.some(function (x) { return has(x.no) && taken[x.no]; });
+    list.forEach(function (x) {
+      let n = Number(x.no) || 0;
+      if (!n || hit || taken[n]) { x.noGuess = !printed3; n = 0; }
+      if (!n) { n = printed3 ? 1 : 3; while (taken[n]) n++; }
+      x.no = String(n); taken[n] = true;
+    });
+    P.proc.steps = P.proc.steps.concat(list);
+  };
+  pages.forEach(function (p) {
+    let of = null, how = "";
+    kept.forEach(function (q) { const h = stepsPageSame(q.r, p.r); if (h && (!how || h === "same")) { how = h; of = q; } });
+    const list = copy(p);
+    if (how === "same") {
+      let n = 1; while (P.proc.steps.some(function (x) { return Number(x.no) >= n; })) n++;
+      list.forEach(function (x, i) { x.no = String(n + i); });
+      P.proc.stepDup.push({ a: of.slot, b: p.slot, as: p.r.printedAs === "3A" ? "" : "The second Page 3", sure: true, held: list, nos: list.map(function (x) { return x.no; }), said: "" });
+      return;
+    }
+    kept.push(p); place(list, p.slot === "q3" || p.r.printedAs !== "3A");
+    if (how) P.proc.stepDup.push({ a: of.slot, b: p.slot, as: p.r.printedAs === "3A" ? "" : "The second Page 3", sure: false, held: [], nos: list.map(function (x) { return x.no; }), said: "" });
+  });
+  P.proc.steps.sort(function (a, b) { return Number(a.no) - Number(b.no); });
+  stepsTokens(P);
+}
+/* a lesion page read later, or put back: its lesions join, the others stay as the resident left them */
+function stepsKeep(P, was) {
+  deriveFromSteps(P);
+  P.proc.targets = P.proc.targets.map(function (t) { return was.filter(function (w) { return has(w.lesion) && String(w.lesion) === String(t.lesion); })[0] || t; })
+    .concat(was.filter(function (w) { return !has(w.lesion) && targetHasContent(w); }));
+}
+function stepsAdd(P, res) {
+  const was = P.proc.targets || [];
+  stepsFill(P, res);
+  if (P.proc.steps.length) { stepsKeep(P, was); stepsFlag(P, res); }
+}
+function stentMissing(t) { return !!(t && t.stentBlank && !(t.stents || []).some(function (s) { return has(s.size) || has(s.name); })); }
+function deriveFromSteps(P) {
+  const steps = P.proc.steps || [], out = [];
+  // the stents on the utilization sheet, shared among the lesions of a vessel that name none
+  const pool = {}, byCol = {};
+  steps.forEach(function (x) { const c = stepCol((x.vessel || [])[0]); if (c) (byCol[c] = byCol[c] || []).push(x); });
+  Object.keys(byCol).forEach(function (c) {
+    const need = byCol[c].filter(function (x) { return !has(x.stent1) && !has(x.stent2) && (x.device || "Stent") === "Stent"; });
+    const written = byCol[c].reduce(function (a, x) { return a.concat([x.stent1, x.stent2].filter(has).map(function (s) { return deviceDia(s) + "|" + (String(stentParts(s).size).split(/[*×xX]/)[1] || ""); })); }, []);
+    const left = utilStentsOf(P, c).filter(function (s) {
+      const i = written.indexOf(deviceDia(s) + "|" + (String(stentParts(s).size).split(/[*×xX]/)[1] || "")); if (i >= 0) written.splice(i, 1); return i < 0; });
+    if (!need.length || !left.length) return;
+    if (need.length === 1) { pool[need[0].no] = left; return; }
+    // as many stents as lesions: the widest is the most proximal; otherwise the first lesion gets them, to check
+    if (need.length === left.length) {
+      const prox = need.slice().sort(function (a, b) { return STEP_LISTS.seg.indexOf((a.seg || [])[0]) - STEP_LISTS.seg.indexOf((b.seg || [])[0]); });
+      left.slice().sort(function (a, b) { return deviceDia(b) - deviceDia(a); }).forEach(function (s, i) { pool[prox[i].no] = [s]; });
+    } else pool[need[0].no] = left;
+    need.forEach(function (x) { (pool.guess = pool.guess || []).push(x.no); });
+  });
+  P.proc.stepGuess = pool.guess || [];
+  const list = function (a) { return a.map(lcFirst).join(" and "); };
+  steps.forEach(function (x, xi) {
+    const t = blankTarget(), v = (x.vessel || [])[0] || "", c = stepCol(v), phrase = stepPhrase(x), last = xi === steps.length - 1;
+    const own = v ? utilBalloonsOf(P, c) : [], wr = function (s) { return has(s) ? s : ""; };
+    t.lesion = x.no; t.site = v || phrase; t.stents = [];
+    t.guide = wr(x.guide) || (v ? utilLookup(P, c, "guide") : ""); t.wire = wr(x.wire) || (v ? utilLookup(P, c, "wire") : "");
+    const tech = (x.cross || []).filter(function (w) { return w !== "Simple"; }), sup = x.crossSupport || [];
+    const word = { Balloon: "balloon support", Microcatheter: "microcatheter support", Grenadoplasty: "grenadoplasty", Carlino: "the Carlino technique", HDR: "the HDR technique", STAR: "the STAR technique" };
+    t.how = j([tech.length ? "using " + tech.map(function (w) { return /^IVUS/.test(w) ? w : lcFirst(w); }).join(" and ") + " technique" : "", sup.length ? "with " + sup.map(function (w) { return word[w]; }).join(" and ") : ""], " ");
+    t.direct = !!x.direct && !has(x.predil) && !has(x.pre);
+    const device = x.device || "Stent";
+    const stents = device !== "Stent" ? [] : [x.stent1, x.stent2].filter(has).length ? [x.stent1, x.stent2].filter(has) : pool[x.no] || [];
+    const dias = stents.map(deviceDia).filter(isFinite), maxDia = dias.length ? Math.max.apply(null, dias) : 0;
+    // predilation: what is written, else the vessel's own balloons when it is ticked
+    const byDia = function (b) { return { b: b, d: deviceDia(b) }; };
+    if (has(x.pre)) t.pre = x.pre;
+    else if (has(x.predil) || device === "POBA") {
+      let cand = own.filter(function (b) { return !DEB_RE.test(b); }).map(byDia).filter(function (q) { return device === "POBA" || (isFinite(q.d) && (!maxDia || q.d < maxDia)); }).sort(function (a, b) { return (a.d || 99) - (b.d || 99); });
+      t.pre = (x.predil === "Sequential" || device === "POBA" ? cand : cand.slice(0, 1)).map(function (q) { return q.b; }).join(", ");
+      t.preDone = true;
+    }
+    if (has(t.pre)) { t.preDone = true; t.preAtm = "12"; t.preSec = "10"; }
+    if (device === "POBA") { t.poba = true; t.site = phrase; }
+    if (device === "DEB") { t.deb = true; t.site = phrase; t.debBalloon = wr(x.stent1) || own.filter(function (b) { return DEB_RE.test(b); })[0] || ""; }
+    if (device === "Stent") {
+      const two = stents.length > 1, pf = x.overlap === "Prox first";
+      const ord = two && !has(x.stent1) ? stents.slice().sort(function (a, b) { return (deviceDia(a) - deviceDia(b)) * (pf ? -1 : 1); }) : stents;
+      ord.forEach(function (s, i) {
+        const p = stentParts(s), st = blankStent(); st.size = p.size; st.name = p.name; st.atm = "12"; st.sec = "20";
+        st.site = two && i === 0 ? stepPhrase(x, pf ? "prox" : "distal") : phrase;
+        if (two && i) st.overlap = (pf ? "distal part of " : "proximal part of ") + lcFirst(t.stents[i - 1].site) + " stent";
+        t.stents.push(st);
+      });
+      if (!t.stents.length) { const st = blankStent(); st.site = phrase; t.stents.push(st); t.stentBlank = x.device === "Stent"; }
+    } else t.stents = [blankStent()];
+    // why and how the stent was held in place
+    const why = []; if ((x.why || []).indexOf("Movement") >= 0) why.push("the stent was moving with the cardiac cycle and breathing");
+    if ((x.why || []).indexOf("Ostial") >= 0) why.push("the lesion was ostial");
+    if (has(x.whyOther)) why.push(lcFirst(x.whyOther.replace(/\.$/, "")));
+    const pos = (x.position || []).map(function (w) { return w === "Szabo" ? "the Szabo technique" : "a floating wire"; }).join(" and ");
+    if (pos && why.length) t.posNote = ucFirst(why.join(" and ")) + ", so " + pos + " was used for stent positioning";
+    else if (pos) t.posNote = ucFirst(pos) + " was used for stent positioning";
+    else if (why.length) t.posNote = "During stent positioning: " + why.join("; ");
+    ["supPre", "supStent", "supPost"].forEach(function (k) { if ((x[k] || []).length) t[k] = ucFirst(list(x[k])); });
+    // postdilation
+    if (x.post !== "None" && (has(x.postBalloon) || has(x.post))) {
+      t.postDone = true;
+      t.post = wr(x.postBalloon) || (maxDia ? pickPodBalloon(P, maxDia, own) : "");
+      if (has(t.post)) { t.postAtm = "12"; t.postSec = "10"; }
+      if (x.post === "Differential") t.postNote = "Differential post dilation done";
+      if (x.post === "POT") t.postNote = "Proximal optimisation (POT) done";
+    }
+    if (has(x.residual)) { const n = String(x.residual).replace(/[^\d.\-]/g, ""); if (/^0+$/.test(n) || /nil|no/i.test(x.residual)) t.noResidual = true; else t.residual = n || x.residual; }
+    if (has(x.timi)) t.timi = x.timi;
+    if (last) { if (!has(t.residual)) t.noResidual = true; if (!has(t.timi)) t.timi = "III"; }   // blank: as before (Dr Yadav, 2 Jan 2027)
+    if (has(x.words)) t.note = x.words;
+    out.push(t);
+  });
+  if (!out.length) return false;
+  P.proc.targets = out;
+  deriveBifurcation(P);
+  // the POT of a bifurcation has a sentence of its own
+  P.proc.targets.forEach(function (t) { if (has(t.pot) && /POT/.test(t.postNote)) t.postNote = ""; });
+  deriveThrombus(P); deriveRota(P);
+  if (!has(P.proc.heparin)) P.proc.heparin = "7000";
+  if (!has(P.proc.act)) P.proc.act = "310";
+  return true;
+}
+/* the scanner's doubts about a column → the field that holds the value on the review screen */
+const STEP_FIELD = { vessel: "site", guide: "guide", wire: "wire", cross: "how", crossSupport: "how", direct: "direct", predil: "pre", pre: "pre", seg: "stents.0.site", over: "stents.0.site",
+  device: "stents.0.size", stent1: "stents.0.size", stent2: "stents.1.size", overlap: "stents.1.overlap", position: "posNote", why: "posNote", whyOther: "posNote",
+  supPre: "supPre", supStent: "supStent", supPost: "supPost", post: "post", postBalloon: "post", residual: "residual", timi: "timi", words: "note" };
+function stepsFlag(P, res) {
+  P.proc.stepSrc = {};
+  const add = [], put = function (x, k, raw) {
+    const ti = P.proc.targets.findIndex(function (t) { return String(t.lesion) === String(x.no); });
+    if (ti < 0 || !STEP_FIELD[k]) return;
+    let f = STEP_FIELD[k];
+    if (/^stents\.1/.test(f) && P.proc.targets[ti].stents.length < 2) f = "stents.0.size";
+    if (x.device === "DEB" && k === "stent1") f = "debBalloon";
+    const path = "proc.targets." + ti + "." + f;
+    P.proc.stepSrc[path] = { slot: x.sheet, raw: raw }; add.push(path);
+  };
+  (P.proc.steps || []).forEach(function (x) {
+    const r = (res || {})[x.sheet]; if (!r) return;
+    (Array.isArray(r.unsure) ? r.unsure : []).forEach(function (p) {
+      const m = /^steps\.(\d+)\.(\w+)/.exec(unsureNorm(p));
+      if (m && Number(m[1]) === x.at) put(x, m[2], "steps." + m[1] + "." + m[2]);
+    });
+    Object.keys(x).forEach(function (k) { if (isUnread(x[k])) put(x, k, "steps." + x.at + "." + k); });
+    if (!(x.vessel || []).length) put(x, "vessel", "steps." + x.at + ".vessel");
+  });
+  (P.proc.stepGuess || []).forEach(function (n) { const x = P.proc.steps.filter(function (y) { return y.no === n; })[0]; if (x) put(x, "stent1", "steps." + x.at + ".stent1"); });
+  if (add.length) P.unsure = unsureUnion(P.unsure, add);
+}
+/* the notes over the review screen: a page added twice, a lesion number missing, no utilization sheet */
+function stepsPanel(P) {
+  const pr = P.proc || {}, steps = pr.steps || [];
+  let h = "";
+  const word = function (k) { return k === "q3" ? "Page 3" : slotTitle(k).replace(/^PTCA /, "").split(" —")[0]; };
+  (pr.stepDup || []).forEach(function (d, i) {
+    const nos = "lesion" + (d.nos.length > 1 ? "s " : " ") + d.nos.join(" and ");
+    if (d.sure && !d.said) h += `<div class="warn amber"><b>The same page was added twice</b> \u2014 ${esc2(d.as || word(d.b))} carries the same lesions as ${esc2(word(d.a))}, so it was left out of the report.
+      <div class="btns"><button class="b" onclick="stepsSame(${i},false)">They are different lesions: add them as ${nos}</button></div></div>`;
+    else if (!d.sure && !d.said) h += `<div class="warn amber"><b>Is this the same page twice?</b> ${esc2(d.as || word(d.b))} has the same vessels and segments as ${esc2(word(d.a))}, but not the same ticks. Both are in the report now.
+      <div class="btns"><button class="b" onclick="stepsSame(${i},true)">Same page: take ${nos} out</button><button class="b" onclick="stepsSame(${i},false)">Different lesions: keep both</button></div></div>`;
+  });
+  if (steps.length) {
+    const nos = steps.map(function (x) { return Number(x.no); }), gaps = [];
+    for (let n = 1; n < Math.max.apply(null, nos); n++) if (nos.indexOf(n) < 0) gaps.push(n);
+    if (gaps.length) h += `<div class="warn amber"><b>Lesion ${gaps.join(" and ")} is missing</b> \u2014 a later lesion number is on the pages. Check that every Page 3 / 3A was added, or that the number was ticked right.</div>`;
+    const gs = steps.filter(function (x) { return x.noGuess; }).map(function (x) { return x.no; });
+    if (gs.length) h += `<div class="warn amber"><b>Lesion number not clear</b> on Page 3A \u2014 placed as lesion ${gs.join(" and ")}. Check the order.</div>`;
+    if (/^y/i.test(pr.utilAttached || "") && !S.res.qu && !S.imgs.qu && !utilAllBalloons(P).length) h += `<div class="warn amber"><b>No utilization sheet</b> \u2014 the form says one is attached, but it is not among the pages. Sizes and brands may be missing.</div>`;
+  }
+  return h;
+}
+
 /* ---------- bifurcation stenting ----------
    The proforma's "Bif techniques" and "Bifurcation vessels" ticks say a
    bifurcation was treated and how; the utilization grid says which wire and
@@ -5447,11 +5726,18 @@ function deriveBifurcation(P) {
   // (a main vessel first), else the only target
   var mains = ["LM", "LAD", "LCx", "RCA"];
   var mb = null, overSb = [];
+  /* 14.40: proforma v3.0 ticks the lesion the bifurcation was */
+  var byLesion = targets.some(function (t) { return has(t.lesion); });
+  if (byLesion) {
+    var bl = targets.filter(function (t) { return (T.bifLesion || []).map(String).indexOf(String(t.lesion)) >= 0; });
+    if (!bl.length) bl = targets;
+    mb = bl.filter(function (t) { return mbRow.indexOf(stepCol(t.site)) >= 0; })[0] || ((T.bifLesion || []).length ? bl[0] : null);
+  }
   // the MB row ticked on the proforma decides outright
   mbRow.forEach(function (v) {
     if (!mb) mb = targets.filter(function (t) { return String(t.site || "").toUpperCase() === v.toUpperCase(); })[0] || null;
   });
-  if (mbRow.length && !mb) {
+  if (mbRow.length && !mb && !(byLesion && targets.length === 1)) {
     // the MB named is not a target of its own (no box on page 3 and no stent
     // in its column): make it one so the narrative has somewhere to go
     var tNew = blankTarget(); tNew.site = mbRow[0]; tNew.guide = utilLookup(P, mbRow[0] === "LCx" ? "LCX" : mbRow[0], "guide"); tNew.wire = utilLookup(P, mbRow[0] === "LCx" ? "LCX" : mbRow[0], "wire");
@@ -5466,7 +5752,7 @@ function deriveBifurcation(P) {
     mb = targets.filter(function (t) { return String(t.site || "").toUpperCase() === o.mb.toUpperCase(); })[0] || null;
     if (mb) { overSb = o.sb; overPartner = bifVesselName((/ over (.+)$/.exec(tok) || [])[1] || ""); }
   });
-  if (mb && overPartner) {
+  if (mb && overPartner && !byLesion) {
     targets = targets.filter(function (t) {
       var covered = String(t.site || "").toUpperCase() === overPartner.toUpperCase() &&
         !(t.stents || []).some(function (s) { return has(s.size) || has(s.name); });
@@ -5504,12 +5790,13 @@ function deriveBifurcation(P) {
   // wires: the SB's own column, else the second wire written in the MB column
   var mbWires = splitDevices(mb.wire);
   var sbWire = sb ? stripReuse(String(utilCol(P, sb).wire || "").trim()) : "";
+  if (!sbWire && byLesion && sb) sbWire = (targets.filter(function (t) { return t !== mb && stepCol(t.site) === sb && has(t.wire); })[0] || {}).wire || "";
   if (!sbWire && mbWires.length > 1) { sbWire = mbWires[1]; mb.wire = mbWires[0]; }
   mb.sbWire = sbWire;
   // predilation: the SB column's balloon, else the smaller of the PrD balloons
   var strategy = String(T.strategy || "");
   var wantPrD = !strategy || /PrD/i.test(strategy) || has(T.predilation);
-  if (wantPrD) {
+  if (wantPrD && !mb.direct) {
     var sbBalls = sb ? utilBalloonsOf(P, sb) : [];
     var pre = splitDevices(mb.pre).map(function (b) { return { b: b, d: deviceDia(b) }; }).sort(function (a, b) { return a.d - b.d; });
     if (sbBalls.length) {
@@ -5541,9 +5828,17 @@ function deriveBifurcation(P) {
   // this one, so the stent is not printed twice
   if ((twoStent.length || switched) && sb) {
     var sbStents = utilStentsOf(P, sb);
+    if (byLesion) {
+      // the side branch has a column of its own: its stent is the SB stent, and it is not printed twice
+      var sbT = targets.filter(function (t) { return t !== mb && stepCol(t.site) === sb; })[0];
+      var own = sbT && (sbT.stents || []).filter(function (x) { return has(x.size) || has(x.name); })[0];
+      if (own) { sbStents = [j([own.size, own.name], " ")]; if (has(sbT.pre) && !has(mb.sbPre)) { mb.sbPre = sbT.pre; mb.sbPreAtm = "12"; mb.sbPreSec = "10"; } }
+      targets = targets.filter(function (t) { return t !== sbT || !own; });
+    }
     if (sbStents.length) { mb.sbStent = sbStents[0]; mb.sbStentAtm = "12"; mb.sbStentSec = "20"; }
-    P.proc.targets = targets.filter(function (t) { return t === mb || String(t.site || "").trim().toUpperCase() !== sb.toUpperCase(); });
-    if (!targets.some(function (t) { return t !== mb && String(t.site || "").trim().toUpperCase() === sb.toUpperCase(); })) P.proc.targets = targets;
+    if (byLesion) P.proc.targets = targets;
+    else P.proc.targets = targets.filter(function (t) { return t === mb || String(t.site || "").trim().toUpperCase() !== sb.toUpperCase(); });
+    if (!byLesion && !targets.some(function (t) { return t !== mb && String(t.site || "").trim().toUpperCase() === sb.toUpperCase(); })) P.proc.targets = targets;
     var sbBall = (sb ? utilBalloonsOf(P, sb) : []).map(function (b) { return { b: b, d: deviceDia(b) }; }).sort(function (a, b) { return b.d - a.d; })[0];
     if (sbBall && has(mb.post)) { mb.fkb = mb.post.trim() + " + " + sbBall.b; mb.fkbAtm = "12"; mb.fkbSec = "10"; }
   }
@@ -5921,7 +6216,7 @@ function ptcaProcTitle(P) {
   const vs = ptcaToVessels(P);
   const tgt = vs.length ? vs.join("+")
     : (P.proc.to || []).length ? P.proc.to.join("+") : ptcaTargetText(P);
-  const withStent = stentDeployed(P).length > 0;
+  const withStent = stentDeployed(P).length > 0 || (P.proc.targets || []).some(stentMissing);
   const pv = pobaVessels(P), dv = debVessels(P);   // 13.62
   const extra = [dv.length ? "DEB to " + dv.join("+") : "", pv.length ? "POBA to " + pv.join("+") : ""].filter(Boolean).join(" and ");
   if (!has(tgt) && extra) return "PTCA (" + extra + ")";
@@ -5955,6 +6250,7 @@ function hardwareLines(P) {
   }, []));
   if (balloons.length) out.push(balloons.join(", ") + " dilation balloon");
   const stents = uniqList(stentDeployed(P).map(function (s) { return j([s.size, s.name], " "); }));
+  if (T.some(stentMissing)) stents.push(UNREAD);
   if (stents.length) out.push(stents.join(", ") + " Balloon mounted stent systems");
   /* adjunct hardware, from the utilization sheet and the calcium/thrombus boxes */
   const u0 = P.util || {}, cal = (P.tech || {}).calcium || {};
@@ -6012,7 +6308,14 @@ function ptcaNarrativeParas(P) {
     " with " + (has(pr.sheath) ? String(pr.sheath).replace(/f$/i, "").trim() : "6") + "F sheath." +
     (has(pr.heparin) ? " Inj Heparin " + String(pr.heparin).replace(/u$/i, "").trim() + " U given intra-arterially." : ""));
   const sepOrigin = ptcaSeparateOrigin(P), doneCann = {};
-  (pr.targets || []).filter(targetHasContent).forEach(function (t, ti) {
+  const shown = (pr.targets || []).filter(targetHasContent);
+  const numbered = shown.length > 1 && shown.some(function (t) { return has(t.lesion); });   // 14.40: in the order treated
+  /* 14.40: thrombus / calcium work prints with the lesion ticked for it, else with the first */
+  const adjFor = function (t, ti, list) {
+    const L = (list || []).map(String).filter(function (n) { return shown.some(function (x) { return String(x.lesion) === n; }); });
+    return L.length ? L.indexOf(String(t.lesion)) >= 0 : ti === 0;
+  };
+  shown.forEach(function (t, ti) {
     let s = "";
     if (has(t.guide)) {
       // a later vessel through the same guide in the same cannulated artery needs no second cannulation
@@ -6026,14 +6329,16 @@ function ptcaNarrativeParas(P) {
     const wireOf = function (w) { w = String(w || "").trim(); return /^0\.0\d/.test(w) ? w : "0.014 " + w; };
     if (has(t.wire)) {
       s += " " + wireOf(t.wire) + " guide wire used to cross the lesion in " +
-        (has(t.site) ? t.site.trim() : "the target vessel") + ".";
-    }
+        (has(t.site) ? t.site.trim() : "the target vessel") + (has(t.how) ? " " + t.how.trim() : "") + ".";
+    } else if (has(t.how)) s += " The lesion in the " + (has(t.site) ? t.site.trim() : "target vessel") + " was crossed " + t.how.trim() + ".";
     if (bif) {
       if (has(t.sbWire)) s += " " + wireOf(t.sbWire) + " guide wire placed in the " + (sbName || "side branch") + " to protect it.";
       else if (has(t.sb)) s += " A second guide wire placed in the " + sbName + " to protect it.";
     }
-    if (ti === 0) {
-      const asp = thrombusAspirationText(P), dot = thrombusDotterText(P), rt = rotaText(P), el = elcaText(P), ct = cuttingText(P);
+    const calHere = adjFor(t, ti, (P.tech || {}).calciumLesion), thrHere = adjFor(t, ti, (P.tech || {}).thrombusLesion);
+    if (calHere || thrHere) {
+      const asp = thrHere ? thrombusAspirationText(P) : "", dot = thrHere ? thrombusDotterText(P) : "",
+        rt = calHere ? rotaText(P) : "", el = calHere ? elcaText(P) : "", ct = calHere ? cuttingText(P) : "";
       if (asp) s += " " + asp;
       if (dot) s += " " + dot;
       if (rt) s += " " + rt;
@@ -6042,7 +6347,8 @@ function ptcaNarrativeParas(P) {
     }
     /* 13.62: IVL comes after predilation; the OPN balloon prints as a
        predilation or a postdilation, by its box on the proforma */
-    const iv = ti === 0 ? ivlText(P) : "", opPre = ti === 0 ? opnText(P, "pre") : "", opPost = ti === 0 ? opnText(P, "post") : "";
+    const iv = calHere ? ivlText(P) : "", opPre = calHere ? opnText(P, "pre") : "", opPost = calHere ? opnText(P, "post") : "";
+    if (has(t.supPre)) s += " " + ucFirst(t.supPre.trim()) + " used for balloon delivery.";
     if (bif && has(t.sbPre) && !dkCrush) {
       s += " The " + (sbName || "side branch") + " was predilated with " + t.sbPre.trim() + " at " +
         (has(t.sbPreAtm) ? t.sbPreAtm : "—") + " atm for " + (has(t.sbPreSec) ? t.sbPreSec : "—") + " secs.";
@@ -6062,6 +6368,7 @@ function ptcaNarrativeParas(P) {
       s += " The lesion was predilated with " + b + " at " +
         (has(t.preAtm) ? t.preAtm : "—") + " atm for " + (has(t.preSec) ? t.preSec : "—") + " secs.";
     });
+    if (t.preDone && !has(t.pre) && !t.poba && !dkCrush) s += " The lesion was predilated.";
     if (opPre) s += " " + opPre;
     if (iv) s += " " + iv;
     // 13.62: drug-eluting balloon angioplasty, no stent
@@ -6074,21 +6381,29 @@ function ptcaNarrativeParas(P) {
       if (has(t.bifConverted)) s += " In view of " + (has(t.bifReason) ? t.bifReason.trim() : "side-branch compromise") + ", the provisional strategy was converted to a DK crush technique.";
       s += " " + dkCrushText(t, sbName || "side branch");
     }
+    if (has(t.supStent)) s += " " + ucFirst(t.supStent.trim()) + " used for stent delivery.";
+    if (has(t.posNote)) s += " " + t.posNote.trim().replace(/\.?$/, ".");
+    // Stent ticked, but no stent written or on the utilization sheet: a red blank, never silence
+    if (stentMissing(t)) s += " " + UNREAD + " balloon mounted stent system deployed" + (t.direct ? " directly, without predilation," : "") + " across the lesion in " +
+      (has((t.stents[0] || {}).site) ? t.stents[0].site.trim() : has(t.site) ? t.site.trim() : "the target segment") + ".";
     (t.stents || []).forEach(function (st, si) {
       if (dkCrush) return;
       if (!has(st.size) && !has(st.name)) return;
-      s += " " + j([st.size, st.name], " ") + " balloon mounted stent system deployed across the lesion in " +
+      s += " " + j([st.size, st.name], " ") + " balloon mounted stent system deployed" + (t.direct && si === 0 ? " directly, without predilation," : "") + " across the lesion in " +
         (has(st.site) ? st.site.trim() : has(t.site) ? t.site.trim() : "the target segment") +
         (bif && si === 0 ? " across the bifurcation" + (has(t.sbWire) || has(t.sb) ? ", jailing the " + (sbName || "side branch") + " wire" : "") : "") +
         (has(st.overlap) ? " overlapped with " + st.overlap.trim() : "") +
         " at " + (has(st.atm) ? st.atm : "—") + " atm for " + (has(st.sec) ? st.sec : "—") + " secs.";
       if (has(st.post)) s += " The stent was postdilated with " + st.post.trim() + " at 12 atm for 10 secs.";
     });
+    if (has(t.supPost)) s += " " + ucFirst(t.supPost.trim()) + " used for the postdilation balloon.";
+    if (t.postDone && !has(t.post) && !dkCrush && !(t.stents || []).some(function (st) { return has(st.post); })) s += t.deb || t.poba ? " The lesion was postdilated." : " The stent was postdilated.";
     if (has(t.post) && !dkCrush) {
       const many = (t.stents || []).filter(function (st) { return has(st.size) || has(st.name); }).length > 1;
       s += " The stent" + (many ? "s were" : " was") + " postdilated with " + t.post.trim() + " at " +
         (has(t.postAtm) ? t.postAtm : "—") + " atm for " + (has(t.postSec) ? t.postSec : "—") + " secs.";
     }
+    if (has(t.postNote)) s += " " + t.postNote.trim().replace(/\.?$/, ".");
     if (opPost) s += " " + opPost;
     if (has(t.debSite) && !t.deb) s += " Drug eluting balloon (DEB) angioplasty was also done to the " + lcFirst(t.debSite.trim()) + " lesion" + (has(t.debBalloon) ? " with " + t.debBalloon.trim() : "") + ", without a stent.";
     if (has(t.pobaSite) && !t.poba) s += " Plain balloon angioplasty (POBA) was also done to the " + lcFirst(t.pobaSite.trim()) + " lesion, without a stent.";
@@ -6120,8 +6435,9 @@ function ptcaNarrativeParas(P) {
       if (has(t.timi)) s += " TIMI " + String(t.timi).replace(/^timi\s*/i, "").trim() + " flow noted.";
     }
     if (has(t.note)) s += " " + t.note.trim().replace(/\.?$/, ".");
-    if (s.trim()) paras.push(s.trim());
+    if (s.trim()) paras.push((numbered ? (ti + 1) + ". " + (has(t.site) ? t.site.trim() + ": " : "") : "") + s.trim());
   });
+  if (has(pr.freeText)) paras.push(pr.freeText.trim().replace(/\.?$/, "."));
   const tp = techniqueSentences(P);
   if (tp) paras.push(tp);
   let tail = has(pr.complications)
@@ -6367,7 +6683,7 @@ function ptcaDocumentXml(P) {
      LIMA/RIMA grafts and the renal arteries */
   const cagRows = [["Lt. Main Coronary artery", P.cagr.lm], ["Left anterior descending artery", P.cagr.lad],
     ["Left circumflex artery", P.cagr.lcx], ["Right coronary artery", P.cagr.rca],
-    ["Rentrop collaterals", P.cagr.rentrop], ["Impression", P.cagr.impression]];
+    ["Rentrop collaterals", P.cagr.rentrop], ["Impression", P.cagr.impression], ["At the time of PTCA", P.cagr.note]];
   if (cagRows.some(function (r) { return has(r[1]); })) {
     body.push(xp([xrun("Coronary angiography", { size: 22, font: BOOK, bold: true }),
       S_("  : " + (has(P.cagDate) ? "(" + P.cagDate + ")" : ""))], { after: 60, before: 100 }));
@@ -6406,7 +6722,7 @@ function ptcaDocumentXml(P) {
 
   body.push(xp(xrun("Hardware used:", { bold: true, size: 22, font: BOOK }), { after: 20, before: 80 }));
   hardwareLines(P).forEach(function (t, i) {
-    body.push(xp(S_((i + 1) + ". " + t), { after: 0, indent: 300 }));
+    body.push(xp(SU_((i + 1) + ". " + t), { after: 0, indent: 300 }));
   });
 
   body.push(xp(xrun("Procedure:", { bold: true, size: 22, font: BOOK }), { after: 40, before: 60 }));
@@ -6660,6 +6976,7 @@ function normalizePtcaResult(d) {
   ptcaFlagPaths(d);
   if (d.blood && typeof d.blood === "object") normalizeTgLdl({ blood: d.blood });
   if (d.blood2 && typeof d.blood2 === "object") normalizeTgLdl({ blood: d.blood2 });
+  if (d.steps != null) d.steps = (Array.isArray(d.steps) ? d.steps : [d.steps]).map(stepNormal).filter(Boolean);   // 14.40
   if (d.proc && typeof d.proc === "object") {
     if (Array.isArray(d.proc.targets)) d.proc.targets = d.proc.targets.map(fillTarget);
     if (Array.isArray(d.proc.performedBy)) d.proc.performedBy = d.proc.performedBy.map(matchOperator);
@@ -7347,7 +7664,7 @@ function editBanner() {
 
 /* ============================ prompts ============================ */
 /* 13.62: the corner markers printed from CAG proforma v2.8 / PTCA v2.7 on; 13.78: two edge markers from CAG v2.9 / PTCA v2.8 on */
-const MARKER_NOTE = `PRINTED MARKERS: newer printings carry a small black-and-white square pattern in each of the four page corners, and the newest (CAG v2.9, PTCA v2.8) two more along the page edges (one at the top or left edge, one halfway down the right edge). They are alignment marks for software, never data — not ticks, not handwriting, not part of any field. Ignore them.
+const MARKER_NOTE = `PRINTED MARKERS: newer printings carry a small black-and-white square pattern in each of the four page corners, and some (CAG v2.9, PTCA v2.8) two more along the page edges (one at the top or left edge, one halfway down the right edge). They are alignment marks for software, never data — not ticks, not handwriting, not part of any field. Ignore them.
 
 `;
 const UNSURE_RULE = `
@@ -7667,6 +7984,32 @@ ECHOCARDIOGRAM
 Shape:
 {"exam":{"pulse":"","bp":"","cvs":"","rs":"","peripheralPulses":"yes|no","allensTest":"+|-"},"blood":{"date":"","hb":"","tlc":"","platelets":"","tc":"","tg":"","ldl":"","rbsFbs":"","bun":"","srCreat":"","srNaK":"","hiv":"","hbsag":"","hcv":"","blGroup":""},"blood2":{"date":"","hb":"","tlc":"","platelets":"","tc":"","tg":"","ldl":"","rbsFbs":"","bun":"","srCreat":"","srNaK":"","hiv":"","hbsag":"","hcv":"","blGroup":""},"ecg":{"hr":"","rhythm":["NSR"],"normal":true,"stElev":true,"stElevLeads":"","qWaves":true,"qWavesLeads":"","tInv":true,"tInvLeads":"","stDep":true,"stDepLeads":"","note":""},"cst":"+|-","echo":{"la":"","aorta":"","pasp":"","ivsdd":"","pwdd":"","raRv":"","lvidd":"","lvids":"","lvef":"","ddGrade":"","avpg":""},"valves":{"mr":"Mild|Moderate|Severe","ms":"Mild|Moderate|Severe","mva":"","as":"Mild|Moderate|Severe","ar":"Mild|Moderate|Severe","tr":"Mild|Moderate|Severe"},"rwma":{"no":true,"aAlAs":true,"iIlIs":true,"glvh":true,"apical":true},"doppler":""}`;
 
+const PROMPT_STEPS = `THE LESION COLUMNS — the large table "Steps, lesion by lesion" has a grey first column with the row names and TWO value columns, one per lesion, side by side. Return "steps": one object per column that carries any ink, left column first. Everything in the left column belongs to the first object and everything in the right column to the second: never move a tick or a word across the middle line. Omit an empty column, and every key that is blank.
+- "no": the lesion number. Columns headed "1st lesion treated" / "2nd lesion treated" are "1" and "2". Columns headed "Lesion number ☐ 3 ☐ 5" / "☐ 4 ☐ 6": the ticked number; omit it when neither box is ticked.
+- Vessel row → "vessel" (array): LM, LAD, LCx, RCA, D1, D2, OM1, OM2, Ramus, PDA, PLV.
+- Segment row → "seg" (array): Ostial, Proximal, Mid, Distal; its second line "Across into" → "over" (array): LAD, LCx, Diag, OM. A box after "Across into" is never a Vessel tick.
+- Crossing the lesion: the "Guide" blank → "guide", the "Wire" blank → "wire" (verbatim); Simple / Parallel / Reverse loop / IVUS guided / Balloon blocking → "cross" (array); after the word Support, Balloon / Microcatheter / Grenadoplasty / Carlino / HDR / STAR → "crossSupport" (array).
+- Predilation: "Not done (direct stenting)" → "direct": true; "Predilated" → "predil": "Simple"; "Sequential balloons" → "predil": "Sequential"; the "Balloon(s)" blank → "pre".
+- Treatment: Stent / DEB / POBA only → "device" exactly "Stent", "DEB" or "POBA"; "Stent 1 / DEB" blank → "stent1"; "Stent 2" blank → "stent2" (size and brand, verbatim, e.g. "3.0x33 Ultimaster"); Overlap "Distal first" / "Prox first" → "overlap".
+- Stent positioning: Floating wire / Szabo → "position" (array); after Why: "Stent moving with heartbeat / breathing" → "Movement" and "Ostial lesion" → "Ostial" in "why" (array); the "Other" blank → "whyOther".
+- Support: a small grid, rows Buddy wire / Deep engagement / Balloon anchor / Guide extension, columns Pre / Stent / Post. A tick under Pre adds the row's name to "supPre", under Stent to "supStent", under Post to "supPost" (arrays).
+- Postdilation: Not done → "post": "None"; Simple / Differential / POT → "post" with that word; the "Balloon(s)" blank → "postBalloon".
+- Result: "Residual stenosis ____ %" → "residual" (digits); "TIMI" → "timi" ("0", "I", "II" or "III").
+- In words: all the handwriting in that column's last row → "words", lines joined with a space, exactly as written.
+In "unsure" these fields are written "steps[0].vessel", "steps[1].stent1" and so on.`;
+const SHAPE_STEPS = `"steps":[{"no":"1","vessel":["LAD"],"seg":["Proximal","Mid"],"over":["Diag"],"guide":"","wire":"","cross":["Simple"],"crossSupport":["Balloon"],"direct":true,"predil":"Simple|Sequential","pre":"","device":"Stent|DEB|POBA","stent1":"","stent2":"","overlap":"Distal first|Prox first","position":["Floating wire"],"why":["Movement","Ostial"],"whyOther":"","supPre":["Buddy wire"],"supStent":[""],"supPost":[""],"post":"None|Simple|Differential|POT","postBalloon":"","residual":"","timi":"","words":""}]`;
+/* 14.40: proforma v3.0's loose page 3A (lesions 3-6), or a page 3 used again for more lesions */
+const PROMPT_Q3X = `You are reading a photograph of an EXTRA lesion page of the PTCA & STENTING PROFORMA, Department of Cardiology, LTMG Hospital, Sion, Mumbai. Its printed footer reads "PTCA — Page 3A of 4" (or "PTCA — Page 3 of 4" when an ordinary third page was used again for more lesions).
+
+${P_COMMON}
+
+Return "printedAs": "3A" when the footer says 3A or the columns are headed "Lesion number", else "3". The handwritten "PTCA / Cath No." at the top → "hdrPtcaNo" (omit when blank). Read nothing else above the table.
+
+${PROMPT_STEPS}
+
+Shape:
+{"layout":"lesions","printedAs":"3A|3","hdrPtcaNo":"",${SHAPE_STEPS}}`;
+
 const PROMPT_Q3 = `You are reading a photograph of the THIRD page of the PTCA & STENTING PROFORMA, Department of Cardiology, LTMG Hospital, Sion, Mumbai — the CAG reference, the procedure header and the first technique checklists. The printed footer reads "PTCA — Page 3 of 4".
 
 ${P_COMMON}
@@ -7681,10 +8024,17 @@ PROCEDURE HEADER
 - The ruled blanks AK (proc.akNo), Fluoro time (proc.fluoroTime), Heparin (proc.heparin, digits), ACT (proc.act, digits).
 - Performed by: two "Dr" ruled lines into proc.performedBy (array of up to 2 names); Technician into proc.technician.
 
-TWO PRINTINGS OF THIS PAGE — look at the layout first and return "layout":
+THREE PRINTINGS OF THIS PAGE — look at the layout first and return "layout":
 - "lines" (v2.6 and older): the checklists below the procedure header are lines of boxes in running text ("Wiring technique: ☐ Simple ☐ Parallel …", "Support (For Pre balloon): …").
 - "tables" (v2.7, with small black-and-white squares in the page corners): the same checklists are bordered tables — a "Strategy" table, a "PTCA to" GRID and a "DEB to" GRID (rows LM / LAD / LCx / RCA, columns Ostial / Proximal / Mid / Distal / Branch-over), then one handwritten line "POBA to : ____". (Its "Wiring" and "Balloon & stent" tables are on page 4.)
-Both printings fill the SAME fields below; read whichever this page is.
+- "lesions" (v3.0): one large table "Steps, lesion by lesion, in the order they were treated" with two columns headed "1st lesion treated" and "2nd lesion treated".
+The "lines" and "tables" printings fill the SAME fields below. The "lesions" printing has NONE of the fields from STRATEGY to BALLOON & STENT: for it return only the page header, the procedure header and the following, and no "tech", no proc.to, no proc.deb, no proc.pobaText.
+
+"lesions" PRINTING ONLY
+- In place of the four CAG lines there is one line, "CAG findings (fill in from the registry; write only what differs)": its handwriting → cagr.note, verbatim.
+- "Utilization sheet attached ? Yes / No" → proc.utilAttached "yes" or "no".
+${PROMPT_STEPS}
+"steps" is returned for the "lesions" printing only.
 
 STRATEGY
 - lines: four boxes on one line: "Predilate(PrD) → Stent → Postdilate(PoD)", "Stenting → PoD", "Direct stenting", "PrD → Stent". tables: the "Sequence" row of the Strategy table, the same four boxes ("PrD → Stent → PoD" …).
@@ -7718,7 +8068,7 @@ BALLOON & STENT — per step: its technique and the support used at that step.
 - tables printing: the "Balloon & stent" grid is at the top of PAGE 4, not on this page — return none of these fields from this page.
 
 Shape:
-{"layout":"lines|tables","cagr":{"lm":"","lad":"","lcx":"","rca":""},"proc":{"side":"Right|Left","route":"Femoral|Radial","sheath":"","akNo":"","fluoroTime":"","heparin":"","act":"","performedBy":["",""],"technician":"","to":["Prox LAD","Mid LAD"],"deb":["D1"],"pobaText":"mid LCx"},"tech":{"strategy":"PrD-Stent-PoD","overlap":{"count":"","order":"Distal first|Prox first","vessels":["LAD"]},"wiring":["Simple"],"wireSupport":[""],"wireSupportNote":"","preSupport":[""],"predilation":"Simple|Sequential","predilationNote":"","stentSupport":[""],"stentSupportNote":"","stentPosition":[""],"postSupport":[""],"postDilation":"Simple|Differential|POT","postDilationNote":""}}`;
+{"layout":"lines|tables|lesions",${SHAPE_STEPS},"cagr":{"lm":"","lad":"","lcx":"","rca":"","note":""},"proc":{"side":"Right|Left","route":"Femoral|Radial","sheath":"","akNo":"","fluoroTime":"","heparin":"","act":"","performedBy":["",""],"technician":"","utilAttached":"yes|no","to":["Prox LAD","Mid LAD"],"deb":["D1"],"pobaText":"mid LCx"},"tech":{"strategy":"PrD-Stent-PoD","overlap":{"count":"","order":"Distal first|Prox first","vessels":["LAD"]},"wiring":["Simple"],"wireSupport":[""],"wireSupportNote":"","preSupport":[""],"predilation":"Simple|Sequential","predilationNote":"","stentSupport":[""],"stentSupportNote":"","stentPosition":[""],"postSupport":[""],"postDilation":"Simple|Differential|POT","postDilationNote":""}}`;
 
 const PROMPT_Q4 = `You are reading a photograph of the FOURTH page of the PTCA & STENTING PROFORMA, Department of Cardiology, LTMG Hospital, Sion, Mumbai — bifurcation, thrombus and calcium management, complications and recommendations. The printed footer reads "PTCA — Page 4 of 4".
 
@@ -7726,10 +8076,11 @@ ${P_COMMON}
 
 PAGE HEADER — the top of this page may carry the patient's name and a handwritten "PTCA / Cath No." line. Return that number exactly as written as "hdrPtcaNo" (e.g. "2356/AP-657"); omit it when blank. It is used only to cross-check the front page.
 
-TWO PRINTINGS OF THIS PAGE — look at the layout first and return "layout":
+THREE PRINTINGS OF THIS PAGE — look at the layout first and return "layout":
 - "lines" (v2.6 and older): "Bif techniques:", "Bifurcation vessels:", "Thrombus Mx:", "Calcium Mx:" are lines of boxes in running text.
 - "tables" (v2.7, with small black-and-white squares in the page corners): bordered tables headed "Bifurcation", "Thrombus management" and "Calcium management", each row labelled in a grey first column.
-Both printings fill the SAME fields; report each marked box under tech, spelling the option exactly as listed; omit anything unmarked.
+- "lesions" (v3.0): the same three tables, but beside each of the headings "Bifurcation", "Thrombus management" and "Calcium management" stands "for lesion ☐ 1 ☐ 2 ☐ 3 ☐ 4 ☐ 5 ☐ 6", and there are NO Wiring and NO Balloon & stent tables. Read its tables as the "tables" printing. Also return the ticked lesion numbers: tech.bifLesion, tech.thrombusLesion, tech.calciumLesion (arrays of strings, e.g. ["1"]), and the handwriting on the lines under "Anything that has no box" → proc.freeText, exactly as written, lines joined with a space.
+All printings fill the SAME fields; report each marked box under tech, spelling the option exactly as listed; omit anything unmarked.
 
 WIRING (tables printing only — on the lines printing it is on page 3, not here): the "Wiring" table at the TOP of this page — its "Technique" row: Simple / Parallel / Reverse loop / IVUS guided / Balloon blocking → tech.wiring (array); its "Support" row: Balloon support / Microcatheter support / Grenadoplasty / Carlino / HDR / STAR → tech.wireSupport (array; spell it "Grenedoplasty").
 
@@ -7762,7 +8113,7 @@ RULED LINES
 - "Recommendations (in addition to standard)" line → recommendationsExtra.
 
 Shape:
-{"layout":"lines|tables","tech":{"wiring":["Simple"],"wireSupport":[""],"bifTechniques":["Provisional","TAP"],"bifSwitched":true,"bifMb":["LAD"],"bifSb":["Diagonal"],"bifVessels":["LAD","Diagonal"],"bifRecross1":"","bifRecross2":"","bifPot1":true,"bifPot2":true,"thrombusMx":["Aspiration"],"thrombus":{"runs":"3","timi":"III","failed":false},"calcium":{"cutting":true,"cuttingName":"2.5*10 Wolverine","dissection":false,"rota":true,"rotaName":"1.5","rpm":"160000","runs":"3","polish":true,"elca":true,"elcaContrast":false,"elcaRuns":"4","ivl":true,"ivlName":"3.0*12 Shockwave C2","ivlPulses":"80","opn":true,"opnName":"3.0*10","opnAtm":"30","opnStage":"post"},"predilation":"Simple","preSupport":[""],"stentPosition":[""],"stentSupport":[""],"stentSupportNote":"","postDilation":"POT","postSupport":[""]},"proc":{"complications":"","otherHardware":""},"recommendationsExtra":""}`;
+{"layout":"lines|tables|lesions","tech":{"bifLesion":["1"],"thrombusLesion":["1"],"calciumLesion":["1"],"wiring":["Simple"],"wireSupport":[""],"bifTechniques":["Provisional","TAP"],"bifSwitched":true,"bifMb":["LAD"],"bifSb":["Diagonal"],"bifVessels":["LAD","Diagonal"],"bifRecross1":"","bifRecross2":"","bifPot1":true,"bifPot2":true,"thrombusMx":["Aspiration"],"thrombus":{"runs":"3","timi":"III","failed":false},"calcium":{"cutting":true,"cuttingName":"2.5*10 Wolverine","dissection":false,"rota":true,"rotaName":"1.5","rpm":"160000","runs":"3","polish":true,"elca":true,"elcaContrast":false,"elcaRuns":"4","ivl":true,"ivlName":"3.0*12 Shockwave C2","ivlPulses":"80","opn":true,"opnName":"3.0*10","opnAtm":"30","opnStage":"post"},"predilation":"Simple","preSupport":[""],"stentPosition":[""],"stentSupport":[""],"stentSupportNote":"","postDilation":"POT","postSupport":[""]},"proc":{"freeText":"","complications":"","otherHardware":""},"recommendationsExtra":""}`;
 
 const PROMPT_U = `You are reading a photograph of the PTCA UTILIZATION REPORT of the Department of Cardiology, LTMG Hospital, Sion, Mumbai — the one-page grid the cath-lab technician fills with the hardware used, stapled to the front of the PTCA report. It has no page-number footer. Everything on it is handwritten into printed table cells.
 
@@ -7841,6 +8192,11 @@ const PSLOTS = [
   { slot: "qd", title: "Diagram stent sheet",
     hint: "Heart drawing with the stent marked, its sticker, name, Cath No. and date — cross-checked against the other sheets; optional",
     prompt: MARKER_NOTE + PROMPT_QD, diagram: true },
+  // 14.40: proforma v3.0's loose page 3A, once for lesions 3-4 and again for 5-6; optional
+  { slot: "q3b", name: "Page 3A", title: "PTCA Page 3A — More lesions",
+    hint: "Lesions 3 and 4, only when more than 2 lesions were treated; optional", prompt: MARKER_NOTE + PROMPT_Q3X, extra: true },
+  { slot: "q3c", name: "Page 3A (second copy)", title: "PTCA Page 3A, second copy — More lesions",
+    hint: "Lesions 5 and 6; optional", prompt: MARKER_NOTE + PROMPT_Q3X, extra: true },
 ];
 
 /* The sheets, sorter prompt and case shape the capture screen is working
@@ -8007,8 +8363,8 @@ function unsureLabel(p) {
    colour by kind: Pro purple, Flash teal, Flash-Lite amber (lighter and less
    accurate on handwriting), anything else grey */
 const READBY_SHEET = { p1: "1", a1: "2", a2: "3", a3: "4", d1: "diagram", d: "diagram",
-  q1: "1", q2: "2", q3: "3", q4: "4", qu: "utilization", qd: "diagram stent sheet" };
-const READBY_ORDER = ["p1", "a1", "a2", "a3", "d1", "d", "q1", "q2", "q3", "q4", "qu", "qd"];
+  q1: "1", q2: "2", q3: "3", q4: "4", qu: "utilization", qd: "diagram stent sheet", q3b: "3A", q3c: "3A second copy" };
+const READBY_ORDER = ["p1", "a1", "a2", "a3", "d1", "d", "q1", "q2", "q3", "q3b", "q3c", "q4", "qu", "qd"];
 function readByColour(model) { const t = mcTier(model); return t === "high" ? "#6d28d9" : t === "mid" ? "#0f766e" : t === "low" ? "#b45309" : "#5f6470"; }
 function readByShort(model) { return String(mcLabel(model) || model || "?").replace(/^Gemini\s+/, ""); }
 function readByOfSession() {
@@ -8870,28 +9226,32 @@ const SORT_PROMPT_PTCA = `This is ONE photograph (or scanned page) that should b
 
 Judge this image entirely on its own. Pages arrive in any order, the same sheet is sometimes photographed twice, and a sheet may be missing — never assume a full set.
 
-FIRST, THE PRINTED PAGE NUMBER. Every PROFORMA page has a footer printed in small type, centred at the BOTTOM, reading "PTCA — Page 1 of 4" … "PTCA — Page 4 of 4". Find it and report N as "printedPage". It is printed, not handwritten — never take a number from handwriting, a box or a field. The photo may be sideways or upside down, so the bottom of the page may be at any edge of the image. If the line is missing, cut off, folded under, covered or too blurred to read with certainty, report 0 — never guess it. The UTILIZATION REPORT and the DIAGRAM SHEET have NO such footer: report printedPage 0 for them (a newer diagram printing may carry "Coronary Diagram — Page 5 of 5" — that is not a PTCA footer: printedPage 0, sheet 6).
+FIRST, THE PRINTED PAGE NUMBER. Every PROFORMA page has a footer printed in small type, centred at the BOTTOM, reading "PTCA — Page 1 of 4" … "PTCA — Page 4 of 4". Find it and report N as "printedPage". One loose extra page reads "PTCA — Page 3A of 4": report 7 for it, never 3 — look for the letter A after the 3. It is printed, not handwritten — never take a number from handwriting, a box or a field. The photo may be sideways or upside down, so the bottom of the page may be at any edge of the image. If the line is missing, cut off, folded under, covered or too blurred to read with certainty, report 0 — never guess it. The UTILIZATION REPORT and the DIAGRAM SHEET have NO such footer: report printedPage 0 for them (a newer diagram printing may carry "Coronary Diagram — Page 5 of 5" — that is not a PTCA footer: printedPage 0, sheet 6).
 
 SEPARATELY, THE HEADINGS. Also say which sheet the page's PRINTED section headings and layout show, on their own, as if there were no page number. Ignore all handwriting.
 
 SHEET 1 — proforma front page: hospital letterhead and the title PTCA & STENTING PROFORMA; a narrow left-margin column with Approval ₹, NC, Self, Pink slip, RG (+ / Aw / App) and sign-off boxes; boxed PTCA / Cath No., CAG No., Date and IPD/OPD No.; Clinical Diagnosis boxes; CAG s/o; PTCA to; Past History; CAD Risk; Procedural Risk; a small bordered strip at the foot with LVIDd, LVIDs, EF %, Sr. Creatinine, K+.
 SHEET 2 — investigations: Examination (Pulse, BP, Allen's Test); the Blood Investigations table with At CAG and Repeat columns and a Date row on top; ECG with rhythm boxes; the echocardiogram value grid and the valve grid (MR, MS, MVA, AS, AR, TR against Mild / Moderate / Severe); RWMA; 2D Echo & Doppler lines.
-SHEET 3 — procedure & technique: CAG Reference lines (LMCA, LAD, LCX, RCA); Access; AK, Fluoro time, Heparin, ACT; Performed by; Technician; the strategy boxes Predilate(PrD) → Stent → Postdilate(PoD) / Stenting → PoD / Direct stenting / PrD → Stent; Overlapping stents; the segment-level "PTCA to" box rows (Ostial / Prox / Mid / Distal LAD, LCx, RCA …); Wiring technique; Support (For wire / Pre balloon / Stent / Post balloon); Predilation; Stent position; Post dilation.
+SHEET 3 — procedure & technique: CAG Reference lines (LMCA, LAD, LCX, RCA); Access; AK, Fluoro time, Heparin, ACT; Performed by; Technician; the strategy boxes Predilate(PrD) → Stent → Postdilate(PoD) / Stenting → PoD / Direct stenting / PrD → Stent; Overlapping stents; the segment-level "PTCA to" box rows (Ostial / Prox / Mid / Distal LAD, LCx, RCA …); Wiring technique; Support (For wire / Pre balloon / Stent / Post balloon); Predilation; Stent position; Post dilation. A newer printing has instead one large table "Steps, lesion by lesion" with two columns "1st lesion treated" / "2nd lesion treated": also sheet 3.
 SHEET 4 — the last proforma page: Bif techniques (Provisional, Provisional switched to true Bif, DK Crush, Mini Crush, Culotte, T stenting, TAP, Direct crush, JSBT); Bifurcation vessels in MB and SB rows; Recross wire 1 / 2 and POT 1 / 2; Thrombus Mx with the aspiration-runs and TIMI line; Calcium Mx (Cutting balloon, Rota, ELCA); Complications; Other hardware; Recommendations (in addition to standard).
 SHEET 5 — the PTCA UTILIZATION REPORT (a different, single-page form, no footer): the title PTCA UTILIZATION REPORT; a small table with Name of the Patient, IP No. PTCA, Cath No., Date, Technician Name, First / Second / Third Operator, Access / Sheath (F); then a large grid whose header row is "Vessel →" LM LAD D1 LCx OM RCA PDA PLV and whose rows are Guiding Catheter, Guide Wire, Balloon 1, Balloon 2, Stent 1, Stent 2; a bottom table with Cutting balloon, Microcatheter (MC), Guide extension (GE), Rota burr, Aspiration catheter, IVUS / OCT / ELCA, AK, FT, Injection, Other hardware, Notes. It is a TABLE of printed cells — it has NO heart drawing.
 SHEET 6 — the PTCA DIAGRAM SHEET (no footer): the department's letterhead (DEPARTMENT OF CARDIOLOGY, LOKMANYA TILAK MUNICIPAL MEDICAL COLLEGE & GENERAL HOSPITAL) over boxed "No." / "Cath No." and "Date", Name, Age, Sex, Performed by; and, filling most of the page, a large printed HEART DRAWING with the coronary arteries on it (labels such as LCA, CN, SN, CM, RCA, LAD, DI, PLV, PD, "RAO 30", Ao-p, PV-p, LVEF). For a PTCA a stent is usually drawn on a vessel and one or more small printed STENT STICKERS (brand, REF, LOT, Ø mm, length mm, QR code) are pasted on the page. Any page whose main content is that heart drawing is sheet 6 — a stent sticker on it does NOT make it the utilization report.
 
+SHEET 7 — the loose page "More lesions" (footer "PTCA — Page 3A of 4"): the same lesion table as the newer sheet 3, but its two columns are headed "Lesion number ☐ 3 ☐ 5" and "Lesion number ☐ 4 ☐ 6", and there are no Procedure, AK or Heparin lines above it.
+
 A footer reading "Page N of 4" WITHOUT the word "PTCA", or headings such as CORONARY ANGIOGRAPHY REPORT, Rentrop Collaterals, or the vessel blocks Lt. Main / Diagonal with Ostial-Proximal-Mid-Distal lesion rows, belong to the department's CAG proforma — a different form. Such a page is NOT part of this paperwork: report sheet 0 and printedPage 0 for it. (A heart-drawing page is sheet 6, as above.)
 
 Return ONLY minified JSON of this shape:
-{"printedPage":number,"headings":[string],"sheet":number,"confidence":number,"top":string,"legibility":number,"cropped":boolean}
-- printedPage: N from the printed "PTCA — Page N of 4" at the bottom — or 0 if it is absent or cannot be read with certainty (always 0 for the utilization report and the diagram sheet).
-- sheet: 1, 2, 3 or 4 from the headings alone, 5 for the utilization report, 6 for the diagram sheet (heart drawing) — or 0 if this is not part of this paperwork, or no printed text can be made out.
+{"printedPage":number,"headings":[string],"sheet":number,"confidence":number,"top":string,"legibility":number,"cropped":boolean,"lesionTable":boolean,"lesionNos":[number]}
+- printedPage: N from the printed "PTCA — Page N of 4" at the bottom, 7 for "Page 3A of 4" — or 0 if it is absent or cannot be read with certainty (always 0 for the utilization report and the diagram sheet).
+- sheet: 1, 2, 3 or 4 from the headings alone, 5 for the utilization report, 6 for the diagram sheet (heart drawing), 7 for the loose "More lesions" page — or 0 if this is not part of this paperwork, or no printed text can be made out.
 - headings: the printed section headings you can actually see, at most 8.
 - confidence: 0 to 1 — how sure you are of "sheet" (the headings judgement).
 - top: which edge of the IMAGE the top of the printed page is at — "top", "right", "bottom" or "left".
 - legibility: 0 to 1 — how well the handwriting and tick boxes on this photo could be read.
-- cropped: true if any part of the form is cut off, folded over, or covered.`;
+- cropped: true if any part of the form is cut off, folded over, or covered.
+- lesionTable: true only when the page carries the table with two lesion columns ("1st lesion treated" / "Lesion number"), on sheet 3 or 7.
+- lesionNos: on sheet 7 only, the numbers ticked beside "Lesion number" ([] when none).`;
 
 let SORT_RETRY_MS = 2500;        // back-off between attempts; 429s wait longer
 let SORT_PARALLEL = 2;           // pages identified at once — gentle on the free-tier per-minute limit
@@ -8911,7 +9271,13 @@ function diagramSlotFor(mode) {
 }
 function slotTitle(slot) { return (slotList(slot).filter(function (s) { return s.slot === slot; })[0] || {}).title || slot; }
 function sheetIndex(slot) { const l = slotList(slot); for (let i = 0; i < l.length; i++) if (l[i].slot === slot) return i; return -1; }
-function sheetName(slot) { return "Sheet " + (sheetIndex(slot) + 1); }
+function sheetName(slot) { const s = slotDef(slot); return s && s.name ? s.name : "Sheet " + (sheetIndex(slot) + 1); }
+function sheetWord(n) { return S.mode === "PTCA" && n === 7 ? "Page 3A" : "Sheet " + n; }
+/* does the page belong in this slot, by what it was recognised as */
+function clsFits(it, slot) {
+  const d = slotDef(slot);
+  return d && d.extra ? it.cls.sheet === 7 || (it.cls.sheet === 3 && !!it.cls.grid) : it.cls.sheet === sheetIndex(slot) + 1;
+}
 function poolItem(id) { for (const it of S.pool.items) if (it.id === id) return it; return null; }
 function slotOfItem(it) {
   for (const s of activeSlots()) { const im = S.imgs[s.slot]; if (im && im.poolId === it.id) return s; }
@@ -8920,7 +9286,7 @@ function slotOfItem(it) {
 function itemName(it) { return it.kind === "pdf" ? "PDF page " + it.page : "Photo " + it.id; }
 function itemShort(it) { return it.kind === "pdf" ? "PDF p." + it.page : "Photo " + it.id; }
 function joinSheets(slots) {
-  const n = slots.map(function (s) { return String(sheetIndex(s.slot) + 1); });
+  const n = slots.map(function (s) { return s.name || String(sheetIndex(s.slot) + 1); });
   if (n.length === 1) return "Sheet " + n[0];
   return "Sheets " + n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
 }
@@ -9064,11 +9430,12 @@ function normalizeSort(r) {
   };
   const nSheets = sheetCount();
   let fromHeads = parseInt(r.sheet, 10);
-  if (!(fromHeads >= 1 && fromHeads <= nSheets)) fromHeads = 0;
+  const top7 = S.mode === "PTCA" ? 7 : nSheets;              // 14.40: 7 = page 3A, either copy
+  if (!(fromHeads >= 1 && fromHeads <= top7)) fromHeads = 0;
   let printed = parseInt(r.printedPage, 10);
   // 13.52: only the four PTCA proforma pages carry a PTCA footer — a "Page 5 of 5"
   // read off a diagram sheet's footer must not send it to the utilization slot
-  if (!(printed >= 1 && printed <= (S.mode === "PTCA" ? 4 : nSheets))) printed = 0;
+  if (!(printed >= 1 && printed <= (S.mode === "PTCA" ? 4 : nSheets)) && !(S.mode === "PTCA" && printed === 7)) printed = 0;
   let top = String(r.top || "top").toLowerCase().trim();
   if (["top", "right", "bottom", "left"].indexOf(top) < 0) top = "top";
   // The printed page number decides. The headings are the fallback when the
@@ -9084,6 +9451,8 @@ function normalizeSort(r) {
     conf: printed ? 0.95 : num(r.confidence, fromHeads ? 0.6 : 0),
     legible: num(r.legibility, 0.6),
     top: top,
+    grid: fromHeads === 7 || printed === 7 || r.lesionTable === true,
+    nos: (Array.isArray(r.lesionNos) ? r.lesionNos : []).map(Number).filter(function (n) { return n >= 1 && n <= 6; }).sort().join(","),
     cropped: r.cropped === true || /^(true|yes)$/i.test(String(r.cropped)),
     headings: (Array.isArray(r.headings) ? r.headings : []).map(function (x) { return String(x).trim(); })
       .filter(Boolean).slice(0, 8),
@@ -9213,7 +9582,7 @@ function autoAssign() {
   });
   const plan = {};
   AS.forEach(function (s, i) {
-    if (slotLocked(s.slot)) return;
+    if (slotLocked(s.slot) || s.extra) return;
     const group = items.filter(function (it) {
       return !it.off && !used[it.id] && it.state === "done" && it.cls && it.cls.sheet === i + 1;
     });
@@ -9226,13 +9595,26 @@ function autoAssign() {
     plan[s.slot] = { it: group[0], how: "sorted" };
     used[group[0].id] = true;
   });
+  /* 14.40: every page 3A is read, and so is a second page 3 of the lesion printing (an older page 3
+     twice is the same sheet photographed twice). Pages ticked with different lesion numbers go
+     first; whether two of them are one page is settled from what is read on them (stepsFill). */
+  const xs = AS.filter(function (s) { return s.extra && !slotLocked(s.slot); });
+  if (xs.length) {
+    const more = items.filter(function (it) { return !it.off && !used[it.id] && it.state === "done" && it.cls && (it.cls.sheet === 7 || (it.cls.sheet === 3 && it.cls.grid)); });
+    const seen = {};
+    const rank = more.map(function (it) {
+      const k = it.cls.sheet === 7 ? it.cls.nos || "" : "page 3", first = !seen[k]; seen[k] = true;
+      return { it: it, r: (it.cls.sheet === 7 ? 0 : 2) + (first ? 0 : 1), n: it.cls.nos || "9" };
+    }).sort(function (a, b) { return a.r - b.r || (a.n < b.n ? -1 : a.n > b.n ? 1 : a.it.id - b.it.id); });
+    xs.forEach(function (s, i) { if (rank[i]) { plan[s.slot] = { it: rank[i].it, how: "sorted" }; used[rank[i].it.id] = true; } });
+  }
   const pending = items.some(function (it) { return it.state === "queued" || it.state === "sorting"; });
   if (!pending) {
     const loose = items.filter(function (it) {
       return !it.off && !used[it.id] && (it.state === "failed" || it.state === "nokey");
     });
     AS.forEach(function (s) {
-      if (slotLocked(s.slot) || plan[s.slot] || !loose.length) return;
+      if (slotLocked(s.slot) || plan[s.slot] || s.extra || !loose.length) return;
       const it = loose.shift();
       plan[s.slot] = { it: it, how: it.state === "nokey" ? "order" : "guess" };
       used[it.id] = true;
@@ -9449,11 +9831,11 @@ function tileInfo(it) {
   const s = slotOfItem(it);
   if (s) {
     const im = S.imgs[s.slot];
-    const unsure = im.how === "guess" || (it.state === "done" && it.cls && (it.cls.conf < 0.6 || it.cls.conflict || it.cls.sheet !== sheetIndex(s.slot) + 1));
+    const unsure = im.how === "guess" || (it.state === "done" && it.cls && (it.cls.conf < 0.6 || it.cls.conflict || !clsFits(it, s.slot)));
     return { cls: unsure ? "flag" : "used", head: sheetName(s.slot) + (unsure ? "?" : ""), src: src };
   }
   if (it.off) return { cls: "idle", head: "Set aside", src: src };
-  if (it.state === "done" && it.cls && it.cls.sheet) return { cls: "idle", head: "Sheet " + it.cls.sheet + " spare", src: src };
+  if (it.state === "done" && it.cls && it.cls.sheet) return { cls: "idle", head: sheetWord(it.cls.sheet) + " spare", src: src };
   if (it.state === "done") return { cls: "flag", head: "Not a sheet", src: src };
   if (it.state === "nokey") return { cls: "idle", head: "Not sorted", src: src };
   if (it.state === "hand") return { cls: "idle", head: "Not used", src: src };
@@ -9464,7 +9846,7 @@ function optionLabel(it) {
   let what;
   if (it.state === "queued" || it.state === "sorting") what = "identifying…";
   else if (it.state === "kept") what = "kept, not read yet";
-  else if (it.state === "done" && it.cls) what = it.cls.sheet ? "looks like Sheet " + it.cls.sheet : "not a proforma page";
+  else if (it.state === "done" && it.cls) what = it.cls.sheet ? "looks like " + sheetWord(it.cls.sheet) : "not a proforma page";
   else if (it.state === "failed") what = "not identified";
   else if (it.state === "nokey") what = "not sorted";
   else what = "placed by hand";
@@ -9486,12 +9868,12 @@ function poolSummary() {
   if (!sorting && !keptN) {
     const have = activeSlots().filter(function (s) { return S.imgs[s.slot]; });
     // the diagram sheet is optional, so its absence is a note, not a missing sheet
-    const missing = activeSlots().filter(function (s) { return !S.imgs[s.slot] && !s.diagram; });
+    const missing = activeSlots().filter(function (s) { return !S.imgs[s.slot] && !s.diagram && !s.extra; });
     const noDiagram = activeSlots().filter(function (s) { return !S.imgs[s.slot] && s.diagram; });
     if (noDiagram.length) out.push({ text: "No coronary diagram (Sheet 5) among these pages — it is optional; add it here if one was drawn." });
     if (!missing.length) out.push({ text: noDiagram.length
-      ? "The " + (sheetCount() - noDiagram.length) + " proforma sheets are in place."
-      : "All " + (["three", "four", "five", "six"][sheetCount() - 3] || sheetCount()) + " sheets are in place." });
+      ? "The " + (activeSlots().filter(function (s) { return !s.extra; }).length - noDiagram.length) + " proforma sheets are in place."
+      : "All " + (["three", "four", "five", "six"][activeSlots().filter(function (s) { return !s.extra; }).length - 3] || sheetCount()) + " sheets are in place." });
     else {
       const one = missing.length === 1;
       out.push({ att: true, text: (have.length ? joinSheets(have) + (have.length === 1 ? " is" : " are") + " in place. " : "") +
@@ -9501,7 +9883,12 @@ function poolSummary() {
   }
   activeSlots().forEach(function (s, i) {
     const same = items.filter(function (it) { return it.state === "done" && it.cls && it.cls.sheet === i + 1; });
-    if (same.length < 2) return;
+    if (s.extra) {
+      const left = items.filter(function (it) { return it.state === "done" && it.cls && it.cls.sheet === 7 && !it.off && !slotOfItem(it); });
+      if (s.slot === "q3c" && left.length) out.push({ att: true, text: "More than two copies of Page 3A were added; " + left.map(itemName).join(", ") + (left.length === 1 ? " is" : " are") + " not used. Check that no lesion is only on " + (left.length === 1 ? "it." : "them.") });
+      return;
+    }
+    if (same.length < 2 || same.every(function (it) { return slotOfItem(it); })) return;
     const im = S.imgs[s.slot];
     const inUse = im && same.some(function (it) { return it.id === im.poolId; });
     const times = same.length === 2 ? "twice" : same.length + " times";
@@ -9532,6 +9919,7 @@ function poolSummary() {
    a second look before it is scanned. */
 function slotNote(slot) {
   const im = S.imgs[slot];
+  if (!im && (slotDef(slot) || {}).extra) return null;
   if (!im) {
     if (!(S.pool.items.length && !S.pool.busy && !S.pdf.busy && !S.pool.hold[slot])) return null;
     if (S.pool.items.some(function (x) { return x.state === "kept"; })) return null;   // kept pages are not sorted yet
@@ -9551,13 +9939,13 @@ function slotNote(slot) {
   } else if (im.how === "order") {
     bits.push("Placed in the order the pages came — not identified yet.");
   } else if (it.state === "done" && it.cls) {
-    if (it.cls.sheet === idx) {
+    if (clsFits(it, slot)) {
       if (it.cls.by === "number") bits.push("Recognised as " + sheetName(slot) + " from its printed page number.");
       else bits.push("No printed page number could be read, so this was recognised from its headings" +
         (it.cls.headings.length ? " (" + it.cls.headings.slice(0, 4).join(", ") + ")" : "") + ".");
-      if (it.cls.conflict) { att = true; bits.push("Its headings look like Sheet " + it.cls.fromHeads + " though — check it is the right page."); }
+      if (it.cls.conflict) { att = true; bits.push("Its headings look like " + sheetWord(it.cls.fromHeads) + " though — check it is the right page."); }
       else if (it.cls.by !== "number" && it.cls.conf < 0.6) { att = true; bits.push("Not a confident match — check it."); }
-    } else if (it.cls.sheet) { att = true; bits.push("This looks like Sheet " + it.cls.sheet + ", but it was placed here by hand."); }
+    } else if (it.cls.sheet) { att = true; bits.push("This looks like " + sheetWord(it.cls.sheet) + ", but it was placed here by hand."); }
     else { att = true; bits.push("This doesn't look like a page of this proforma."); }
     if (it.cls.cropped) { att = true; bits.push("Part of the page looks folded or cut off — make sure nothing written there is hidden."); }
     if (it.autoTurned) bits.push("Turned upright automatically.");
@@ -9827,6 +10215,7 @@ async function retryFailed() {
   nowHave.forEach(function (s) { mergeInto(merged, stripForMerge(s.slot, S.res[s.slot])); });
   // keep any hand-typed corrections the user already made on top of the rescan
   mergeInto(merged, ptca ? S.P : S.D);
+  if (ptca && todo.some(function (s) { return /^q3/.test(s.slot) && S.res[s.slot]; })) stepsAdd(merged, S.res);
   if (ptca) { S.P = merged; ptcaAfterMerge(S.P); ptcaNumbersFill(S.P, S.res); ptcaDateFill(S.P, S.res); chkCase(S.P, "PTCA", "scan"); } else { S.D = merged; cagNumbersFill(S.D, S.res); chkCase(S.D, "CAG", "scan"); }
   const stillBad = AS.filter(function (s) { return S.imgs[s.slot] && !S.res[s.slot]; });
   S.busy = false; S.phase = ""; S.scanning = null;
@@ -9983,6 +10372,10 @@ function stripForMerge(slot, part) {
   if (isQ && part.hdrPtcaNo != null) { part = Object.assign({}, part); delete part.hdrPtcaNo; }
   // 13.62: which printing the page was (v2.6 "lines" / v2.7 "tables") — a note about the sheet, not report data
   if (part.layout != null) { part = Object.assign({}, part); delete part.layout; }
+  if (part.steps != null || part.printedAs != null) {        // 14.40: the lesions are put together by stepsFill
+    part = Object.assign({}, part); delete part.steps; delete part.printedAs;
+    if (Array.isArray(part.unsure)) part.unsure = part.unsure.filter(function (p) { return !/^steps\b/.test(unsureNorm(p)); });
+  }
   if (slot === "p1" || slot === "q1") return part;
   if (!(isQ ? S.res.q1 : S.res.p1)) return part;
   const copy = Object.assign({}, part);
@@ -10109,6 +10502,7 @@ function ptcaNumberSources(res) {
   res = res || {};
   if (res.q1 && has(res.q1.ptcaNo)) out.push({ where: "front page", raw: String(res.q1.ptcaNo) });
   ["q2", "q3", "q4"].forEach(function (s, i) { const r = res[s]; if (r && has(r.hdrPtcaNo)) out.push({ where: "page " + (i + 2) + " header", raw: String(r.hdrPtcaNo) }); });
+  ["q3b", "q3c"].forEach(function (s) { const r = res[s]; if (r && has(r.hdrPtcaNo)) out.push({ where: slotTitle(s).split(" —")[0] + " header", raw: String(r.hdrPtcaNo) }); });
   // 13.52: the PTCA diagram sheet's "Cath No." (xxxx AP zzz) is one more source
   const pd = res.qd && res.qd.pdiag;
   if (pd && has(pd.cathNo)) out.push({ where: "diagram sheet", raw: String(pd.cathNo) });
@@ -11133,10 +11527,12 @@ function ptcaMergeOf(have) {
   ptcaDateFill(merged, S.res);
   chkCase(merged, "PTCA", "scan");                  // 13.69: dates, numbers, corrections learned
   rwmaFlag(merged);
+  stepsFill(merged, S.res);
   // the target-vessel plan: which balloon predilated which lesion, which
   // stent went where, which balloon postdilated which stent — derived from
   // the PTCA-to boxes, the technique ticks and the utilization grid
   deriveTargets(merged, false);
+  stepsFlag(merged, S.res);
   return { P: merged, badSheets: badSheets };
 }
 function buildPtcaReport() {
@@ -11188,7 +11584,7 @@ function ptcaFromReadings(j) {
     S.res = {}; PSLOTS.forEach(function (sl) { S.res[sl.slot] = null; });
     S.readBy = {}; S.readThink = {}; S.readPath = {};
     S.batchCase = { caseId: j.caseId, type: "PTCA", files: [], pageMap: [], pages: [], errors: [] }; S.accBatchId = "";
-    ["q1", "q2", "q3", "q4", "qu", "qd"].forEach(function (k) {
+    ["q1", "q2", "q3", "q4", "qu", "qd", "q3b", "q3c"].forEach(function (k) {
       if (!results[k]) return;
       try { S.res[k] = normalizePtcaResult(JSON.parse(JSON.stringify(results[k]))); } catch (e) {}
     });
@@ -11728,6 +12124,8 @@ function rvSlotOf(n) {
     if (r && Array.isArray(r.unsure) && r.unsure.some(function (p) { return unsureNorm(p) === n; })) return list[i].slot;
   }
   const k = n.split(".");
+  const st = rvIsPtca() && S.P && S.P.proc && (S.P.proc.stepSrc || {})[n];
+  if (st) return st.slot;
   if (!rvIsPtca()) {
     if (k[0] !== "cag") return "p1";
     if (/^(lm|lad|d1)$/.test(k[1])) return "a1";
@@ -11755,7 +12153,8 @@ function rvBoxOf(n) {
   for (let i = 0; i < order.length; i++) {
     const r = S.res[order[i]], w = r && r.where;
     if (!w || typeof w !== "object") continue;
-    const keys = Object.keys(w);
+    const keys = Object.keys(w), src = rvIsPtca() && S.P && S.P.proc && (S.P.proc.stepSrc || {})[n];
+    if (src && src.slot === order[i]) { const k0 = keys.filter(function (x) { return unsureNorm(x) === src.raw; })[0], b0 = k0 && rvBoxClean(w[k0]); if (b0) return { slot: order[i], b: b0 }; }
     for (let j = 0; j < keys.length; j++) {
       const k = unsureNorm(keys[j]), b = rvBoxClean(w[keys[j]]);
       if (!b) continue;
@@ -11877,7 +12276,7 @@ function rvStep(d) { const r = rvS(), L = unsureList().length; if (!L) return; r
 /* 13.52: a page's tab also takes the form on the right to where that page's
    fields are */
 const RV_JUMP = { p1: "Patient", a1: "Angiogram", a2: "vk:lcx", a3: "vk:pda", d1: "j:d1",
-  q1: "Patient", q2: "Examination", q3: "Procedure", q4: "j:q4",
+  q1: "Patient", q2: "Examination", q3: "Procedure", q3b: "Procedure", q3c: "Procedure", q4: "j:q4",
   qu: "Utilization sheet (technician's hardware grid)", qd: "Diagram stent sheet" };
 function rvSlotEl(slot) {
   const w = RV_JUMP[slot]; if (!w) return null;
@@ -12336,8 +12735,8 @@ function viewCapture() {
     const bad = S.errs[s.slot];
     const live = S.busy && S.scanning === s.slot;
     // Missing: pages were added above, sorting has finished, and none of them is this sheet.
-    const missing = !im && poolN > 0 && !S.pool.items.some(function (x) { return x.state === "kept"; }) && !S.pool.busy && !S.pdf.busy && !S.pool.hold[s.slot] && !s.diagram;
-    const state = got ? "Read" : bad ? "Failed" : im ? "Ready" : missing ? "Missing" : s.diagram ? "Optional" : "Empty";
+    const missing = !im && poolN > 0 && !S.pool.items.some(function (x) { return x.state === "kept"; }) && !S.pool.busy && !S.pdf.busy && !S.pool.hold[s.slot] && !s.diagram && !s.extra;
+    const state = got ? "Read" : bad ? "Failed" : im ? "Ready" : missing ? "Missing" : s.diagram || s.extra ? "Optional" : "Empty";
     const cls = got ? "live" : im ? "live" : missing ? "miss" : "dim";
     const note = slotNote(s.slot);
     h += `<div class="card sc-slot${got ? " ready" : ""}${missing ? " missing" : ""}">
@@ -12469,12 +12868,12 @@ function casePages() {
   const out = [];
   S.pool.items.forEach(function (it) {
     if (it.off || !it.b64) return;
-    const sh = it.cls && it.cls.sheet ? it.cls.sheet : 0;
+    const sh = it.cls && it.cls.sheet ? (it.cls.sheet === 7 ? 3.5 : it.cls.sheet) : 0;
     out.push({ key: sh ? sh : 100 + it.id, b64: it.b64, mime: "image/jpeg", w: it.w, h: it.h });
   });
   activeSlots().forEach(function (s, i) {
     const im = S.imgs[s.slot];
-    if (im && im.b64 && im.poolId == null) out.push({ key: i + 1, b64: im.b64, mime: im.mime || "image/jpeg" });
+    if (im && im.b64 && im.poolId == null) out.push({ key: s.extra ? 3.5 : i + 1, b64: im.b64, mime: im.mime || "image/jpeg" });
   });
   out.sort(function (a, b) { return a.key - b.key; });
   return out;
@@ -12662,6 +13061,8 @@ function ppExpected(kind) {
     { name: "Sheet 4 — Bif / thrombus / calcium", sub: "Bifurcation, thrombus, calcium, complications" },
     { name: "Utilization sheet", sub: "The technician's hardware grid" },
     { name: "Diagram stent sheet (optional)", sub: "Heart drawing with the stent sticker" },
+    { name: "Page 3A (only for more than 2 lesions)", sub: "Lesions 3 and 4" },
+    { name: "Page 3A, second copy", sub: "Lesions 5 and 6" },
   ] : [
     { name: "Sheet 1 — Clinical proforma", sub: "Name, diagnosis, ECG, echo, bloods" },
     { name: "Sheet 2 — Angiogram, page 1", sub: "Catheter, LM, LAD, D1" },
@@ -13762,14 +14163,14 @@ function openCosts() { S.step = "costs"; S.navMore = false; S.costs = S.costs ||
    Fields = filled in either version; Wrong = a scanned value corrected or
    removed; Missed = a value the scan left empty and a resident filled. */
 const ACC_STORE = "cagAccSnaps", ACC_KEEP = 25, ACC_DAYS = 30;
-const ACC_SKIP_KEY = /^(_.*|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront|spot)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
+const ACC_SKIP_KEY = /^(_.*|steps|stepDup|stepSrc|stepGuess|unsure|numSrc|cagNoFrom|cagNoFromV|cagNoDiag|readBy|where|diagramUrl|utilUrl|photo|thumb|url|b64|hash|savedAt|editedAt|flagLog|flagRead|chk|learnedHits|imageUrl|uploadedHash|expanded|dateNote|dateFront|spot)$/;   // 13.69: the flags' own bookkeeping, links and the app's notes are not values
 /* 13.69: two values that differ only in writing — "30-35" / "30-35%", "non-dominant" / "non dominant" */
 function accFmt(v) { return String(v == null ? "" : v).toLowerCase().replace(/[%\s\-–.]/g, ""); }
 /* what applyCagToPtca fills from the CAG: left out of a PTCA whose as-scanned
    copy had to be rebuilt without it (an inbox draft opened on another phone) */
 const ACC_CAG_FILLED = /^(name|age|height|weight|sex|ipdOpdNo|ipdNo|opdNo|cagNo|cagDate|cagFinding|blood|echo|valves|rwma|doppler|dx|past|rf|quick|cagr)$/;
 const ACC_SLOT_WORD = { p1: "CAG sheet 1", a1: "CAG sheet 2", a2: "CAG sheet 3", a3: "CAG sheet 4", d1: "CAG diagram",
-  q1: "PTCA sheet 1", q2: "PTCA sheet 2", q3: "PTCA sheet 3", q4: "PTCA sheet 4", qu: "Utilization sheet", qd: "Diagram stent sheet", _: "Not from one sheet" };
+  q1: "PTCA sheet 1", q2: "PTCA sheet 2", q3: "PTCA sheet 3", q4: "PTCA sheet 4", q3b: "PTCA page 3A", q3c: "PTCA page 3A, second copy", qu: "Utilization sheet", qd: "Diagram stent sheet", _: "Not from one sheet" };
 function accSnaps() { try { const o = JSON.parse(localStorage.getItem(ACC_STORE) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function accSnapsPut(o) {
   const cut = Date.now() - ACC_DAYS * 864e5;
@@ -14102,8 +14503,8 @@ function accHtml(per) {
   });
   const lyl = Object.keys(LY).map(function (k) { return LY[k]; }).sort(function (x, y) { return x.sl.localeCompare(y.sl) || x.f.localeCompare(y.f); });
   if (lyl.length) h += `<h3>By printing of the proforma</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Page</th><th>Sheets</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
-    lyl.map(function (o) { return tline([two(esc2(ACC_SLOT_WORD[o.sl] || o.sl), o.f === "tables" ? "v2.7 \u2014 tables" : "v2.6 or older \u2014 lines"), o.c, "<b>" + accPct(o.w + o.a, o.n) + "</b>", accPct(o.w, o.n), accPct(o.a, o.n)]); }).join("") + `</table></div>`;
-  const order = ["p1", "a1", "a2", "a3", "d1", "q1", "q2", "q3", "q4", "qu", "qd", "_"];
+    lyl.map(function (o) { return tline([two(esc2(ACC_SLOT_WORD[o.sl] || o.sl), o.f === "lesions" ? "v3.0 \u2014 lesion by lesion" : o.f === "tables" ? "v2.7 \u2014 tables" : "v2.6 or older \u2014 lines"), o.c, "<b>" + accPct(o.w + o.a, o.n) + "</b>", accPct(o.w, o.n), accPct(o.a, o.n)]); }).join("") + `</table></div>`;
+  const order = ["p1", "a1", "a2", "a3", "d1", "q1", "q2", "q3", "q3b", "q3c", "q4", "qu", "qd", "_"];
   h += `<h3>By sheet</h3><div class="tblwrap" tabindex="0"><table class="costtbl acctbl"><tr><th>Sheet</th><th>Cases</th><th>Changed</th><th>Wrong</th><th>Missed</th></tr>` +
     order.filter(function (k) { return SH[k]; }).map(function (k) { const q = SH[k]; return tline([two(esc2(ACC_SLOT_WORD[k] || k), Math.round(q.n / q.c) + " fields a case"), q.c, "<b>" + accPct(q.w + q.a, q.n) + "</b>", accPct(q.w, q.n), accPct(q.a, q.n)]); }).join("") + `</table></div>`;
   // the fields changed most often
@@ -15849,7 +16250,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.39", SCRIPT_WANTED = 39;
+const APP_VERSION = "14.40", SCRIPT_WANTED = 40;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16747,6 +17148,23 @@ function rebuildPlan() {
     : "Nothing to build from yet — tick the PTCA-to segment boxes and fill the utilization grid first.");
   render();
 }
+/* 14.40: two extra pages that looked like one: the resident's word */
+function stepsSame(i, same) {
+  const P = S.P, d = (P.proc.stepDup || [])[i]; if (!d) return;
+  const nos = d.nos.map(String), mine = function (x, k) { return x[k] === d.b; };
+  if (same) {
+    P.proc.targets = P.proc.targets.filter(function (t) { return !(has(t.lesion) && nos.indexOf(String(t.lesion)) >= 0); });
+    d.held = P.proc.steps.filter(function (x) { return mine(x, "sheet"); });
+    P.proc.steps = P.proc.steps.filter(function (x) { return !mine(x, "sheet"); });
+    if (!P.proc.targets.length) P.proc.targets = [blankTarget()];
+  } else if ((d.held || []).length) {
+    const was = P.proc.targets.slice();
+    P.proc.steps = P.proc.steps.concat(d.held).sort(function (a, b) { return Number(a.no) - Number(b.no); }); d.held = [];
+    stepsKeep(P, was);
+  }
+  d.said = same ? "same" : "different";
+  stepsTokens(P); render();
+}
 function setTgt(i, k, v) { S.P.proc.targets[i][k] = v; }
 function togTgt(i, k) { S.P.proc.targets[i][k] = !S.P.proc.targets[i][k]; render(); }
 function addTarget() { S.P.proc.targets.push(blankTarget()); render(); }
@@ -16767,7 +17185,7 @@ function setPerf2(i, v) { S.P.proc.performedBy[i] = v; }
 
 function targetBlockHtml(t, i) {
   let h = `<div class="vessel"><div class="cardhead">
-    <div><b>Target vessel ${i + 1}</b></div>
+    <div><b>${has(t.lesion) ? "Lesion " + esc2(t.lesion) + " \u2014 treated " + (["first", "second", "third", "fourth", "fifth", "sixth"][i] || "next") : "Target vessel " + (i + 1)}</b></div>
     <div class="btns" style="margin:0">
       ${S.P.proc.targets.length > 1 ? `<button class="b danger" onclick="delTarget(${i})">Remove</button>` : ""}
     </div></div>`;
@@ -16789,6 +17207,17 @@ function targetBlockHtml(t, i) {
       <input value="${esc2(fldVal(t.debBalloon))}" data-hw="balloon" oninput="setTgt(${i},'debBalloon',this.value)"></label>` +
     `<label class="fld" style="flex:1 1 70px"><span>atm</span><input value="${esc2(fldVal(t.debAtm))}" oninput="setTgt(${i},'debAtm',this.value)"></label>` +
     `<label class="fld" style="flex:1 1 70px"><span>sec</span><input value="${esc2(fldVal(t.debSec))}" oninput="setTgt(${i},'debSec',this.value)"></label>`);
+  if (has(t.lesion)) {
+    const T1 = function (label, k, ph, fx) { return `<label class="fld" style="flex:${fx || "1 1 150px"}"><span>${label}</span><input value="${esc2(fldVal(t[k]))}" placeholder="${esc2(ph || "")}" oninput="setTgt(${i},'${k}',this.value)"></label>`; };
+    h += `<div class="chips"><button class="ck${t.direct ? " on" : ""}" onclick="togTgt(${i},'direct')"><i></i>Direct stenting</button>
+      <button class="ck${t.preDone ? " on" : ""}" onclick="togTgt(${i},'preDone')"><i></i>Predilated</button>
+      <button class="ck${t.postDone ? " on" : ""}" onclick="togTgt(${i},'postDone')"><i></i>Postdilated</button></div>`;
+    h += ROW(T1("How the wire crossed", "how", "with balloon support", "1 1 100%"));
+    h += ROW(T1("Support for the balloon", "supPre", "Buddy wire") + T1("Support for the stent", "supStent", "Guide extension") + T1("Support for the postdilation", "supPost", "Deep engagement"));
+    h += ROW(T1("Stent positioning (prints before the stent)", "posNote", "The stent was moving \u2026, so a floating wire was used for stent positioning", "1 1 100%"));
+    h += ROW(T1("Postdilation note", "postNote", "Differential post dilation done", "1 1 100%"));
+    if (stentMissing(t)) h += `<p class="hint" style="color:#b00020">Stent is ticked for this lesion, but no stent is written on the page or on a utilization sheet. It prints as a red blank until you fill it below.</p>`;
+  }
   if (t.poba) h += `<p class="hint">Plain balloon angioplasty (POBA) \u2014 no stent: the balloon above is the one that opened the lesion.</p>`;
   (t.stents || []).forEach(function (st, jx) {
     h += `<div class="lesion">` + ROW(
@@ -16884,6 +17313,7 @@ function viewPtcaReview() {
   h += batchPanel();
   h += `<div class="warn">PTCA & stenting report. Check every value against the sheet before issuing — handwriting recognition can misread digits.</div>`;
   h += ptcaNumberPanel(P);
+  h += stepsPanel(P);                   // 14.40
   h += chkPanel(P);                     // 13.69
   h += ptcaDiagramTopPanel(P);
   h += readByPanel(P);
@@ -16999,6 +17429,7 @@ function viewPtcaReview() {
       return `<label class="fld" style="flex:1 1 100%;margin-bottom:8px"><span>${v[1]}</span>
         <textarea rows="2" oninput="S.P.cagr.auto=false;setPath('P.cagr.${v[0]}',this.value)">${esc2(P.cagr[v[0]])}</textarea></label>`;
     }).join("") +
+    ROW(F("Different at the time of PTCA (written on the form)", "P.cagr.note", "1 1 100%")) +
     `<p class="hint">The full CAG findings print here — everything from the CAG report except the LIMA/RIMA grafts and the renal arteries.</p>`);
 
   /* ---- the technicians' utilization sheet ---- */
@@ -17123,8 +17554,9 @@ function viewPtcaReview() {
   pr += `<div class="btns"><button class="b" onclick="addTarget()">+ Target vessel</button></div>`;
   pr += ROW(F("Complications (blank prints the standard line)", "P.proc.complications", "1 1 100%")) +
     ROW(F("Other hardware", "P.proc.otherHardware", "1 1 100%")) +
+    ROW(F("Anything that has no box (prints as written)", "P.proc.freeText", "1 1 100%")) +
     `<div class="preview big"><span>Procedure will print as</span><b>${esc2(ptcaProcTitle(P))}</b>` +
-    ptcaNarrativeParas(P).map(function (t) { return `<b style="font-weight:400">${esc2(t)}</b>`; }).join("") + `</div>`;
+    ptcaNarrativeParas(P).map(function (t) { return `<b style="font-weight:400">${esc2(t).split(UNREAD).join("<span style='color:#b00020'>________</span>")}</b>`; }).join("") + `</div>`;
   h += SECT("Procedure", pr);
 
   h += SECT("Recommendations",
@@ -17169,7 +17601,7 @@ function viewLogs() {
 const BATCH_SLOT_TITLE = { p1: "Sheet 1 (clinical proforma)", a1: "Sheet 2 (angiogram page 1)",
   a2: "Sheet 3 (angiogram page 2)", a3: "Sheet 4 (angiogram page 3)", d: "Sheet 5 (coronary diagram)",
   q1: "PTCA sheet 1 (front page)", q2: "PTCA sheet 2 (investigations)", q3: "PTCA sheet 3 (procedure & technique)",
-  q4: "PTCA sheet 4 (bif / thrombus / calcium)", qu: "PTCA utilization report", qd: "Diagram stent sheet" };
+  q4: "PTCA sheet 4 (bif / thrombus / calcium)", qu: "PTCA utilization report", qd: "Diagram stent sheet", q3b: "PTCA page 3A (more lesions)", q3c: "PTCA page 3A, second copy (more lesions)" };
 const BATCH_CAG_SLOTS = ["p1", "a1", "a2", "a3"], BATCH_PTCA_SLOTS = ["q1", "q2", "q3", "q4"];
 function batchIsPtca(c) { return String((c || {}).type || "").toUpperCase() === "PTCA"; }
 /* the prompts the batch scanner reads with — the app's own, sent to the
@@ -17180,7 +17612,7 @@ function batchPromptSet() {
   SLOTS.forEach(function (s) { by[s.slot] = s.prompt; });
   PSLOTS.forEach(function (s) { by[s.slot] = s.prompt; });
   return { p1: by.p1, a1: by.a1, a2: by.a2, a3: by.a3, d: by.d1 || PROMPT_D, page: SORT_PROMPT,
-    q1: by.q1, q2: by.q2, q3: by.q3, q4: by.q4, qu: by.qu, qd: by.qd, pagePtca: SORT_PROMPT_PTCA };
+    q1: by.q1, q2: by.q2, q3: by.q3, q4: by.q4, qu: by.qu, qd: by.qd, q3b: by.q3b, q3c: by.q3c, pagePtca: SORT_PROMPT_PTCA };
 }
 /* Sent once per app version per sheet, by an editor; a view-only device
    cannot (the script refuses without the key) and does not try. */
@@ -17874,7 +18306,7 @@ async function openBatchCase(caseId) {
   const ptca = batchIsPtca(j);
   const need = ptca ? BATCH_PTCA_SLOTS : BATCH_CAG_SLOTS;
   const got = need.filter(function (s) { return results[s]; });
-  const extra = ptca ? ["qu", "qd"].filter(function (k) { return results[k]; }) : (results.d ? ["d"] : []);
+  const extra = ptca ? ["qu", "qd", "q3b", "q3c"].filter(function (k) { return results[k]; }) : (results.d ? ["d"] : []);
   let draft = auditing ? null : batchDraftOf(j.caseId);
   // a draft saved to the sheet with "Save draft" (any phone) wins when newer
   if (!auditing && j.draft && (!draft || Number(j.draftMs || 0) > Number(draft.at || 0))) {
@@ -17972,7 +18404,7 @@ async function openBatchCase(caseId) {
   try { window.scrollTo(0, 0); } catch (e) {}
   const bc = S.batchCase;
   bc.openJson = JSON.stringify(ptca ? S.P : S.D);          // 14.11: to tell a case checked from one only looked at
-  const slotOf = function (m) { return m.slot === "d" ? "d1" : (need.concat(ptca ? ["qu", "qd"] : []).indexOf(m.slot) >= 0 ? m.slot : ""); };
+  const slotOf = function (m) { return m.slot === "d" ? "d1" : (need.concat(ptca ? ["qu", "qd", "q3b", "q3c"] : []).indexOf(m.slot) >= 0 ? m.slot : ""); };
   const still = function () { return S.batchCase === bc && bc.token === token; };
   // every file at once; shown in their order as each arrives
   const jobs = bc.files.map(function (f) { const was = BATCH_PAGES[f.id]; const pr = batchPagesOf(caseId, f.id); return { f: f, pr: pr, cached: !!(was && was.done) }; });
@@ -23448,7 +23880,7 @@ window.addEventListener("error", function (ev) {
 /* expose for inline handlers */
 Object.assign(window,{bkBack,wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcCheckNow,wcPcForget,wcPcState,wcTroubles,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
 diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,vesselIsNormal,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
-setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
+setMode,skipScan,stepsSame,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
 UTIL_PX,UTIL_IMG_COL,UTIL_ROWS,UV,UV_STEPS,utilStoredUrl,utilReadHtml,utilSheetPanel,openUtilView,utilZoom,closeUtilView,currentUtilImage,noteUtilUrl,utilLink,
 PTCA_REVIEWERS,PROMPT_Q4,PROMPT_U,UTIL_VESSELS,blankUtilGrid,blankUtilCol,PTCA_SEG_GROUPS,PTCA_TO_TOKENS,segSiteInfo,segRangePhrase,segGroupOf,ptcaToVessels,splitDevices,deviceDia,stentParts,utilLookup,utilBalloonsOf,utilAllBalloons,utilStentsOf,pickPodBalloon,deriveTargets,prdMapText,podMapText,stentMapText,techniqueSentences,togUtilCol,rebuildPlan,stripWirePrefix,lcFirst,stentLabel,lesionSiteOf,
