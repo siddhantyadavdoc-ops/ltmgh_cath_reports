@@ -14435,7 +14435,9 @@ function wcSigned(bolds) {
     const all = x[0].replace(/\(.*$/, "").split(",").map(function (n) { return n.trim(); }).filter(Boolean), b = " " + x[1].toLowerCase().replace(/[^a-z]+/g, " ") + " ";
     all.forEach(function (n) { const core = n.replace(/^Dr\.?\s*/i, "").toLowerCase().replace(/[^a-z]+/g, " ").trim(); if (b.indexOf(" " + core + " ") >= 0) out.push(n); });
   });
-  return out.filter(function (n, i) { return out.indexOf(n) === i; }).join(" and ");
+  // the three seniors are often bold together as part of the layout; that is nobody's signature
+  const l = out.filter(function (n, i) { return out.indexOf(n) === i; }), top = l.filter(function (n) { return /Nathani|Phadke|Zohaib/.test(n); });
+  return (top.length === 3 ? l.filter(function (n) { return top.indexOf(n) < 0; }) : l).join(" and ");
 }
 /* a file saved by Word: tracked deletions are left out, tracked insertions kept */
 function wcFileAtoms(xml) {
@@ -14561,7 +14563,7 @@ function wcSrc(e) { return (e.u ? WC_NOBOLD : e.by || WC_NOBOLD) + ", " + wcWhen
 function wcRow(rec, o) {
   const m = wcMarks(o), say = function (x) { return "  [" + wcSrc(x.e) + "]"; };
   setRecField(rec, WC_CH_COL, m.f.map(function (x) { return wcLabel(x.p) + ": " + wcShow(x.was) + " \u2192 " + wcShow(x.now) + (x.ck ? " (check against the sticker)" : "") + say(x); })
-    .concat(m.h.map(function (x) { return x.p[0] === "~" ? "Percentage: " + x.now + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x) : wcLabel(x.p) + ": kept " + wcShow(x.was) + ", the Word file says " + wcShow(x.now) + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x); })).join("\n").slice(0, WC_TEXT_MAX));
+    .concat(m.h.map(function (x) { return x.p[0] === "~" ? wcLineName(x.p) + ": " + x.now + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x) : wcLabel(x.p) + ": kept " + wcShow(x.was) + ", the Word file says " + wcShow(x.now) + " (" + x.why + ")" + (x.ck ? " (check against the paper)" : " (checked)") + say(x); })).join("\n").slice(0, WC_TEXT_MAX));
   setRecField(rec, WC_LEFT_COL, m.t.filter(function (x) { return !x.same; }).map(function (x) { return (x.now ? (x.was ? x.was + " \u2192 " + x.now : "Added: " + x.now) : "Removed: " + x.was) + say(x); }).join("\n").slice(0, WC_TEXT_MAX));
 }
 function wcCellMarks(rec) {
@@ -14620,7 +14622,7 @@ function wcHistHtml() {
   const o = wcOpenObj(), log = wcLog(o); if (!log.length) return "";
   const m = wcMarks(o), all = m.f.concat(m.h, m.t.filter(function (x) { return !x.same; })), same = m.t.length + m.f.length + m.h.length - all.length, ck = m.f.concat(m.h).some(function (x) { return x.ck; });
   const row = function (x) { const d = x.p ? [wcShow(x.was), wcShow(x.now)] : x.was && x.now ? wcBits(x.was, x.now) : [x.was || "(nothing)", x.now || "(removed)"];
-    if (x.held) return `<tr><td>${esc2(x.p[0] === "~" ? "Percentage" : wcLabel(x.p))}</td><td><b>${x.p[0] === "~" ? "(see the field)" : esc2(d[0]) + "</b><br><i>kept</i><b>"}</b></td><td>${esc2(d[1])}<br><i>${x.p[0] === "~" ? "" : "not taken: "}${esc2(x.why)}${x.ck ? ". Check the paper" : ""}</i></td><td>${esc2(wcSrc(x.e))}<br><i>${esc2(x.e.from || "")}</i></td></tr>`;
+    if (x.held) return `<tr><td>${esc2(x.p[0] === "~" ? wcLineName(x.p) : wcLabel(x.p))}</td><td><b>${x.p[0] === "~" ? "(see the field)" : esc2(d[0]) + "</b><br><i>kept</i><b>"}</b></td><td>${esc2(d[1])}<br><i>${x.p[0] === "~" ? "" : "not taken: "}${esc2(x.why)}${x.ck ? ". Check the paper" : ""}</i></td><td>${esc2(wcSrc(x.e))}<br><i>${esc2(x.e.from || "")}</i></td></tr>`;
     return `<tr><td>${esc2(x.p ? wcLabel(x.p) : "Wording")}</td><td><s>${esc2(d[0])}</s></td><td><b>${esc2(d[1])}</b>*${x.ck ? "<br><i>check the sticker</i>" : ""}</td><td>${esc2(wcSrc(x.e))}<br><i>${esc2(x.e.from || "")}</i></td></tr>`; };
   return `<details class="wchist" ${(S.wcHistShut == null ? window.innerWidth < 700 : S.wcHistShut) ? "" : "open"} ontoggle="S.wcHistShut=!this.open"><summary><b>* ${all.length} change${all.length === 1 ? "" : "s"} came from Word</b></summary>
     <div class="scrollx"><table><tr><th>What</th><th>Before</th><th>Word file</th><th>Who and when</th></tr>${all.map(row).join("")}</table></div>
@@ -15063,6 +15065,7 @@ function wcTidy(type, X, cur0, res, f) {
     } else if (/(tlc|platelets)$/.test(k) && has(b)) {
       if (/\dk$/i.test(String(a).replace(/\s/g, "")) && String(a).replace(/[\sk]/gi, "") === b.replace(/\s/g, "")) put(k, a);      // 212K and 212: the same count, the unit is not lost
     }
+    if (k === "age" && has(a) && has(b) && parseInt(a, 10) !== parseInt(b, 10) && f.atoms.some(function (q) { return new RegExp("\\b" + parseInt(a, 10) + "\\s*(years|yrs?)\\b", "i").test(q.t); })) odd(k, "the file has both " + a + " and " + b + " years");
     if (/^(cagNo|ptcaNo|ipdNo|opdNo)$/.test(k) && has(a) && has(b)) {
       const o = wcLoose(a); if (wcFlat(X)[k] !== a && o.replace(/\D/g, "") !== b.replace(/\D/g, "") && o.length > 3 && f.atoms.some(function (q) { return wcLoose(q.t).indexOf(o) >= 0; }) && wcLoose(b).indexOf(o) < 0) odd(k, "the file has both " + a + " and " + b);
     }
@@ -15078,6 +15081,8 @@ function wcSameParts(a, b) {
   const ps = String(a).split(/[,;:]|\.(?!\d)/).map(function (x) { return wcWords(x).join(" "); }).filter(Boolean).sort(function (x, y) { return y.length - x.length; });
   return ps.length > 1 && ps.every(function (x) { const i = n.indexOf(" " + x + " "); if (i < 0) return false; n = n.slice(0, i) + " \u0001 " + n.slice(i + x.length + 2); return true; }) && !/[a-z0-9]/.test(n);
 }
+/* a line of the stent list ("3.0x24 Biomime Aura \u2013 Mid LAD"), not the sentences of the procedure */
+function wcStentLine(t) { t = String(t || ""); return t.length < 120 && /\d(?:\.\d+)?\s*[x\u00d7*]\s*\d{1,3}\b/i.test(t) && !/balloon|cannulat|deployed|dilat|guid|wire|sheath/i.test(t); }
 /* wording that says the same as before is kept but counted as no correction */
 function wcSame(l) { return l.why === WC_LOOK || l.why === WC_ORDER || l.why === WC_DIA; }
 function wcReal(it) { return it.r.left.filter(function (l) { return !wcSame(l); }); }
@@ -15194,6 +15199,9 @@ function wcCompare(f, type, obj, before) {
     const c = res.changes.filter(function (x) { return x.path === o.path; })[0];
     if (c) { c.on = false; c.hold = c.hold || o.why; } else if (!(res.kept || []).some(function (x) { return x.p === o.path; })) (res.kept = res.kept || []).push({ p: o.path, was: cur0[o.path], now: o.file, why: o.why });
   });
+  // stents go in all together or not at all: when one stent line of the file could not be read into its fields, the others may
+  // have moved up or down a line (2 Jan 2027: two stents listed the other way round came in as the same stent twice)
+  if (res.left.some(function (l) { return !wcSame(l) && (wcStentLine(l.was) || wcStentLine(l.now)); })) res.changes.forEach(function (c) { if (c.stent) { c.on = false; c.hold = c.hold || "another stent line of the file could not be read, so all stents stay as they were"; } });
   res.changes.forEach(function (c) { if (c.back) { c.on = false; c.hold = c.hold || "an earlier Word file of this case had corrected it"; } });
   // places the file still prints the old value: the resident changed one copy only, or a line the app works out itself
   let atomsN = atomsX;
@@ -15298,8 +15306,10 @@ function wcHeld(it) { return it.r.changes.filter(function (c) { return !c.on && 
 /* a stenosis corrected inside a sentence the fields could not follow: the report prints the new one, the field has the old */
 function wcPctLeft(it) {
   const pc = function (t) { return (wcNoDia(t).match(/\d[\d.\s\u2013-]*(?=%)/g) || []).map(function (x) { return x.replace(/[\s\u2013-]+/g, "-"); }).sort().join(); };
-  return wcReal(it).filter(function (l) { return l.was && l.now && pc(l.was) !== pc(l.now) && pc(l.now); }).map(function (l, i) { return { p: "~" + i, was: "", now: l.now.slice(0, 400), why: "a percentage in this line was corrected, but its field could not be found" }; });
+  return (it.c && it.c.ptype !== "PTCA" ? [] : wcReal(it).filter(function (l) { return l.now && wcStentLine(l.now); })).map(function (l, i) { return { p: "~s" + i, was: "", now: l.now.slice(0, 400), why: "this stent line of the file could not be read into the fields" }; }).concat(
+    wcReal(it).filter(function (l) { return l.was && l.now && pc(l.was) !== pc(l.now) && pc(l.now); }).map(function (l, i) { return { p: "~" + i, was: "", now: l.now.slice(0, 400), why: "a percentage in this line was corrected, but its field could not be found" }; }));
 }
+function wcLineName(p) { return p[1] === "s" ? "Stent" : "Percentage"; }
 /* a resident read the report and changed nothing: worth recording, as the values are then known to be right */
 function wcMark(id) { const it = wcState().items.filter(function (x) { return x.id === id; })[0]; if (it) { it.mark = true; wcSave(id).then(function (ok) { if (!ok) it.mark = false; }); } }
 function wcFinal(it) { let o = it.was; it.r.changes.forEach(function (c) { if (c.on) o = wcWith(o, c.p, c.now); }); return JSON.parse(JSON.stringify(o)); }
@@ -15333,7 +15343,7 @@ function wcRowsOut(it, fin, chg) {
   const P = it.c.ptype === "PTCA", e = wcLog(fin).slice(-1)[0]; if (!chg.length && !it.r.left.length && !wcHeld(it).length) return it.f.signed ? [[wcStampNow(), it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), "Checked, nothing changed", "", "", it.fields["Saved by"] || "", it.f.signed, it.f.savedAt || "", it.pc ? "sent by " + it.pc : "uploaded in the app", it.file, "name in bold"]] : [];
   const row = function (what, was, now, note) { return [e.at, it.c.ptype, String(P ? fin.ptcaNo || fin.cagNo : fin.cagNo), String(fin.name || ""), what, was, now, it.fields["Saved by"] || "", e.by, e.saved, e.from, e.file, note]; };
   return chg.map(function (x) { return row(x.label, wcShow(x.was), wcShow(x.now), x.stent && e.f.some(function (y) { return y.ck; }) ? "check against the sticker" : ""); })
-    .concat(wcHeld(it).map(function (x) { return row(x.p[0] === "~" ? "Percentage" : wcLabel(x.p), x.p[0] === "~" ? "" : wcShow(x.was), wcShow(x.now), (x.p[0] === "~" ? "" : "not taken, ") + "check against the paper: " + x.why); }),
+    .concat(wcHeld(it).map(function (x) { return row(x.p[0] === "~" ? wcLineName(x.p) : wcLabel(x.p), x.p[0] === "~" ? "" : wcShow(x.was), wcShow(x.now), (x.p[0] === "~" ? "" : "not taken, ") + "check against the paper: " + x.why); }),
       it.r.left.map(function (x) { return row("Wording", x.was.slice(0, 2000), x.now.slice(0, 2000) || "(removed)", wcSame(x) ? "no correction: " + x.why : "no field for this"); }));
 }
 async function wcSave(id, quiet, auto) {
@@ -15730,7 +15740,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.34", SCRIPT_WANTED = 34;
+const APP_VERSION = "14.35", SCRIPT_WANTED = 35;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };

@@ -160,6 +160,15 @@ function pageHelpers() {
     const q = JSON.parse(JSON.stringify(c.obj)); return [c.changes.map((x) => x.path + "=" + x.now), /\(diagram: 70%\)/.test(wcRender("CAG", q).map((a) => a.t).join("|")), /\(diagram:/.test(txt)];
   });
   eq(r, [["cag.lad.lesions.1.percent=40-45"], true, false], "a corrected stenosis goes into its field although the diagram sheet says otherwise");
+  r = await p.evaluate(async () => {
+    const o = T.ptca(), t = o.proc.targets[0]; t.stents = [Object.assign({}, t.stents[0], { size: "2.5x37 (mid)", name: "Biomime Aura (mid)", site: "Mid LAD" }), Object.assign({}, t.stents[0], { size: "3.0x24", name: "Biomime Aura (prox)", site: "Proximal to Mid LAD" })];
+    const ls = wcRender("PTCA", o).map((a) => a.t).filter((x) => wcStentLine(x) && /Aura/.test(x)), f = await wcReadFile(await T.edit(T.build("PTCA", o), [[ls[0], "3.0x24 Biomime Aura \u2013 Proximal to Mid LAD"], [ls[1], "2.5x37 Biomime Aura \u2013 Mid LAD"]]), "x.docx");
+    const c = wcCompare(f, "PTCA", o), st = c.changes.filter((x) => x.stent), X = c.changes.reduce((a, x) => x.on ? wcWith(a, x.p, x.now) : a, o);
+    const age = (v) => { const D = T.cag(), q = Object.assign(JSON.parse(JSON.stringify(D)), { age: v }), res = {}; wcTidy("CAG", q, wcFlat(D), res, { atoms: [{ t: ": 58 years, Female, Syst. HTN" }], savedAt: "2030-02-05 10:00" }); return (res.odd || []).length; };
+    return [ls.length, st.every((x) => !x.on && /stent line/.test(x.hold)), X.proc.targets[0].stents.map((x) => x.size), age("38"), age("58"),
+      wcSigned([["Dr. P. J. Nathani (Professor & Head)", "Dr. P. J. Nathani"], ["Dr. Milind Phadke, Dr. Zohaib Shaikh (Additional Professor)", "Dr. Milind Phadke, Dr. Zohaib Shaikh"], ["Dr Ashish, Dr Ankita (Cardiology registrar)", "Dr Ashish"]]), wcSigned([["Dr. Milind Phadke (Additional professor)", "Dr. Milind Phadke"]])];
+  });
+  eq(r, [2, true, ["2.5x37 (mid)", "3.0x24"], 1, 0, "Dr Ashish", "Dr. Milind Phadke"], "stents listed the other way round stay as they were; an age the file gives two ways waits; the seniors' usual bold is no signature");
   console.log("== the screen, from file to registry");
   await p.evaluate(() => {
     window.LOG = []; S.cfg.sheetUrl = "https://script.google.com/macros/s/x/exec"; S.cfg.editKey = "k"; S.cfg.userName = "Dr Resident Test";

@@ -26,6 +26,11 @@ let L = label(); ok(L.scanned.blood.hb === "12" && L.typist.blood.hb === "12.5" 
 post("accLog", { id: acc, type: "CAG", no: "9010/2030", n: 10, w: 1, a: 0, changes: "", by: "Typist One", train: { final: { blood: { hb: "11.5" } }, scanned: {}, pages: [] } }); L = label(); ok(L.word && L.word.length === 1 && L.typist, "…also when the case is saved again", L);
 r = post("accList", { days: 30 }); const w = r.rows.find((x) => /word/i.test(x.route)); ok(w && w.w === 1 && /\[typed by Typist One\]/.test(w.changes) && /\[not placed: 1\]/.test(w.changes) && /registry/.test(w.route), "one row on the Scan accuracy tab, outside the scan's percentages", w);
 ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: "wordLog", key: "wrong" }) } }).getContent()).ok === false, "needs the edit key");
+// 14.35: a copy opened before the Word correction cannot put the old values back
+{ const J = (hb, n) => JSON.stringify(Object.assign({ blood: { hb } }, n ? { _word: { log: Array(n).fill({ at: "2030-02-05 10:30", f: [] }) } } : {})), put = (hb, n, no) => { const f = { Name: "STALE CASE", "CAG No": no || "9031/2030", Hb: hb }; return post("append", { type: "CAG", year: "2030", headers: Object.keys(f), values: Object.values(f), lesions: [], caseJson: J(hb, n), orig: { type: "CAG", cagNo: "9031/2030", name: "STALE CASE", year: "2030" } }); };
+  const hb = () => { const x = list().find((y) => /903[12]/.test(y.cagNo)); return post("fetchCase", { id: x.id, type: "CAG", cagNo: x.cagNo }).fields.find((f) => f[0] === "Hb")[1]; };
+  ok(put("12.5", 0).ok && put("11.5", 1).ok, "typed, then corrected in Word"); r = put("12.5", 0); ok(r.ok === false && /NOT SAVED/.test(r.error) && String(hb()) === "11.5", "the older copy is refused, the correction stays", [r, hb()]);
+  ok(put("12.5", 0, "9032/2030").ok === false, "…also under a changed number"); ok(put("11.0", 1).ok && String(hb()) === "11", "a copy that has the correction saves", hb()); ok(put("10.5", 2).ok, "a second Word file saves"); }
 // files from the typing PCs
 const sha = "a".repeat(40), b64 = Buffer.from("PK\x03\x04 made-up").toString("base64"), rowsW = () => X.wordRows_().rows;
 r = post("wordKnown", { pc: "PC 1", shas: [sha] }); ok(r.ok && r.need.length === 1, "not there yet", r);
