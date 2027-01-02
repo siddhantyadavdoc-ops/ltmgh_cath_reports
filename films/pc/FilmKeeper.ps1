@@ -7,16 +7,18 @@
 #               (copy only needs no registry address)
 #   -Remove     stop, and no longer start with Windows
 #   -Check      say whether it is working, and start it again if it is not running
+#   -Older      "folder;folder": list the older films that lie in other folders of the hard drive, so that the app can open them too.
+#               Reads their headers once (it can take a while) and keeps a list beside the settings; the running program takes it from there
 #   -Backup     make the viewer's backup now, then end
 #   -Once       one pass, then end (for testing); -Only NAME takes that one case folder
 # Every night it also backs up the film viewer's database and program folder to the hard drive, and every hour it looks for
 # disk errors and sudden stops in Windows' own log; the app shows them. Both only read this PC.
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
-param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$Backup, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
+param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$Backup, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Older = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 8
+$Version = 9
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
-$CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"; $GuardFile = Join-Path $Dir "guard.json"
+$CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"; $GuardFile = Join-Path $Dir "guard.json"; $OlderFile = Join-Path $Dir "older.json"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
 $Utf8 = New-Object System.Text.UTF8Encoding($false); $Inv = [Globalization.CultureInfo]::InvariantCulture
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -122,8 +124,14 @@ public static class FilmTool {
   static Dictionary<string, string> Head(FileStream f, out long pix, out uint pixLen) {
     pix = 0; pixLen = 0; var d = new Dictionary<string, string>(); var r = new BinaryReader(f);
     if (f.Length < 200) return null;
-    f.Position = 128; if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "DICM") return null;
     bool expl = true, meta = true;
+    f.Position = 128; if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "DICM") {
+      // as an archive keeps a film it was sent: without the first 132 bytes, often without the part that names the transfer syntax
+      f.Position = 0; ushort g0 = U2(r), e0 = U2(r); byte a = r.ReadByte(), b0 = r.ReadByte(); bool vr0 = a >= 65 && a <= 90 && b0 >= 65 && b0 <= 90;
+      if (!(g0 == 2 && e0 <= 1 && vr0) && !(g0 == 8 && e0 <= 0x18)) return null;
+      if (g0 == 8) { meta = false; expl = vr0; }
+      f.Position = 0; d["bare"] = "1";
+    }
     while (f.Position + 8 <= f.Length) {
       long at = f.Position; ushort g = U2(r), e = U2(r);
       if (meta && g != 2) { meta = false; string t; d.TryGetValue("00020010", out t); if (t == "1.2.840.10008.1.2") expl = false; if (t == "1.2.840.10008.1.2.2" || t == "1.2.840.10008.1.2.1.99") return d; f.Position = at; continue; }
@@ -132,7 +140,7 @@ public static class FilmTool {
       if (len == 0xFFFFFFFF) { SkipItems(r, expl); continue; }
       if (len <= 1024 && vr != "SQ" && vr != "OB" && vr != "OW" && vr != "UN" && f.Position + len <= f.Length) {
         byte[] b = r.ReadBytes((int)len); string v;
-        if ((vr == "US" || !expl && g == 0x28 && (e == 2 || e == 0x10 || e == 0x11 || e == 0x100)) && len == 2) v = BitConverter.ToUInt16(b, 0).ToString();
+        if ((vr == "US" || !expl && g == 0x28 && (e == 2 || e == 0x10 || e == 0x11 || e >= 0x100 && e <= 0x103)) && len == 2) v = BitConverter.ToUInt16(b, 0).ToString();
         else v = Encoding.GetEncoding("iso-8859-1").GetString(b).Trim('\0', ' ');
         d[g.ToString("x4") + e.ToString("x4")] = v;
       } else Skip(f, len);
@@ -140,21 +148,32 @@ public static class FilmTool {
     return d;
   }
   public static Dictionary<string, string> Read(string p) { using (var f = Open(p)) { long x; uint n; var d = Head(f, out x, out n); if (d != null) d["pixels"] = x > 0 ? "1" : ""; return d; } }
+  static string F(double v) { return v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture); }
+  static double One(Dictionary<string, string> d, string k, double none) { string v; double x; if (!d.TryGetValue(k, out v)) return none; return double.TryParse(v.Split('\\')[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x) ? x : none; }
+  // a film that does not say how it is packed: does its first picture begin as a JPEG?
+  static bool Jpeg(FileStream f, long pix) { f.Position = pix; var r = new BinaryReader(f); if (U2(r) != 0xFFFE) return false; U2(r); Skip(f, r.ReadUInt32()); if (U2(r) != 0xFFFE) return false; U2(r); r.ReadUInt32(); return r.ReadByte() == 0xFF && r.ReadByte() == 0xD8; }
   // the frames, as they are, into ffmpeg; it writes a small H.264 video without any patient detail
   public static string Video(string film, string ffmpeg, string mp4, string fps, int crf, bool now) {
     using (var f = Open(film)) {
       long pix; uint len; var d = Head(f, out pix, out len);
-      string ts = d["00020010"]; bool enc = len == 0xFFFFFFFF;
-      string input;
+      string ts; if (!d.TryGetValue("00020010", out ts)) ts = ""; bool enc = len == 0xFFFFFFFF;
+      string input, tone = ""; int all, used; string bits; if (!d.TryGetValue("00280100", out bits) || !int.TryParse(bits, out all)) all = 8; if (!d.TryGetValue("00280101", out bits) || !int.TryParse(bits, out used) || used < 1 || used > all) used = all;
+      if (all == 16 && used > 8) {                        // more than 256 shades of grey: the part the film itself says to show, else all of it
+        string sg; if (d.TryGetValue("00280103", out sg) && sg == "1") return "a kind of film this program cannot read (signed)";
+        double c = One(d, "00281050", 0), w = One(d, "00281051", 0), k = One(d, "00281053", 1), o0 = One(d, "00281052", 0), lo = 0, hi = Math.Pow(2, used) - 1; if (k == 0) k = 1;
+        if (w > 1) { double x = (c - w / 2 - o0) / k, y = (c + w / 2 - o0) / k; if (y > 0 && x < hi && y > x) { lo = x; hi = y; } }
+        if (enc) { double m = Math.Pow(2, 16 - used); lo *= m; hi *= m; }         // ffmpeg gives a JPEG's shades at the top of the 16 bits
+        tone = "lut=y='clip((val-(" + F(lo) + "))*65535/" + F(hi - lo) + ",0,65535)',format=gray,";
+      }
       if (enc) {
-        if (!ts.StartsWith("1.2.840.10008.1.2.4.5") && ts != "1.2.840.10008.1.2.4.70") return "a kind of film this program cannot read (" + ts + ")";
+        if (ts == "" ? !Jpeg(f, pix) : !ts.StartsWith("1.2.840.10008.1.2.4.5") && ts != "1.2.840.10008.1.2.4.70") return "a kind of film this program cannot read (" + ts + ")";
         input = "-f mjpeg -framerate " + fps + " -i pipe:0";
       } else {
-        if (d["00280100"] != "8" || (d.ContainsKey("00280002") && d["00280002"] != "1")) return "a kind of film this program cannot read";
-        input = "-f rawvideo -pix_fmt gray -s " + d["00280011"] + "x" + d["00280010"] + " -framerate " + fps + " -i pipe:0";
+        if (all != 8 && all != 16 || (d.ContainsKey("00280002") && d["00280002"] != "1")) return "a kind of film this program cannot read";
+        input = "-f rawvideo -pix_fmt " + (all == 16 ? "gray16le" : "gray") + " -s " + d["00280011"] + "x" + d["00280010"] + " -framerate " + fps + " -i pipe:0";
       }
       string pi; d.TryGetValue("00280004", out pi);
-      var ps = new ProcessStartInfo(ffmpeg, "-nostdin -v error -y -threads 1 " + input + " -map_metadata -1 -an -vf \"" + (pi == "MONOCHROME1" ? "negate," : "") + "scale=trunc(iw/2)*2:trunc(ih/2)*2:out_range=tv,format=yuv420p\" -c:v libx264 -threads 2 -preset medium -crf " + crf + " -g 15 -movflags +faststart \"" + mp4 + "\"");
+      var ps = new ProcessStartInfo(ffmpeg, "-nostdin -v error -y -threads 1 " + input + " -map_metadata -1 -an -vf \"" + tone + (pi == "MONOCHROME1" ? "negate," : "") + "scale=trunc(iw/2)*2:trunc(ih/2)*2:out_range=tv,format=yuv420p\" -c:v libx264 -threads 2 -preset medium -crf " + crf + " -g 15 -movflags +faststart \"" + mp4 + "\"");
       ps.UseShellExecute = false; ps.CreateNoWindow = true; ps.RedirectStandardInput = true; ps.RedirectStandardError = true;
       using (var p = Process.Start(ps)) {
         var err = new StringBuilder(); p.ErrorDataReceived += delegate(object o, DataReceivedEventArgs a) { if (a.Data != null && err.Length < 500) err.Append(a.Data + " "); }; p.BeginErrorReadLine();
@@ -183,7 +202,7 @@ function Log([string]$t) {
     if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 2MB) { Move-Item -LiteralPath $LogFile -Destination ($LogFile + ".old") -Force }
     [IO.File]::AppendAllText($LogFile, (Get-Date).ToString("yyyy-MM-dd HH:mm:ss", $Inv) + "  " + $t + "`r`n", $Utf8)
   } catch {}
-  if ($Once -or $Setup -or $Backup) { Write-Host $t }
+  if ($Once -or $Setup -or $Backup -or $Older) { Write-Host $t }
 }
 function SaveText([string]$file, [string]$text) { $tmp = $file + ".new"; [IO.File]::WriteAllText($tmp, $text, $Utf8); Move-Item -LiteralPath $tmp -Destination $file -Force }
 function Call($cfg, [string]$action, $more) {
@@ -262,10 +281,10 @@ function ReadCase($s) {
   $st = @{}
   foreach ($f in $s.files) {
     if ($f.Name -eq "DICOMDIR") { continue }
-    $d = $null; try { $d = [FilmTool]::Read($f.FullName) } catch { if ($f.Length -gt 100KB) { throw "$($f.Name): $($_.Exception.Message)" } }
+    $d = $null; try { $d = [FilmTool]::Read($f.FullName) } catch { if ($f.Length -gt 100KB -and -not $s.many) { throw "$($f.Name): $($_.Exception.Message)" } }
     if (-not $d) { continue }
     $uid = Tag $d "0020000d"; if (-not $uid) { continue }
-    if (-not $st.ContainsKey($uid)) { $st[$uid] = @{ id = [FilmTool]::Id($uid); folder = $s.name; pid = (Tag $d "00100020"); name = (Tag $d "00100010"); age = (Tag $d "00101010"); sex = (Tag $d "00100040"); date = (Tag $d "00080020"); time = (Tag $d "00080030"); runs = (New-Object Collections.ArrayList); files = @{} } }
+    if (-not $st.ContainsKey($uid)) { $st[$uid] = @{ id = [FilmTool]::Id($uid); folder = $s.name; pid = (Tag $d "00100020"); name = (Tag $d "00100010"); age = (Tag $d "00101010"); sex = (Tag $d "00100040"); date = (Tag $d "00080020"); time = (Tag $d "00080030"); runs = (New-Object Collections.ArrayList); files = @{}; uid = $uid; mod = (Tag $d "00080060") } }
     $frames = [int](Num (Tag $d "00280008")); if (-not $d["pixels"] -or $frames -lt 2) { continue }
     $fps = Num (Tag $d "00082144"); if ($fps -le 0) { $fps = Num (Tag $d "00180040") }; if ($fps -le 0) { $ft = Num (Tag $d "00181063"); if ($ft -gt 0) { $fps = 1000 / $ft } }; if ($fps -le 0 -or $fps -gt 60) { $fps = 15 }
     $k = [FilmTool]::Id((Tag $d "00080018"))
@@ -280,6 +299,51 @@ function ReadCase($s) {
   }
   return @($st.Values)
 }
+# ---------- older films in other folders of the hard drive ----------
+# reads the headers once; only cath films (XA) with moving pictures, and no study that the program keeps already. Nothing is written beside the films
+function IndexOlder($cfg, [string[]]$dirs) {
+  $d = FindDrive $cfg; if (-not $d) { throw "the hard drive is not connected" }; $root = Split-Path $d -Parent
+  $known = @{}; $n = 0; $t = Get-Date
+  foreach ($y in [IO.Directory]::GetDirectories($d)) { foreach ($c in [IO.Directory]::GetDirectories($y)) { foreach ($f in (New-Object IO.DirectoryInfo($c)).EnumerateFiles("*", [IO.SearchOption]::AllDirectories)) {
+    if ($f.Name -eq "checksums.txt" -or $f.Name -eq "DICOMDIR") { continue }; $h = $null; try { $h = [FilmTool]::Read($f.FullName) } catch {}; $n++; if ($h) { $known[(Tag $h "0020000d")] = 1 }
+  } } }
+  Log "Older films: $($known.Count) studies are kept already ($n files looked at)."
+  $files = New-Object Collections.ArrayList
+  foreach ($x in $dirs) { if (-not [IO.Directory]::Exists($x)) { throw "not found: $x" }; if (-not [IO.Path]::GetFullPath($x).StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFullPath($x + "\").StartsWith([IO.Path]::GetFullPath($d + "\"), [StringComparison]::OrdinalIgnoreCase)) { throw "not an older folder of the hard drive: $x" }; foreach ($f in (New-Object IO.DirectoryInfo($x)).EnumerateFiles("*", [IO.SearchOption]::AllDirectories)) { [void]$files.Add($f) } }
+  Log "Older films: $($files.Count) files to look at."
+  $out = New-Object Collections.ArrayList; $twice = 0
+  foreach ($c in @(ReadCase @{ name = ""; path = $root; files = $files; many = $true })) {
+    if ($c.mod -ne "XA" -or -not $c.runs.Count) { continue }; if ($known.ContainsKey($c.uid)) { $twice++; continue }
+    # its folder can carry the patient's name, so the app gets the cath number, or nothing that says who it is
+    $m = [regex]::Match($c.pid.ToUpperInvariant(), '^\s*(C[A-Z]{0,5})?[\W_]*\d{1,4}([\W_]+AP\W*\d{1,5})?([\W_]+(20)?\d\d)?\s*$'); $label = $(if ($m.Success) { "OLDER_" + ([regex]::Replace($m.Value.Trim(), '[^A-Z0-9]+', "_")).Trim("_") } else { "OLDER_" + $c.id.Substring(0, 6) })
+    $bytes = 0L; $fl = @{}; foreach ($k in @($c.files.Keys)) { $p = $c.files[$k]; $bytes += (New-Object IO.FileInfo($p)).Length; $fl[$k] = $p.Substring($root.Length).TrimStart([char[]]"\/") }
+    $runs = @($c.runs | Where-Object { $c.skip -notcontains $_.k } | ForEach-Object { $_.Remove("same"); $_.Remove("size"); $_ } | Sort-Object { $_.n }, { $_.t })
+    [void]$out.Add(@{ id = $c.id; folder = $label; pid = $c.pid; name = $c.name; age = $c.age; sex = $c.sex; date = $c.date; time = $c.time; runs = $runs; mb = [math]::Round($bytes / 1MB, 1); copied = $true; files = $fl })
+  }
+  # the first line says when; then one film a line, so that no line is too long for Windows PowerShell
+  SaveText $OlderFile ((@((Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss", $Inv)) + @($out | ForEach-Object { ConvertTo-Json $_ -Depth 6 -Compress })) -join "`n")
+  Log "Older films: $($out.Count) are ready to be listed, $twice are kept already, $([math]::Round(((Get-Date) - $t).TotalMinutes)) min."
+  return $out.Count
+}
+$script:OlderAt = ""; $script:OldFilms = @{}
+function LoadOlder() {
+  if (-not [IO.File]::Exists($OlderFile)) { return $script:OldFilms }
+  $at = [IO.File]::GetLastWriteTimeUtc($OlderFile).Ticks; if ("$at" -eq $script:OlderAt) { return $script:OldFilms }
+  try { $h = @{}; $o = @([IO.File]::ReadAllLines($OlderFile, $Utf8)); foreach ($l in ($o | Select-Object -Skip 1)) { if ($l) { $x = ConvertFrom-Json $l; $h[[string]$x.id] = $x } }; $script:OldFilms = $h; $script:OlderMade = "made " + $o[0] } catch { Log "The list of older films could not be read: $($_.Exception.Message)" }
+  $script:OlderAt = "$at"; return $script:OldFilms
+}
+# at most 60 in one pass, after the newer cases
+function ListOlder($cfg, $state) {
+  $L = LoadOlder; $todo = @($L.Keys | Where-Object { (Entry $state "older:$_").listed -ne $script:OlderMade } | Sort-Object { $L[$_].date } -Descending)
+  for ($i = 0; $i -lt $todo.Count -and $i -lt 60; $i += 20) {
+    $ids = @($todo[$i..([math]::Min($i + 19, $todo.Count - 1))])
+    $a = Call $cfg "filmStudies" @{ studies = @($ids | ForEach-Object { $x = $L[$_]; @{ id = $x.id; folder = $x.folder; pid = $x.pid; name = $x.name; age = $x.age; sex = $x.sex; date = $x.date; time = $x.time; runs = @($x.runs); mb = $x.mb; copied = $true } }) }
+    foreach ($b in @($a.bad)) { if ($b) { Log "Not listed: $b" } }
+    foreach ($k in $ids) { (Entry $state "older:$k").listed = $script:OlderMade }; SaveState $state; Tend
+  }
+  if ($todo.Count) { Log "Older films listed: $([math]::Min(60, $todo.Count)) of $($todo.Count)" }
+  return ($todo.Count -gt 60)
+}
 # the case's folders: on this PC, and its copy on the hard drive (the viewer deletes old films from the PC, whole cases or parts)
 function CaseFolders($cfg, [string]$name) {
   if (-not $name -or $name -match '[\\/:*?"<>|]' -or $name -match '^\.+$') { return }
@@ -288,7 +352,12 @@ function CaseFolders($cfg, [string]$name) {
 }
 function SendRuns($cfg, $item) {
   $c = $null; $left = @($item.need | Where-Object { $_ }); $n = 0; $start = Get-Date; $why = ""
-  foreach ($path in @(CaseFolders $cfg $item.folder)) {
+  $old = (LoadOlder)[[string]$item.id]; $root = FindDrive $cfg
+  if ($old -and $root) {                                                       # an older film: its files are known one by one
+    $fl = @{}; foreach ($p in $old.files.PSObject.Properties) { $q = Join-Path (Split-Path $root -Parent) $p.Value; if ([IO.File]::Exists($q)) { $fl[$p.Name] = $q } }
+    if ($fl.Count) { $c = @{ id = $old.id; files = $fl; runs = @($old.runs | Where-Object { $fl.ContainsKey($_.k) }); skip = @() } }
+  }
+  foreach ($path in @($(if (-not $c) { CaseFolders $cfg $item.folder }))) {
     try { $x = @(ReadCase @{ name = $item.folder; path = $path; files = @((New-Object IO.DirectoryInfo($path)).GetFiles("*", [IO.SearchOption]::AllDirectories)) } | Where-Object { $_.id -eq $item.id })[0] } catch { $why = $_.Exception.Message; continue }
     if (-not $x) { continue }
     if (-not $c) { $c = $x } else { foreach ($y in $x.runs) { if (-not $c.files.ContainsKey($y.k)) { $c.files[$y.k] = $x.files[$y.k]; [void]$c.runs.Add($y) } } }
@@ -493,11 +562,11 @@ function Pass($cfg, $state) {
   $talk = $script:Talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
   if ($talk) { $script:Net = 0; Serve $cfg $false }                          # someone may be waiting
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
-  if ($talk) { ListCases $cfg $state $toList; if (-not $more) { Serve $cfg $true } }      # videos nobody asked for wait until all is copied
+  $old = $false; if ($talk) { ListCases $cfg $state $toList; if (-not $more) { $old = ListOlder $cfg $state }; if (-not $more) { Serve $cfg $true } }      # videos nobody asked for wait until all is copied
   if ($a.away) { throw "the registry cannot be reached" }
   # the registry matches films and ECGs to cases when it is asked to, which can take minutes: nobody waits for it here
   if ($talk -and $a.tidy) { [void][FilmTool]::Send($cfg.url + "?app=films", (ConvertTo-Json @{ action = "filmTidy"; token = $cfg.plain; pc = $cfg.pc } -Compress)) }
-  return ($more -or ($talk -and $toList.Count -gt 100))
+  return ($more -or $old -or ($talk -and $toList.Count -gt 100))
 }
 function SaveState($state) { SaveText $StateFile (ConvertTo-Json $state -Depth 4 -Compress) }
 function Running() { try { $id = [int][IO.File]::ReadAllText($PidFile); $p = Get-Process -Id $id; if ($p.ProcessName -match "powershell|pwsh") { return $p } } catch {}; return $null }
@@ -570,6 +639,7 @@ if ($Setup) {
 
 try { $cfg = LoadCfg } catch { Log $_.Exception.Message; exit 1 }
 $state = LoadState
+if ($Older) { try { [void][FilmTool]::Quiet(); $n = IndexOlder $cfg @($Older -split ";" | ForEach-Object { $_.Trim().Trim('"').TrimEnd("\") } | Where-Object { $_ }); Write-Host "Older films ready: $n. The running program lists them in the app."; exit 0 } catch { Log "The older films were NOT listed: $($_.Exception.Message)"; Write-Host "NOT RIGHT: $($_.Exception.Message)"; exit 2 } }
 if ($Backup) { Nightly $cfg $true; $g = LoadGuard; if ($g.why) { Write-Host "NOT RIGHT: $($g.why)"; exit 2 }; Write-Host "Backed up: $($g.mb) MB."; exit 0 }
 if ($Once) { try { [void](Pass $cfg $state); $t = Get-Date; while ([FilmTool]::Sending() -and ((Get-Date) - $t).TotalSeconds -lt 360) { Start-Sleep -Milliseconds 100 }; exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
 $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
