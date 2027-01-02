@@ -2220,6 +2220,21 @@ function lesionSentence(L, subject, note) {
   return s + lesionNoteClause(L);
 }
 
+/* 14.39: the lesions recorded in one segment of a main vessel. Rows left empty
+   are passed over when another one says something, and the same bare stent
+   written twice counts once. */
+function segmentLesions(lesions, segName) {
+  const all = lesions.filter(function (x) { return String(x.segment || "").trim() === segName; });
+  const said = all.filter(function (L) { return has(L.percent) || isUnread(L.percent) || (L.chars || []).length || L.stent || has(L.note) || isUnread(L.note); });
+  const seen = {};
+  const out = said.filter(function (L) {
+    if (!isStentOnlySegmentLesion(L)) return true;
+    const k = JSON.stringify([L.stentType || "", stentConditionParts(L), L.note || ""]);
+    if (seen[k]) return false;
+    seen[k] = true; return true;
+  });
+  return out.length ? out : all.slice(0, 1);
+}
 function vesselLesionSentences(cag, key, dg) {
   const v = V_BY_KEY[key];
   const V = (cag || {})[key] || {};
@@ -2251,15 +2266,18 @@ function vesselLesionSentences(cag, key, dg) {
   let i = 0;
   while (i < segOrder.length) {
     const segName = segOrder[i];
-    const L = lesions.filter(function (x) { return String(x.segment || "").trim() === segName; })[0];
+    const here = segmentLesions(lesions, segName), L = here[0];
     matched[segName] = true;
-    if (L && isStentOnlySegmentLesion(L)) {
+    if (here.length > 1) {          // 14.39: every lesion of the segment, not only the first
+      here.forEach(function (x) { out.push(lesionSentence(x, segmentSubject(v, V, segName, 0), notes[lesions.indexOf(x)])); });
+      i++;
+    } else if (L && isStentOnlySegmentLesion(L)) {
       const run = [{ seg: segName, L: L }];
       let k = i + 1;
       while (k < segOrder.length) {
         const nextName = segOrder[k];
-        const nextL = lesions.filter(function (x) { return String(x.segment || "").trim() === nextName; })[0];
-        if (!nextL || !isStentOnlySegmentLesion(nextL)) break;
+        const nexts = segmentLesions(lesions, nextName), nextL = nexts[0];
+        if (!nextL || nexts.length > 1 || !isStentOnlySegmentLesion(nextL)) break;
         run.push({ seg: nextName, L: nextL });
         matched[nextName] = true;
         k++;
@@ -2381,18 +2399,24 @@ function vesselProse(cag, key, dg) {
   const own = vesselLesionSentences(cag, key, dg);
   own.forEach(function (s) { parts.push(s); });
 
+  let branchLesion = false;       // 14.39: a diseased branch is not followed by "Normal."
   if (v.branch) {
     const b = branchProse(cag, v.branch, dg);
     if (has(b)) parts.push(b);
+    if (vesselLesionSentences(cag, v.branch, dg).length) branchLesion = true;
   }
 
   ["pda", "plv"].forEach(function (pk) {
     if (posteriorOwner(cag, pk) !== key) return;
     const b = branchProse(cag, pk, dg);
     if (has(b)) parts.push(b);
+    if (vesselLesionSentences(cag, pk, dg).length) branchLesion = true;
   });
 
-  if (!parts.length || (!own.length && parts.length === 1 && !V.involved)) {
+  // 14.39: the sheet that carries this vessel was never read, so nothing says it
+  // is normal: a red blank for the doctor to fill, instead of "Normal."
+  if (!own.length && vesselUnread(cag, key)) parts.push(UNREAD);
+  else if (!parts.length || (!own.length && parts.length === 1 && !V.involved && !branchLesion)) {
     if (!own.length) parts.push("Normal.");
   }
   const vnote = vesselNoteClause(V);
@@ -3801,6 +3825,53 @@ function adoptDiagramFindings(D, scanned) {
   }
   dg.adopted = adopted;
   return adopted;
+}
+
+/* 14.39: the main vessels whose angiogram sheet was not read and about which no
+   other sheet says anything. Kept on the case (cag._noSheet) so the report
+   prints a red blank for them until somebody fills the vessel in or says it is
+   normal. Cases saved before 14.39 have no list and print as they did. */
+function markUnreadVessels(D, scanned) {
+  const out = [];
+  [["a1", "lm"], ["a1", "lad"], ["a2", "lcx"], ["a2", "rca"]].forEach(function (p) {
+    const V = D.cag[p[1]] || {};
+    if (scanned[p[0]] || (V.lesions || []).length || has(V.type) || has(V.timi) || V.originNormal || has(V.anomalousFrom) || has(V.origin) || has(V.note) || V.involved) return;
+    out.push(p[1]);
+  });
+  if (out.length) D.cag._noSheet = out;
+  return out;
+}
+function vesselUnread(cag, key) {
+  const l = (cag || {})._noSheet;
+  return Array.isArray(l) && l.indexOf(key) >= 0;
+}
+function vesselIsNormal(key) {
+  const cag = (S.D || {}).cag;
+  if (!cag || !Array.isArray(cag._noSheet)) return;
+  cag._noSheet = cag._noSheet.filter(function (k) { return k !== key; });
+  render();
+}
+/* what the angiogram page will say by itself, for the review screen */
+function cagSilentPanel(D) {
+  const cag = D.cag || {}, mains = ["lm", "lad", "lcx", "rca"];
+  let h = "";
+  const un = mains.filter(function (k) { return vesselUnread(cag, k) && !vesselLesionSentences(cag, k).length; });
+  if (un.length) h += `<div class="warn err"><b>Not read: ${esc2(un.map(function (k) { return V_BY_KEY[k].abbr; }).join(", "))}.</b> The angiogram sheet for ${un.length > 1 ? "these vessels" : "this vessel"} is not in this case. The report prints a red blank there, and the SVD / DVD / TVD line may be incomplete. Add the sheet, fill the vessel in below, or say it is normal.
+    <div class="btns">${un.map(function (k) { return `<button class="b" onclick="vesselIsNormal('${k}')">${esc2(V_BY_KEY[k].abbr)} is normal</button>`; }).join("")}</div></div>`;
+  const nor = mains.filter(function (k) {
+    const c = Object.assign({}, cag); c[k] = Object.assign({}, cag[k], { note: "" });
+    return !vesselUnread(cag, k) && /(^|\s)Normal\.$/.test(vesselProse(c, k));
+  });
+  if (nor.length) h += `<p class="hint">No lesion is recorded in ${esc2(nor.map(function (k) { return V_BY_KEY[k].abbr; }).join(", "))}: printed as normal.</p>`;
+  const two = [];
+  mains.forEach(function (k) {
+    (V_BY_KEY[k].segs || []).forEach(function (sg) {
+      const l = segmentLesions((cag[k] || {}).lesions || [], sg);
+      if (l.length > 1) two.push(sg + " " + V_BY_KEY[k].abbr + " (" + l.map(function (L) { return pctLabel(pctInfo(L)) || (L.stent ? "stent" : "no figure"); }).join(", ") + ")");
+    });
+  });
+  if (two.length) h += `<div class="warn">More than one lesion in the same segment: <b>${esc2(two.join("; "))}</b>. All of them print. Delete one if it is the same lesion read twice.</div>`;
+  return h;
 }
 
 /* ---- the review screen's part ---- */
@@ -5830,6 +5901,9 @@ function ptcaBriefHistoryLines(P) {
   if (has(efl)) out.push(efl);
   if (has(P.cagFinding)) out.push("CAG s/o " + String(P.cagFinding).trim() +
     (has(P.cagDate) ? " (" + String(P.cagDate).trim() + ")" : ""));
+  // 14.39: the front page's Past History (CVA, IHD, prior PTCA, the three lines) was never printed
+  const past = pastText(P.past || {});
+  if (has(past)) out.push("Past history : " + past);
   const tgt = ptcaTargetText(P);
   out.push("Posted for PTCA" + (has(tgt) ? " to " + tgt : "") +
     (has(P.date) ? " (" + String(P.date).trim() + ")" : ""));
@@ -6875,7 +6949,7 @@ function applyCagToPtca(P, D) {
     if (P.dx.thrombolysed == null) P.dx.thrombolysed = D.dx.thrombolysed;
     if (P.dx.agent == null) P.dx.agent = D.dx.agent;
   }
-  const anyPast = P.past.cvaBleed || P.past.ischaemic || P.past.ihd || has(P.past.ptca);
+  const anyPast = P.past.cvaBleed || P.past.ischaemic || P.past.ihd || has(P.past.ptca) || has(P.past.note);
   if (!anyPast && D.past) {
     P.past.cvaBleed = !!D.past.cvaBleed; P.past.ischaemic = !!D.past.ischaemic;
     P.past.ihd = !!D.past.ihd; P.past.ptca = D.past.ptca || ""; if (has(D.past.note)) P.past.note = D.past.note;
@@ -6894,7 +6968,7 @@ function applyCagToPtca(P, D) {
   if (!has(P.quick.creat)) P.quick.creat = P.blood.srCreat || "";
   if (!has(P.quick.k)) P.quick.k = potassiumOf(P.blood.srNaK);
   ["lm", "lad", "lcx", "rca"].forEach(function (k) {
-    let prose = vesselProse(D.cag, k);
+    let prose = vesselUnread(D.cag, k) && !vesselLesionSentences(D.cag, k).length ? "" : vesselProse(D.cag, k);   // 14.39: an unread vessel stays blank
     // the PTCA report has no ramus row: the ramus counts with the LCx system,
     // so its findings ride on the LCx line
     if (k === "lcx") {
@@ -7321,7 +7395,7 @@ const PROMPT_P1 = `You are reading a photograph of a CORONARY ANGIOGRAPHY REPORT
 The form is PRE-PRINTED. Only the HANDWRITING (usually blue/black pen) is patient data. Never return pre-printed label text as a value.
 
 LEFT-MARGIN CHECKLIST — REPORT ONLY UNDER "checklist"
-- Running down the left margin of the sheet, outside the main form, is a short staff sign-off checklist: "RG", "R", "F", "DP", "PT", "Local", "Consent" — each its own small box, stacked vertically alongside the whole page. It is a pre-procedure administrative checklist, not part of the clinical form.
+- Running down the left margin of the sheet, outside the main form, is a short staff sign-off checklist: "RG", "R", "F", "DP", "PT", "Local", "Consent" — each its own small box, stacked vertically alongside the whole page. It is a pre-procedure administrative checklist, not part of the clinical form. The "F" box is the one most often missed: it is small, sits between "R" and "DP", and its tick often runs onto the letter itself — look at it on its own.
 - Report each of these seven boxes under the "checklist" key: true if its box carries a tick, cross, dot or any deliberate pen mark, false if empty. Judge each box on its own; do not assume the rest are ticked because some are.
 - These marks belong ONLY to "checklist". They are not a diagnosis, past history, risk factor, catheter route or valve grade, even where a box sits close beside a real field (for example "PT" beside Past History, or "Consent" beside the echo/valve area) — a mark there must never be read into "past.ptca", the valve table, or any other key.
 
@@ -7345,7 +7419,7 @@ DATE BESIDE CLINICAL DIAGNOSIS — STACKED VERTICALLY
 BOXED FIELDS
 - The CAG No. is digits only and never contains letters. Residents usually write just the number (e.g. 2371); some add the year after it (2371/2026 or 23712026). Copy exactly what is written — never add a year that is not written.
 - CAG No., IPD/OPD No. and Date are each a row of individual printed boxes (one character per box) rather than a plain underline — Date is split into three pairs of boxes for day/month/year. Read the boxes left to right as one continuous value, exactly as you would an underline.
-- IDENTITY NUMBERS, top right: the newest printing has TWO combs under each other — "IPD No. :" with its boxes above, "OPD No. :" with its boxes below. Return the upper row as "ipdNo" and the lower as "opdNo" (digits/letters as written; omit a row whose boxes are all empty). Older printings have ONE comb labelled "IPD/OPD No." — return that as "ipdOpdNo" and leave ipdNo / opdNo out. A number written in the margin near the boxes instead of inside them still belongs to the nearer label.
+- IDENTITY NUMBERS, top right: the newest printing has TWO combs under each other — "IPD No. :" with its boxes above, "OPD No. :" with its boxes below. Return the upper row as "ipdNo" and the lower as "opdNo" (digits/letters as written; omit a row whose boxes are all empty). Read these digit by digit, one box at a time, and count them: an IPD number is usually five digits (e.g. 68649, 71079) — do not drop a digit that sits in the first or last box, or join two boxes into one; a 7 and a 9, a 1 and a 7, a 3 and an 8 are the usual confusions, so look twice at those. Older printings have ONE comb labelled "IPD/OPD No." — return that as "ipdOpdNo" and leave ipdNo / opdNo out. A number written in the margin near the boxes instead of inside them still belongs to the nearer label.
 - Only transcribe boxes that actually contain handwriting. A box left empty because the value is simply shorter than the row of boxes (e.g. a 6-digit CAG No. in a row of 15 boxes) is normal and NOT an illegible character — stop at the last box that has a mark in it and do not pad the rest with "?". Only use "?" for a box that clearly has a mark you cannot make out.
 
 UNDERLINE FIELDS
@@ -7353,7 +7427,7 @@ UNDERLINE FIELDS
 - HEIGHT / WEIGHT: newer printings carry "Height : ____ cm   Weight : ____ kg" to the right of the Date boxes. Return the numbers as "height" and "weight" (digits only, no units); omit when blank or when the printing has no such blanks.
 
 LEADS
-- After "ST up", "Q waves", "T down", "ST depression" a lead range may be handwritten (e.g. "V1-V3"). Put it in the matching *Leads key.
+- After "ST up", "Q waves", "T down", "ST depression" a lead range may be handwritten (e.g. "V1-V3"). Put it in the matching *Leads key. Copy the WHOLE list written there, every group of leads in the order written, with its commas and "&" (e.g. "II, III, aVF & V4-V6", "I, aVL, V5-V6"): a list often runs on past the printed line or onto a second line, and a group left out was the commonest ECG error in the signed reports.
 
 FREE-TEXT ECG NOTE — ON THE CST LINE
 - The "CST : (+) ☐ (−) ☐" line carries a long ruled line after those two boxes, with no printed label, for any further ECG comment written in longhand — e.g. "poor R wave progression", "LBBB", "LVH by voltage".
@@ -7447,7 +7521,7 @@ Also read:
 - grafts — limaNormal and rimaNormal for the "LIMA: Normal" and "RIMA: Normal" boxes; note for handwriting on the Grafts line.
 - renalL / renalR — the Left and Right renal arteries. These may be printed as one combined "Renals :" line or as two separate lines beginning "Left Renal:" and "Right Renal:" — handle either. Each reads: Normal, Ostial, ____% stenosis, Stent. Set normal:true when its "Normal" box is ticked; otherwise record the stenosis as a lesion in the usual shape (set segment "Ostial" when the Ostial box is ticked, else leave segment empty), and set stent:true on that lesion if the renal Stent box is ticked. Omit a renal artery entirely if its line is absent or nothing on it is marked.
 - finalDx — the row of vessel boxes on the Final Diagnosis line: "Final Diagnosis : ☐ LM ☐ LAD ☐ D1, ☐ LCX ☐ OM, ☐ RCA, ☐ PDA, ☐ PLV, ☐ Ramus" (keys lm, lad, d1, lcx, om, rca, pda, plv, ramus). Ramus is the last box on that row, after PLV. Return ONLY the boxes with a pen mark in them — on a typical sheet one to three are ticked and the rest are empty printed boxes. Never tick a vessel because it was diseased elsewhere, and never return them all. Newer printings add a "Non obstructive CAD" box and, beside it, a "Non-anginal chest pain" box on the line just below that row: return finalDx.nonObstructive: true and finalDx.nacp: true when ticked (these two are on the Final Diagnosis line, separate from the Clinical Diagnosis boxes of sheet 1).
-- plan — the Plan block is three printed lines: "Plan : ☐ MMM , PTCA to ☐ LM ☐ LAD ☐ D1, ☐ LCX ☐ OM, ☐ RCA, ☐ Ramus", then "with ☐ IVUS ☐ Rota ☐ CABG ☐ DCB", then the two printed sentences "Continued Medical Management" and "Aggressive control of risk factors" (each may have a handwritten tick before it). Keys: mmm; ptcaTo (any of LM, LAD, D1, LCX, OM, RCA, Ramus — the Ramus box is the last one on the "PTCA to" row, after RCA); ivus, rota, cabg, dcb (the four boxes on the "with" line, in that order — CABG is the third, right after Rota, and is ticked on its own when surgery is planned; DCB, drug coated balloon, is the LAST box on that line, right after CABG, and is ticked together with the vessel(s) on the "PTCA to" row it is meant for); cmm (Continued Medical Management); riskControl (Aggressive control of risk factors). Return only what is ticked; a Plan line with nothing ticked gives no keys.
+- plan — the Plan block is three printed lines: "Plan : ☐ MMM , PTCA to ☐ LM ☐ LAD ☐ D1, ☐ LCX ☐ OM, ☐ RCA, ☐ Ramus", then "with ☐ IVUS ☐ Rota ☐ CABG ☐ DCB", then the two printed sentences "Continued Medical Management" and "Aggressive control of risk factors" (each may have a handwritten tick before it). Keys: mmm; ptcaTo (any of LM, LAD, D1, LCX, OM, RCA, Ramus — the Ramus box is the last one on the "PTCA to" row, after RCA); ivus, rota, cabg, dcb (the four boxes on the "with" line, in that order — CABG is the third, right after Rota, and is ticked on its own when surgery is planned; DCB, drug coated balloon, is the LAST box on that line, right after CABG, and is ticked together with the vessel(s) on the "PTCA to" row it is meant for); cmm (Continued Medical Management); riskControl (Aggressive control of risk factors). These two sentences have no printed box: their tick is a small mark just before the sentence, in the margin, or drawn over the first words, and it is often faint — look at the start of each of the two sentences on its own before deciding (in the signed reports they were ticked in about one CAG in seven and the scanner missed almost every one). Return only what is ticked; a Plan line with nothing ticked gives no keys.
 - ptcaTo comes ONLY from the boxes on the "Plan : ☐ MMM , PTCA to …" row itself. The Final Diagnosis row above it has the same vessel boxes and is a different thing — a vessel ticked there is NOT a PTCA target. Never infer a target from the vessel findings on the sheets (a plaque or a lesion in a vessel does not make it a target). When no box on the Plan row is marked, return ptcaTo as an empty list.
 - finalDiagnosisExtra — any other handwriting on the Final Diagnosis line.
 
@@ -9871,6 +9945,7 @@ function cagMergeOf(have) {
   chkCase(merged, "CAG", "scan");                   // 13.69: dates, numbers, corrections learned
   rwmaFlag(merged);
   adoptDiagramFindings(merged, { a1: !!S.res.a1, a2: !!S.res.a2, a3: !!S.res.a3 });
+  markUnreadVessels(merged, { a1: !!S.res.a1, a2: !!S.res.a2 });
   const dropped = pruneUnsupportedPlan(merged);
   return { D: merged, badSheets: badSheets, dropped: dropped };
 }
@@ -10419,6 +10494,12 @@ function chkCase(root, type, mode) {
     const fitsSerial = function (v) { const t = chkDateOf(v); return isFinite(t) && isFinite(tE) && Math.abs(t - tE) <= 12 * CHK_DAY; };
     // 1. the case's own date: in the weeks before the sheets were uploaded (unless it fits its
     //    number) — not for an old case scanned late, whose number is far below the recent ones
+    // 14.38 (signed Word reports, 2 Jan 2027): no CAG date read at all (12 of 59 scanned CAGs) — the
+    // sheets are almost always uploaded the evening of the CAG, so that day is put in, flagged to check
+    if (!ptca && scan && ref && /uploaded/.test(ref.why) && !has(root.date)) {
+      const d0 = new Date(ref.t), p2 = function (x) { return String(x).padStart(2, "0"); };
+      chkFix(root, "date", p2(d0.getDate()) + "/" + p2(d0.getMonth() + 1) + "/" + String(d0.getFullYear()).slice(2), { why: "no date was read on the sheets; they were uploaded on " + chkDayText(ref.t) + ", usually the day of the CAG — check it", code: "dateUpload" });
+    }
     const dPaths = ptca ? ["date", "util.date"] : ["date"];
     const rgNow = ix && ref ? chkRangeAt(ix.cath, ref.t, 7) : null;
     const lateScan = !!(serial && rgNow && serial < rgNow.lo - 60);
@@ -15135,6 +15216,8 @@ function wcCompare(f, type, obj, before) {
   const cur0 = wcFlat(obj);
   edits.forEach(function (x) {
     const was = x[0] < 0 ? "" : base[x[0]].t, now = x[1] < 0 ? "" : f.atoms[x[1]].t;
+    // 14.39: a file without the app's own copy of the report was printed before this line existed
+    if (type === "PTCA" && !f.stamp && x[1] < 0 && /^:?\s*Past history :/.test(was)) return;
     if (x[0] >= 0 && fixed[was]) return;                       // the printed roster of reviewers is not case data
     if (x[0] < 0) {                                            // a paragraph the report did not have
       if (cur.some(function (a) { return a.t === now; })) return;   // an earlier Word file put it in
@@ -15766,7 +15849,7 @@ function sheetUrlProblem(u) {
   if (/script\.google\.com/.test(u)) return "That doesn't look like a web-app URL \u2014 it should be https://script.google.com/macros/s/\u2026/exec.";
   return "";
 }
-const APP_VERSION = "14.37", SCRIPT_WANTED = 37;
+const APP_VERSION = "14.39", SCRIPT_WANTED = 39;
 async function testSheet() {
   const el = document.getElementById("sheetTest");
   const say = function (t, bad) { if (el) { el.textContent = t; el.style.color = bad ? "#c00000" : "var(--live)"; } };
@@ -16346,6 +16429,7 @@ function viewReview() {
   h += chkPanel(D);                     // 13.69
   h += readByPanel(D);
   h += unsurePanel();
+  h += cagSilentPanel(D);               // 14.39
   h += `<span data-jump="d1"></span>` + diagramPanel(D);
 
   h += rvOpen();
@@ -16839,6 +16923,9 @@ function viewPtcaReview() {
   h += SECT("History & risk",
     `<div class="chips">${CK("CVA – Bleed", "P.past.cvaBleed")}${CK("CVA – Ischaemic", "P.past.ischaemic")}${CK("IHD", "P.past.ihd")}</div>` +
     ROW(F("Prior PTCA", "P.past.ptca", "1 1 100%")) +
+    `<textarea rows="3" placeholder="Past history — the ruled lines (comorbidities, surgeries, drugs…)"
+      oninput="setPath('P.past.note',this.value)">${esc2(P.past.note || "")}</textarea>` +
+    (pastText(P.past) ? `<div class="preview"><span>Past history prints as</span><b>${esc2(pastText(P.past))}</b></div>` : "") +
     `<div class="chips">${CK("HTN", "P.rf.htn")}${CK("DM", "P.rf.dm")}${CK("PVD", "P.rf.pvd")}${CK("CVA", "P.rf.cva")}${CK("Smoking", "P.rf.smoking")}${CK("Tobacco", "P.rf.tobacco")}${CK("Family h/o CAD", "P.rf.familyCad")}${CK("Renal dysfunction", "P.rf.renal")}</div>` +
     ROW(F("Others", "P.rf.others", "1 1 100%")) +
     SEGB("Procedural risk", "P.proceduralRisk",
@@ -23360,7 +23447,7 @@ window.addEventListener("error", function (ev) {
 
 /* expose for inline handlers */
 Object.assign(window,{bkBack,wcAdd,wcPick,wcTick,wcSure,wcDrop,wcClear,wcMark,wcSave,wcSaveAll,wcViewText,wcStentOk,wcOpenStent,wcRepAdd,wcReview,wcIgnore,wcAuto,wcCheckNow,wcPcForget,wcPcState,wcTroubles,wcReadFile,wcFind,wcCompare,wcStamp,wcRender,themeToggle,themeDark,rvTyped,rvTyping,rvFollow,rvFormSlot,batchAutoStash,editLocalCase,editSharedCase,closeEdit,openOtherCopy,beginEdit,editingCase,editBanner,editDirty,editClashOk,caseIdentity,idKey,clearScanSession,scanSessionHasContent,caseJsonKey,downloadSelf,S,render,setPath,getPath,toggle,setSeg,setSegStr,toggleIn,pickFile,pickPdf,pickPool,otOpen,otMove,seroPositive,boxesMissing,potassiumOf,checklistText,CHECKLIST,uploadAllToSheet,testSheet,sheetUrlProblem,openRegistry,loadShared,removeShared,shareLink,openOt,loadOt,setOtDate,otAdd,otSet,otRemove,copyOt,tomorrowIso,todayIso,localIso,otFlush,otReady,renderList,regListHtml,otPickHtml,sheetApi,allCases,searchCases,suggestedType,modelPicker,slotModel,openCamera,closeCamera,snapCamera,retryCamera,removePoolItem,pickForSlot,rotateSlot,sortAgain,startOver,sortPool,autoAssign,normalizeSort,uprightTurn,SORT_PROMPT,CAM,scanOne,scanRemaining,buildReport,clearSlot,scannedCount,photoCount,newPatient,downloadDocx,downloadCaseXlsx,downloadRegistry,addToRegistry,removeCase,exportRegistryJson,importRegistryJson,addLesion,delLesion,setLesion,togLesion,cancelExtract,togLesionChar,setLesionSeg,setDominance,setDominanceArg,BLANK,saveCfg,loadLocal,retryFailed,buildDocx,buildXlsx,buildRegistryXlsx,caseRecord,mergeInto,VESSELS,posteriorOwner,dominanceLabel,rentropText,renalText,graftText,originText,dominanceWord,idText,idNumbers,rentropWarning,rentropSwap,occludedMains,vesselProse,ramusProse,lesionSentence,vesselDiseaseText,diseasedVessels,withDesignation,WALL_CHARS,cuspName,efPhrase,rwmaText,diagnosisText,finalDiagnosisLines,has,
-diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
+diagramPanel,diagramConflicts,diagramLesionNotes,dominanceConflict,applyDiagramValue,dismissDiagramConflict,vesselIsNormal,removeDiagram,toggleDiagBig,downloadDiagramJpeg,diagramForRegistry,normalizeDiagramResult,blankDiagram,pairLesions,pctInfo,samePct,pctLabel,proseRuns,blueNote,stripMarks,isDiagramSlot,diagramSlotFor,slotDef,currentDiagramImage,diagramVesselHint,diagramDominanceText,diagramConflictSummary,noteDiagramUrl,setRecField,syncToSheet,appendPayload,diagramLink,quickHash,diagramToLesion,addDiagramFinding,adoptDiagramFindings,SHEET_VESSELS,stentConditionClause,lesionSentence,blankLesion,PROMPT_D,DIAGRAM_PX,BLUE_OPEN,BLUE_CLOSE,UNREAD,UNREAD_IN,SLOTS,page2Xml,documentXml,vesselLesionSentences,
 setMode,skipScan,buildPtcaReport,downloadPtcaDocx,addPtcaToRegistry,fetchCagData,downloadSharedDocx,downloadLocalDocx,caseFromRegistryData,saveRegistryReport,afterRegistryReport,setTgt,togTgt,addTarget,delTarget,togBif,bifBlockHtml,deriveBifurcation,dkCrushText,kbiBalloons,BIF_OVER,deriveThrombus,deriveRota,rotaText,cuttingText,elcaText,ELCA_DEFAULTS,goHome,ddAvpgText,branchNormalize,BRANCH_KEYS,stripPrePost,DEFAULT_TECHNICIANS,activeTechnicians,matchTechnician,matchFromRoster,activeRoster,loadRosters,rosterEdit,rosterReset,rosterPush,rosterStatusText,batchStash,batchDraftOf,batchDrafts,batchSaveDraft,batchTabPick,BATCH_TABS,batchDraftState,batchSaveButton,housekeepSettingsHtml,housekeepSet,scheduleSettingsHtml,scheduleSet,scheduleLineHtml,readByText,readByChips,readByPanel,readByGroups,readByOfSession,HK_CHOICES,planPtcaFromCag,downloadPlannedProforma,plannedProformaValues,readZipBytes,finalEf,efChange,pruneUnsupportedPlan,vesselObstructive,thrombusAspirates,thrombusDotters,thrombusAspirationText,thrombusDotterText,THROMBUS_ASPIRATION,targetIsBif,bifVesselName,bifSbFull,BIF_TWO_STENT,BIF_SB_OF,setStent,addStent,delStent,setPerf2,PBLANK,PSLOTS,SORT_PROMPT_PTCA,activeSlots,sheetCount,activeSortPrompt,blankTarget,blankStent,fillTarget,fillStent,normalizePtcaResult,ptcaDocumentXml,buildPtcaDocx,ptcaRecord,ptcaDiagnosisLines,ptcaBriefHistoryLines,ptcaNarrativeParas,ptcaProcTitle,ptcaTargetText,stentLines,stentDeployed,hardwareLines,approvalStatusOf,ptcaChecklistText,applyCagToPtca,cagCaseFromFields,findLocalCagCase,caseYear,apIdOf,findPtcaCaseFor,sameCase,upsertLocalCase,stripForMerge,ptcaAfterMerge,localCases,caseDedupeKey,sexFull,ptcaRiskShort,approachText,targetHasContent,cannulatedVessel,fldOrBlank,viewPtcaReview,PTCA_CONSULTANTS,PTCA_RECS,PCHECK,BLOOD_KEYS,BLOOD_LABELS,
 DEFAULT_HARDWARE,activeHardware,hwNorm,hwKind,hwFind,hwExpandDevice,hwMatchWords,hwExpandCell,hwExpandUtil,hwSheathFr,hwSiteText,hwNote,hwListProblems,hwStatusText,hwStatusShow,HW_ROW_KINDS,FH,utilExpandedNote,textToOperators,operatorsToText,
 UTIL_PX,UTIL_IMG_COL,UTIL_ROWS,UV,UV_STEPS,utilStoredUrl,utilReadHtml,utilSheetPanel,openUtilView,utilZoom,closeUtilView,currentUtilImage,noteUtilUrl,utilLink,

@@ -1,0 +1,80 @@
+/* What blank and repeated fields print (14.39), on made-up cases in the real page:
+     NODE_PATH=$(npm root -g) node word/test/test_fields.js            (needs playwright) */
+"use strict";
+const path = require("path");
+const { chromium } = require("playwright");
+let pass = 0, fail = 0;
+const eq = (a, b, w) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  ✗ " + w + "\n      got  " + JSON.stringify(a) + "\n      want " + JSON.stringify(b)); } };
+(async () => {
+  const b = await chromium.launch(), p = await b.newPage(), errs = [];
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.route(/^https?:/, (r) => r.abort());
+  await p.goto("file://" + path.join(__dirname, "../../site/index.html"), { waitUntil: "domcontentloaded" }); await p.waitForTimeout(1000);
+  const r = await p.evaluate(() => {
+    const L = (s, pc, o) => Object.assign(blankLesion(), { segment: s, percent: pc }, o || {}), o = {};
+    const red = (t) => t.split(UNREAD).join("[red]");
+    const pr = (f, k) => { const D = BLANK(); f(D.cag, D); return red(vesselProse(D.cag, k)); };
+    const words = (type, c) => wcRender(type, c).map((a) => a.t);
+    o.blank = pr(() => {}, "lad");
+    o.d1 = pr((c) => { c.diagonal.grade = "Major"; c.diagonal.lesions = [L("", "90")]; }, "lad");
+    o.d1ok = pr((c) => { c.diagonal.grade = "Major"; c.diagonal.normal = true; }, "lad");
+    o.plv = pr((c) => { c.plv.lesions = [L("", "80")]; }, "rca");
+    o.timi = pr((c) => { c.lad.timi = "III"; }, "lad");
+    o.two = pr((c) => { c.lad.lesions = [L("Mid", "70"), L("Distal", "50"), L("Mid", "90")]; }, "lad");
+    o.twoEmpty = pr((c) => { c.lad.lesions = [L("Mid", ""), L("Mid", "90")]; }, "lad");
+    const st = (s, x) => L(s, "", Object.assign({ stent: true }, x));
+    o.run = pr((c) => { c.lad.lesions = [st("Proximal"), st("Mid"), st("Mid")]; }, "lad");
+    o.runTwo = pr((c) => { c.lad.lesions = [st("Proximal"), st("Mid"), L("Mid", "80")]; }, "lad");
+    // the merge: which sheets were read
+    const merge = (res) => { S.res = res; return cagMergeOf(SLOTS.filter((s) => S.res[s.slot])).D; };
+    const all = (D) => ["lm", "lad", "lcx", "rca"].map((k) => red(vesselProse(D.cag, k)));
+    const p1 = { name: "ASHA TESTCASE", cagNo: "9001", date: "01/02/30" };
+    const a1 = { cag: { lad: { involved: true, lesions: [{ segment: "Mid", percent: "90" }] } } }, a3 = { cag: { plan: { cmm: true } } };
+    o.full = all(merge({ p1, a1, a2: { cag: {} }, a3 }));
+    const M = merge({ p1, a1, a3 }); o.noA2 = all(M); o.noA2saved = all(JSON.parse(JSON.stringify(M)));
+    o.noA1 = all(merge({ p1, a2: { cag: {} }, a3 }));
+    o.dia = all(merge({ p1, a2: { cag: {} }, a3, d1: { diagram: { present: true, vessels: { lad: { lesions: [{ segment: "Mid", percent: "90" }] } } } } }));
+    o.docx = words("CAG", M).filter((t) => /⦙|_{3}|Normal\./.test(t) || t.indexOf(UNREAD) >= 0).length;
+    S.D = M; S.step = "review"; render(); const t = document.body.innerText;
+    o.screen = [/Not read: LCx, RCA/.test(t), /LM: printed as normal/.test(t)];
+    vesselIsNormal("lcx"); o.saidNormal = all(S.D);
+    S.D.cag.rca.lesions = [L("Mid", "70")]; o.filled = all(S.D);
+    S.D.cag.lad.lesions.push(L("Mid", "70")); render(); o.twoScreen = /More than one lesion in the same segment: Mid LAD \(90%, 70%\)/.test(document.body.innerText);
+    // PTCA
+    const P = PBLANK(); P.name = "ASHA TESTCASE"; P.date = "02/02/30";
+    const line = (x) => words("PTCA", x).filter((t) => /Past history/.test(t));
+    o.noPast = line(P);
+    P.past = { cvaBleed: false, ischaemic: true, ihd: true, ptca: "2020 RCA", note: "CKD on follow up" }; o.past = line(P);
+    const D2 = BLANK(); D2.past.ihd = true; D2.past.note = "from the CAG"; const P2 = PBLANK(); P2.past.note = "written here"; applyCagToPtca(P2, D2); o.keepNote = P2.past.note;
+    const P3 = PBLANK(); applyCagToPtca(P3, D2); o.fromCag = line(P3);
+    const P4 = PBLANK(); applyCagToPtca(P4, merge({ p1, a1, a3 })); o.cagr = [P4.cagr.lad, P4.cagr.rca];
+    S.P = P; S.step = "ptcaReview"; setMode("PTCA"); render(); setPath("P.past.note", "typed"); o.typed = S.P.past.note; o.pScreen = /Past history prints as/i.test(document.body.innerText);
+    // Word: an older file without the line does not clear the history; a changed line goes into its field
+    const at = (x) => wcRender("PTCA", x), noLine = at(P).filter((a) => !/Past history/.test(a.t));
+    o.oldFile = wcCompare({ atoms: noLine, name: "x.docx" }, "PTCA", P, "").changes.map((c) => c.path);
+    const ed = at(P).map((a) => Object.assign({}, a, { t: a.t.replace("2020 RCA", "2021 RCA") }));
+    o.edit = wcCompare({ atoms: ed, name: "x.docx", stamp: { atoms: at(P) } }, "PTCA", P, "").changes.map((c) => [c.path, c.now]);
+    return o;
+  });
+  const N = "Normal.", mid = "Mid LAD shows 90% stenosis.", R = "[red]";
+  eq(r.blank, N, "a vessel with nothing ticked on a sheet that was read");
+  eq(r.d1, "Major diagonal (D1) shows 90% stenosis.", "only the diagonal is diseased");
+  eq(r.d1ok, "Diagonal (D1): Major vessel, normal. Normal.", "a normal diagonal");
+  eq(r.plv, "Posterior left ventricular artery (PLV) shows 80% stenosis.", "only the PLV is diseased");
+  eq(r.timi, "TIMI III flow. Normal.", "TIMI only");
+  eq(r.two, "Mid LAD shows 70% stenosis. Mid LAD shows 90% stenosis. Distal LAD shows 50% stenosis.", "two lesions in one segment");
+  eq(r.twoEmpty, mid, "an empty row before a lesion");
+  eq(r.run, "LAD stent in situ extending proximal to mid.", "the same stent written twice");
+  eq(r.runTwo, "Proximal LAD — stent in situ. Mid LAD — stent in situ. Mid LAD shows 80% stenosis.", "a stent and a lesion in one segment");
+  eq(r.full, [N, mid, N, N], "all sheets read"); eq(r.noA2, [N, mid, R, R], "sheet 3 never read"); eq(r.noA2saved, r.noA2, "the same after saving");
+  eq(r.noA1, [R, R, N, N], "sheet 2 never read"); eq(r.dia, [R, mid, N, N], "sheet 2 missing, LAD from the diagram");
+  eq(r.docx >= 3, true, "the Word report carries them"); eq(r.screen, [true, true], "the review screen says so");
+  eq(r.saidNormal, [N, mid, N, R], "LCx is normal, pressed"); eq(r.filled, [N, mid, N, "Mid RCA shows 70% stenosis."], "RCA filled in"); eq(r.twoScreen, true, "two lesions are pointed out");
+  eq(r.noPast, [], "no past history, no line"); eq(r.past.length, 1, "one past history line");
+  eq(/CVA – Ischaemic, IHD; Note: prior PTCA — 2020 RCA; CKD on follow up/.test(r.past[0]), true, "past history in full: " + r.past[0]);
+  eq(r.keepNote, "written here", "the PTCA sheet's own history is kept"); eq(r.fromCag.length, 1, "history filled from the CAG prints");
+  eq(r.cagr, [mid, ""], "an unread vessel stays blank in the PTCA"); eq([r.typed, r.pScreen], ["typed", true], "history can be typed");
+  eq(r.oldFile, [], "an older Word file does not clear the history"); eq(r.edit, [["past.ptca", "2021 RCA"]], "history corrected in Word");
+  eq(errs, [], "no page errors");
+  console.log(pass + " passed, " + fail + " failed"); await b.close(); process.exit(fail ? 1 : 0);
+})();
