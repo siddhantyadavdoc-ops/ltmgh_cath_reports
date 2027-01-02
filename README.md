@@ -58,6 +58,8 @@ Numbers and dates are stored in the registry's own form however they were typed 
 
 **14.36.** A valve ticked on the sheet is trusted over a line added in Word such as "No MR, No AR" (`wcValveProse`): the tick stays and the difference is listed to check. A severity corrected in the echo sentence itself still goes in.
 
+**14.39, nothing printed that nobody read.** A main vessel whose angiogram sheet was never read prints a red blank instead of "Normal." (`markUnreadVessels`, kept as `cag._noSheet`; the review screen has an "is normal" button); a vessel left blank on a sheet that was read still prints "Normal." A diseased branch is no longer followed by "Normal.", and every lesion of a segment prints, not only the first (`segmentLesions`). The PTCA report's Brief History now carries the past history of the front page. Test: `word/test/test_fields.js`.
+
 **Is it working (14.15).** `Check.cmd` on the PC says YES or what is wrong, and starts the watcher again. The Registry page lists each PC's last contact (the watcher calls at least hourly) and the count of files; a warning shows at the top of the scan, inbox and registry pages only when a folder is gone, a file was refused, files stay unread for over an hour, or a PC is silent while reports were saved on two later days (`wcPcState`). A PC that is merely off is not called a fault.
 
 The printed report carries no marks. The resident makes their own name bold at the foot of the report once they have checked it, and the changes are recorded under that name (`wcSigned`); a bold name with nothing changed counts as checked. What waits for a person is in the last tab of the inbox, "To check: Word file changes". A report with no name in bold goes in as "No name in bold".
