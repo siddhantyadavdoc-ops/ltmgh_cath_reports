@@ -35,7 +35,7 @@ ok(post("wordInbox", { sha: "b".repeat(40), name: "x.docx", b64: Buffer.from("he
 r = post("wordClaim", { max: 5 }); ok(r.files.length === 1 && r.pcs[0].pc === "PC 1", "claimed", r); ok(post("wordClaim", { max: 5 }).files.length === 0, "not given to two devices");
 ok(post("wordFile", { sha }).b64 === b64, "the file comes back unchanged");
 post("wordMark", { sha, status: "needs a person", note: "stent", by: "app" }); ok(post("wordPend", {}).files.length === 1 && post("wordClaim", { max: 0 }).wait === 1, "held for a person");
-post("wordMark", { sha, status: "needs a person", note: "downloaded before version 14.14", by: "app" }); ok(post("wordClaim", { max: 5 }).files.length === 0 && post("wordClaim", { max: 5, direct: 1 }).files.length === 1, "14.32: a file held only by the older rule is given out again");
+post("wordMark", { sha, status: "needs a person", note: "downloaded before version 14.14", by: "app" }); ok(post("wordClaim", { max: 5 }).files.length === 0 && post("wordClaim", { max: 5, direct: 1 }).files.length === 1, "14.34: a file held only by the older rule is given out again");
 post("wordMark", { sha, status: "needs a person", note: "not surely matched to one case", by: "app" }); ok(post("wordClaim", { max: 5, direct: 1 }).files.length === 0, "any other waits");
 post("wordMark", { sha, status: "done", by: "Dr" }); ok(post("wordPend", {}).files.length === 0, "done");
 ["wordKnown", "wordInbox", "wordClaim", "wordPend", "wordFile", "wordMark", "wordPcForget"].forEach((a) => ok(JSON.parse(X.doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: a, key: "wrong", sha, status: "done", b64 }) } }).getContent()).ok === false, a + " needs the edit key"));

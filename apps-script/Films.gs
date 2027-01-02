@@ -58,9 +58,19 @@ var FILMS = (function () {
     }
     savePcs_(o);
     if (!p.ok) return { allowed: false, code: h.slice(0, 6) };
+    if (req.later === true) return { allowed: true, driveFull: full_(), tidy: true };                    // 14.33: this PC asks for the matching by itself, and does not wait for it
+    match_all_();
+    return { allowed: true, driveFull: full_() };
+  }
+  /* the long part: links films and ECGs to cases and keeps the report pages' lists ready. It can take longer than a PC waits for an answer */
+  function match_all_() {
     try { relink_(false); } catch (e) { /* the links are tried again at the next sign of life */ }
     if (typeof patientWarm_ === "function") patientWarm_();                                              // 14.24
-    return { allowed: true, driveFull: full_() };
+  }
+  function tidy_(req) {
+    allowed_(req);
+    var c = CacheService.getScriptCache(); if (c.get("FILM_TIDY")) return { busy: true };
+    c.put("FILM_TIDY", "1", 360); try { match_all_(); } finally { c.remove("FILM_TIDY"); } return {};
   }
   function pcSet_(req) {
     var o = pcs_(), k = Object.keys(o).filter(function (h) { return h.slice(0, 6) === String(req.code || ""); })[0];
@@ -630,7 +640,7 @@ var FILMS = (function () {
   function handle(e) {
     var req = {}; try { req = JSON.parse(e.postData.contents) || {}; } catch (err) { return out({ ok: false, error: "bad request" }); }
     try {
-      var a = String(req.action || ""), pc = { filmPing: ping_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmVideos: videos_, filmFail: fail_, filmSkip: skip_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_, filmAlerts: alerts_ };
+      var a = String(req.action || ""), pc = { filmPing: ping_, filmTidy: tidy_, filmPoll: poll_, filmStudies: studies_, filmWant: want_, filmVideo: video_, filmVideos: videos_, filmFail: fail_, filmSkip: skip_ }, page = { filmList: listAll_, filmGet: get_, filmAsk: ask_, filmState: state_, filmRun: run_, filmSet: set_, filmPc: pcSet_, filmAlerts: alerts_ };
       if (Object.prototype.hasOwnProperty.call(pc, a)) return out(Object.assign({ ok: true }, pc[a](req)));
       if (!editAllowed(req.key)) return out({ ok: false, error: "needs the edit key" });
       if (Object.prototype.hasOwnProperty.call(page, a)) return out(Object.assign({ ok: true }, page[a](req)));

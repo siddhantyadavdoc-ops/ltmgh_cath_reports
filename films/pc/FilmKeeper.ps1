@@ -14,7 +14,7 @@
 # The films on this PC are only ever read. Nothing on this PC or on the hard drive is deleted, moved, renamed or overwritten.
 param([switch]$Setup, [switch]$Remove, [switch]$Check, [switch]$Once, [switch]$Backup, [switch]$CopyOnly, [string]$Url = "", [string]$Source = "", [string]$Drive = "", [string]$Only = "", [string]$Home2 = "")
 $ErrorActionPreference = "Stop"
-$Version = 7
+$Version = 8
 $Dir = if ($Home2) { $Home2 } else { Join-Path $env:LOCALAPPDATA "LTMGH Film keeper" }
 $CfgFile = Join-Path $Dir "settings.json"; $StateFile = Join-Path $Dir "done.json"; $LogFile = Join-Path $Dir "log.txt"; $PidFile = Join-Path $Dir "running.txt"; $GuardFile = Join-Path $Dir "guard.json"
 $Marker = "LTMGH film drive.txt"; $Top = "LTMGH cath films"
@@ -62,6 +62,21 @@ public static class FilmTool {
     foreach (FileInfo f in files) { bytes += f.Length; if (f.LastWriteTimeUtc > last) last = f.LastWriteTimeUtc; if (f.CreationTimeUtc > last && f.CreationTimeUtc <= now) last = f.CreationTimeUtc; }
     return new long[] { bytes, last.Ticks };
   }
+  // a call whose answer nobody waits for: the registry goes on matching films while this program looks for opened cases. One at a time
+#pragma warning disable
+  static int sending;
+  public static bool Send(string url, string body) {
+    if (System.Threading.Interlocked.CompareExchange(ref sending, 1, 0) != 0) return false;
+    var t = new System.Threading.Thread(delegate() {
+      try {
+        var q = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url); q.Method = "POST"; q.ContentType = "text/plain; charset=utf-8"; q.Timeout = 360000; q.ReadWriteTimeout = 360000;
+        var b = Encoding.UTF8.GetBytes(body); q.ContentLength = b.Length; using (var s = q.GetRequestStream()) s.Write(b, 0, b.Length);
+        using (q.GetResponse()) { }
+      } catch (Exception) { } finally { System.Threading.Interlocked.Exchange(ref sending, 0); }
+    }); t.IsBackground = true; t.Start(); return true;
+  }
+  public static bool Sending() { return System.Threading.Thread.VolatileRead(ref sending) != 0; }
+#pragma warning restore
   public static string Sha256(string p) { using (var f = Open(p)) using (var h = SHA256.Create()) return Hex(h.ComputeHash(f)); }
   public static string Id(string s) { using (var h = SHA1.Create()) return Hex(h.ComputeHash(Encoding.UTF8.GetBytes(s))).Substring(0, 20); }
   // copy to a name that does not exist yet, read the copy back, and only then give it its name
@@ -473,13 +488,15 @@ function Pass($cfg, $state) {
   $toList = @($ready | Where-Object { $e = Entry $state $_.name; $e.listed -ne "$($_.mark)|$($e.copied -eq $_.mark)" })
   $info = @{ v = $Version; cases = $all.Count; toCopy = $toCopy.Count; toList = $toList.Count; toSend = 0; drive = $(if (-not $drive) { "absent" } elseif ($full) { "full" } else { "ok" }); freeGB = $free; failed = 0; receiving = [bool]$receiving; guard = (GuardInfo $cfg) }
   $a = @{ allowed = $true }
-  if ($cfg.url) { try { $a = Call $cfg "filmPing" @{ info = $info } } catch { if ($script:Net -eq 0) { Log "The registry cannot be reached; copying goes on: $($_.Exception.Message)" }; $script:Net++; $a = @{ allowed = $true; away = $true } } }
+  if ($cfg.url) { try { $a = Call $cfg "filmPing" @{ info = $info; later = (-not $cfg.copyOnly) } } catch { if ($script:Net -eq 0) { Log "The registry cannot be reached; copying goes on: $($_.Exception.Message)" }; $script:Net++; $a = @{ allowed = $true; away = $true } } }
   if (-not $a.allowed) { $script:Waiting = "allow"; Log "Waiting to be allowed in the app: Films page, code $($a.code)" }
   $talk = $script:Talk = $cfg.url -and -not $cfg.copyOnly -and $a.allowed -and -not $a.away
   if ($talk) { $script:Net = 0; Serve $cfg $false }                          # someone may be waiting
   if ($receiving) { return $false }                                          # a case is coming in: keep out of the way
   if ($talk) { ListCases $cfg $state $toList; if (-not $more) { Serve $cfg $true } }      # videos nobody asked for wait until all is copied
   if ($a.away) { throw "the registry cannot be reached" }
+  # the registry matches films and ECGs to cases when it is asked to, which can take minutes: nobody waits for it here
+  if ($talk -and $a.tidy) { [void][FilmTool]::Send($cfg.url + "?app=films", (ConvertTo-Json @{ action = "filmTidy"; token = $cfg.plain; pc = $cfg.pc } -Compress)) }
   return ($more -or ($talk -and $toList.Count -gt 100))
 }
 function SaveState($state) { SaveText $StateFile (ConvertTo-Json $state -Depth 4 -Compress) }
@@ -500,7 +517,7 @@ if ($Check) {
   if ([IO.Directory]::Exists($cfg.source)) { Write-Host "[ ok ]  Films are read from $($cfg.source)" } else { $bad++; Write-Host "[ !! ]  The film folder $($cfg.source) was not found." }
   $d = FindDrive $cfg; if ($d) { Write-Host "[ ok ]  The hard drive is $d, $(FreeGB $d) GB free." } else { $bad++; Write-Host "[ !! ]  The hard drive is not connected. Films are not being copied." }
   if ($cfg.copyOnly) { Write-Host "[ ok ]  Set to copy only: no videos are made or sent." }
-  if ($cfg.url) { try { $a = Call $cfg "filmPing" @{}; if ($a.allowed) { Write-Host "[ ok ]  The registry answers." } else { $bad++; Write-Host "[ !! ]  Not allowed yet. In the app open Films and allow the code $($a.code)" } } catch { $bad++; Write-Host "[ !! ]  $($_.Exception.Message)" } }
+  if ($cfg.url) { try { $a = Call $cfg "filmPing" @{ later = $true }; if ($a.allowed) { Write-Host "[ ok ]  The registry answers." } else { $bad++; Write-Host "[ !! ]  Not allowed yet. In the app open Films and allow the code $($a.code)" } } catch { $bad++; Write-Host "[ !! ]  $($_.Exception.Message)" } }
   $g = GuardInfo $cfg
   if (-not $g.backup) { Write-Host "[ -- ]  No film viewer's database here: nothing to back up." } elseif ($g.backupHrs -ge 0 -and $g.backupHrs -lt 48 -and -not $g.backupWhy) { Write-Host "[ ok ]  The film viewer was backed up $($g.backupHrs) hours ago." } else { $bad++; Write-Host "[ !! ]  The film viewer's backup: $(if ($g.backupHrs -lt 0) { 'none yet' } else { "the last is $($g.backupHrs) hours old" }). $($g.backupWhy)" }
   if (-not $g.seen) { Write-Host "[ -- ]  Windows' log of disk errors could not be read." } elseif ($g.bad) { $bad++; Write-Host "[ !! ]  This PC's own disk had $($g.bad) errors in the last 7 days. It should be replaced." } else { Write-Host "[ ok ]  No disk errors in the last 7 days." }
@@ -530,7 +547,7 @@ if ($Setup) {
   if ($old -and $old.url -eq $Url) { $plain = $old.plain } else { $b = New-Object byte[] 32; $g = [Security.Cryptography.RandomNumberGenerator]::Create(); $g.GetBytes($b); $plain = ([BitConverter]::ToString($b) -replace "-", "").ToLower() }
   $pc = $env:COMPUTERNAME; if (-not $pc) { $pc = "Cath lab PC" }
   if (-not $Url -and -not $CopyOnly) { Write-Host "No address given."; exit 1 }
-  if (-not $Url) { $a = @{ allowed = $true } } else { try { $a = Call @{ url = $Url; plain = $plain; pc = $pc } "filmPing" @{} } catch { Write-Host "`nNot set up. $($_.Exception.Message)"; exit 1 } }
+  if (-not $Url) { $a = @{ allowed = $true } } else { try { $a = Call @{ url = $Url; plain = $plain; pc = $pc } "filmPing" @{ later = $true } } catch { Write-Host "`nNot set up. $($_.Exception.Message)"; exit 1 } }
   $to = Join-Path $Drive $Top; $m = Join-Path $to $Marker
   if ([IO.File]::Exists($m)) { $id = [regex]::Match([IO.File]::ReadAllText($m), "[0-9a-f]{32}").Value } else { $id = [guid]::NewGuid().ToString("N"); [void][IO.Directory]::CreateDirectory($to); [IO.File]::WriteAllText($m, "Copies of the Cath lab's films, made by the LTMGH Film keeper. Keep this file: the program knows the drive by it.`r`n$id`r`n", $Utf8) }
   # the film viewer on this PC: its folder, and its database when this user may read it
@@ -554,7 +571,7 @@ if ($Setup) {
 try { $cfg = LoadCfg } catch { Log $_.Exception.Message; exit 1 }
 $state = LoadState
 if ($Backup) { Nightly $cfg $true; $g = LoadGuard; if ($g.why) { Write-Host "NOT RIGHT: $($g.why)"; exit 2 }; Write-Host "Backed up: $($g.mb) MB."; exit 0 }
-if ($Once) { try { [void](Pass $cfg $state); exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
+if ($Once) { try { [void](Pass $cfg $state); $t = Get-Date; while ([FilmTool]::Sending() -and ((Get-Date) - $t).TotalSeconds -lt 360) { Start-Sleep -Milliseconds 100 }; exit 0 } catch { Log ("Will try again: " + $_.Exception.Message); exit 2 } }
 $mutex = New-Object Threading.Mutex($false, "Local\LTMGHFilmKeeper")
 try { if (-not $mutex.WaitOne(15000)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
 [void][FilmTool]::Quiet()
