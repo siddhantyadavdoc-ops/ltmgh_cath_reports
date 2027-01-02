@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" data-dark>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Old reports</title>
+<style>
+:root{--bg:#101215;--panel:#191c21;--panel2:#21252c;--line:#30353e;--ink:#eceef2;--soft:#adb4c0;--blue:#8ab4ff;--green:#6fd0a4;--amber:#f0c36a;--red:#f39aa5;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:860px;margin:0 auto;padding:0 16px calc(60px + env(safe-area-inset-bottom))}
+header{display:flex;gap:12px;align-items:center;padding:14px 0}h1{font-size:20px;margin:0;flex:1}h2{font-size:16px;margin:0 0 8px}p{margin:0 0 10px}a{color:var(--blue)}
+button,.file{font:inherit;font-weight:600;min-height:42px;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;text-align:left}
+button:hover,.file:hover{border-color:var(--soft)}button:disabled{opacity:.45;cursor:default}button.main,.file{background:#2b5cc4;border-color:#2b5cc4}
+.file{display:inline-flex;align-items:center}.file input{position:absolute;opacity:0;width:1px;height:1px}.file:has(:disabled){opacity:.45}:focus-visible,.file:has(:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.soft{color:var(--soft)}.small{font-size:13.5px}.good{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:var(--green)}
+#msg:empty{display:none}
+</style>
+<script src="nav.js"></script>
+</head>
+<body>
+<div id="app">
+<header><button id="pgBack">← Back</button><h1>Add old Word reports</h1></header>
+<div id="msg" class="card" role="status"></div>
+<div class="card"><p>Choose the zip that the old report linker made ("Old reports linked ..."). Each report goes to its cath film, and its data to the page "Old reports" of the registry, apart from the normal cases.</p>
+  <label class="file"><input type="file" id="zip" accept=".zip,application/zip">Choose the zip</label></div>
+<div id="sum" class="card" hidden></div>
+<div id="unsure"></div>
+</div>
+<script src="patient.js"></script><script src="oldreport.js"></script>
+<script>
+"use strict";
+const APP_VERSION = "14.37", LS_CATH = "cag2.config.gemini.v2", $ = (id) => document.getElementById(id), esc = OLDREPORT.esc;
+let CFG = {}; try { CFG = JSON.parse(localStorage.getItem(LS_CATH) || "{}") || {}; } catch (e) {}
+const say = (t, cls) => { $("msg").className = "card " + (cls || ""); $("msg").textContent = t || ""; };
+const day = (d) => (/^\d{4}-\d\d-\d\d/.test(d || "") ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : d || "no date");
+$("pgBack").onclick = () => { if (window.PATIENT) PATIENT.pageBack(); else location.href = "films.html"; };
+if (window.NAV) NAV.paint({ on: "film", v: APP_VERSION });
+let Z = null, todo = [], unsure = [], going = false, stop = false, FILMSOF = null, n = {};
+const filmOf = (r) => (/^[0-9a-f]{20}$/.test(r.FilmId) ? r.FilmId : /^OLD_/.test(r.Film) ? r.Film : "");
+const copyOf = (r) => { const c = String(r.Copy || "").replace(/\\/g, "/"); return Z.names.find((x) => x === c || x === "reports/" + c || x.endsWith("/reports/" + c)); };
+function blocked() { return !CFG.sheetUrl || !CFG.editKey ? "This device is not connected with the edit key. Open the app's Settings first." : String(CFG.userName || "").trim().length < 3 ? "Put your name in the app's Settings first. The reports are added under it." : ""; }
+if (blocked()) { say(blocked(), "warn"); $("zip").disabled = true; }
+$("zip").onchange = async () => {
+  const f = $("zip").files[0]; if (!f) return; say("Reading the zip\u2026"); $("sum").hidden = true; $("unsure").innerHTML = "";
+  try {
+    Z = OLDREPORT.zip(new Uint8Array(await f.arrayBuffer())); const at = Z.names.find((x) => /(^|\/)links\.csv$/.test(x)); if (!at) throw new Error("This is not a zip of the old report linker: it has no links.csv.");
+    const R = OLDREPORT.csv(new TextDecoder().decode(await Z.read(at))), has = R.filter((r) => r.Copy && copyOf(r));
+    todo = has.filter((r) => r.Result === "linked" && filmOf(r)); unsure = has.filter((r) => r.Result === "check" && r.Closest); n = { all: R.length, add: 0, was: 0, reg: 0, bad: [] };
+    say(""); paint(); paintUnsure(); await OLDREPORT.call(CFG, "oldKnown").then((j) => { n.tab = j.keys.length; paint(); });
+  } catch (e) { say(e.message, "bad"); }
+  $("zip").value = "";
+};
+function paint(done) {
+  $("sum").hidden = false; const at = n.add + n.was + n.reg + n.bad.length;
+  $("sum").innerHTML = `<h2>${todo.length === 1 ? "1 report belongs" : todo.length + " reports belong"} surely to one film</h2><p class="small soft">${n.all} Word files were looked at. ${unsure.length ? unsure.length + (unsure.length === 1 ? " more needs" : " more need") + " a look by a person (below)." : ""}${n.tab ? " " + n.tab + " reports are in the registry's Old reports page already." : ""}</p>
+    ${going || at ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${todo.length}" aria-valuenow="${at}"><i style="width:${todo.length ? at / todo.length * 100 : 0}%"></i></div><p role="status">${n.add} added${n.was ? `, ${n.was} were there already` : ""}${n.reg ? `, ${n.reg} left out because the registry has that case's own report` : ""}${n.bad.length ? `, <span class="bad">${n.bad.length} not added</span>` : ""}. ${going ? "Keep this page open." : at >= todo.length ? "Done." : ""}</p>` : ""}
+    ${n.bad.length ? `<p class="small bad">${n.bad.slice(0, 8).map((b) => esc(b)).join("<br>")}</p>` : ""}
+    <div class="row">${going ? `<button id="halt">Stop</button>` : at < todo.length || n.bad.length ? `<button class="main" id="go">${at >= todo.length ? "Try again" : at ? "Go on" : "Add these " + todo.length + " reports"}</button>` : ""}</div>`;
+  if ($("go")) $("go").onclick = go; if ($("halt")) $("halt").onclick = () => { stop = true; $("halt").disabled = true; };
+}
+/* one report as it is sent: the Word file and what it says */
+async function item(r, film) {
+  const u8 = await Z.read(copyOf(r)), L = await OLDREPORT.read(u8).catch(() => null), d = OLDREPORT.values(Object.assign({}, r, film && /^OLD_/.test(film) ? { Film: film } : {}), L && OLDREPORT.text(L)), type = d.type; delete d.type;
+  return { k: await OLDREPORT.sha1(u8), film: film || filmOf(r), type, d, file: String(r.File || "").split(/[\\/]/).pop(), b64: OLDREPORT.b64(u8) };
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function send(items) { for (let t = 0; ; t++) { try { return await OLDREPORT.call(CFG, "oldAdd", { items }); } catch (e) { if (t > 3 || !(e.net || /busy/.test(e.message))) throw e; await pause(3000 * (t + 1)); } } }
+async function go() {
+  going = true; stop = false; n.add = n.was = n.reg = 0; n.bad = []; say(""); paint(); addEventListener("beforeunload", hold);
+  try {
+    const have = new Set((await OLDREPORT.call(CFG, "oldKnown")).keys); let L = [], size = 0;
+    const flush = async () => { if (!L.length) return; const P = L; L = []; size = 0; const j = await send(P.map((x) => x.it));
+      j.done.forEach((x) => { if (x.was) n.was++; else if (x.registry) n.reg++; else n.add++; }); j.bad.forEach((x) => { const p = P.find((y) => y.it.k === x.k); n.bad.push((p ? p.r.Name : "") + ": " + x.why); }); paint(); };
+    for (const r of todo) {
+      if (stop) break; let it; try { it = await item(r); } catch (e) { n.bad.push(r.Name + ": " + e.message); continue; }
+      if (have.has(it.k)) { n.was++; continue; } have.add(it.k); L.push({ r, it }); size += it.b64.length; if (L.length >= 8 || size > 3000000) await flush();
+    }
+    await flush();
+  } catch (e) { say(e.message + " What was added stays. Press Go on.", "bad"); }
+  going = false; removeEventListener("beforeunload", hold); paint();
+}
+const hold = (e) => { e.preventDefault(); e.returnValue = ""; };
+/* the ones that are close to a film, but not surely: a person looks at the report and chooses */
+const near = (r) => String(r.Closest).split(" | ").map((t) => { const m = /^(\S.*?) \((.*), (\d\d-\d\d-\d{4})\)$/.exec(t); return m && { folder: m[1], name: m[2], date: m[3].replace(/-/g, "/") }; }).filter(Boolean);
+function paintUnsure() {
+  $("unsure").innerHTML = unsure.length ? `<h2 style="margin-top:20px">${unsure.length} ${unsure.length === 1 ? "report" : "reports"} to look at</h2><p class="soft">The number, name or date does not fit well enough. Choose the film, or leave it: nothing is added without a choice.</p>` + unsure.map((r, i) => `<div class="card" data-u="${i}"><div><b>${esc(r.Name)}</b> <span class="soft">${esc([r.Age, r.Kind, r.Number && "no. " + r.Number, day(r.Date)].filter(Boolean).join(", "))}</span></div><div class="small soft" style="margin:2px 0 8px;overflow-wrap:anywhere">${esc(String(r.File).split(/[\\/]/).pop())}</div><div class="row"><button data-see="1">Show report</button>${near(r).map((c, k) => `<button data-c="${k}">${esc(c.name)}, ${esc(c.folder.replace(/^OLD_(\w+)_(\d+)$/, "older film $1/$2"))}, ${esc(c.date)}</button>`).join("")}</div><p class="small" data-say style="margin:8px 0 0" role="status"></p></div>`).join("") : "";
+  document.querySelectorAll("[data-u]").forEach((el) => { const r = unsure[Number(el.dataset.u)], tell = (t, c) => { const s = el.querySelector("[data-say]"); s.className = "small " + (c || ""); s.textContent = t; };
+    el.querySelector("[data-see]").onclick = async () => { try { const u = await Z.read(copyOf(r)); await OLDREPORT.show(u, { title: r.Name, more: [["Save Word file", () => OLDREPORT.save(u, String(r.File).split(/[\\/]/).pop())]] }); } catch (e) { tell(e.message, "bad"); } };
+    el.querySelectorAll("[data-c]").forEach((b) => { b.onclick = async () => { const c = near(r)[Number(b.dataset.c)], B = el.querySelectorAll("[data-c]"); B.forEach((x) => { x.disabled = true; }); tell("Adding\u2026");
+      try { let film = /^OLD_/.test(c.folder) ? c.folder : ""; if (!film) { film = ((await films()).find((f) => f.folder === c.folder) || {}).id; if (!film) throw new Error("This film is not in the list any more."); }
+        const j = await send([await item(r, film)]); if (j.bad.length) throw new Error(j.bad[0].why); tell(j.done[0].was ? "This report was added before." : j.done[0].registry ? "Left out: the registry has that case's own report." : "Added to " + c.name + ".", "good"); }
+      catch (e) { tell(e.message, "bad"); B.forEach((x) => { x.disabled = false; }); } }; }); });
+}
+function films() { return (FILMSOF = FILMSOF || (async () => { const j = await (await fetch(CFG.sheetUrl + (CFG.sheetUrl.includes("?") ? "&" : "?") + "app=films", { method: "POST", body: JSON.stringify({ action: "filmList", key: CFG.editKey }) })).json(); if (!j.ok) throw new Error(j.error); return j.films; })().catch((e) => { FILMSOF = null; throw e; })); }
+</script>
+</body>
+</html>
