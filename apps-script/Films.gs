@@ -486,7 +486,7 @@ var FILMS = (function () {
     todo.forEach(function (x, n) {
       if (x.size > 4900000) return;
       at.push(n); reqs.push({ url: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,size", method: "post", contentType: "multipart/related; boundary=" + cut, headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
-        payload: "--" + cut + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ name: x.name, mimeType: "video/mp4", parents: [dirId] }) + "\r\n--" + cut + "\r\nContent-Type: video/mp4\r\nContent-Transfer-Encoding: base64\r\n\r\n" + x.b64 + "\r\n--" + cut + "--" });
+        payload: "--" + cut + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ name: x.name, mimeType: x.mime || "video/mp4", parents: [dirId] }) + "\r\n--" + cut + "\r\nContent-Type: " + (x.mime || "video/mp4") + "\r\nContent-Transfer-Encoding: base64\r\n\r\n" + x.b64 + "\r\n--" + cut + "--" });
     });
     if (!reqs.length) return out;
     var res = []; try { res = UrlFetchApp.fetchAll(reqs); } catch (e) { return out; }
@@ -505,7 +505,9 @@ var FILMS = (function () {
     hits: f.m.hits.map(info_), cand: f.m.cand.map(info_) }; }
   function list_() {
     var R = rows_(), A = all_(R), n = {};
-    var films = A.films.map(function (f) { n[f.m.st] = (n[f.m.st] || 0) + 1; return view_(f); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var films = A.films.map(view_); if (typeof OLD === "object") OLD.mark(films);                          // 14.37: an old Word report belongs to it
+    films.forEach(function (f) { var k = f.old ? "old" : f.st; n[k] = (n[k] || 0) + 1; });
+    films = films.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     return { films: films, n: n };
   }
   function listAll_(req) {
@@ -524,7 +526,8 @@ var FILMS = (function () {
     var mine = {}, cags = {}; f.m.hits.forEach(function (c) { mine[c.id] = c; if (c.cag) cags[c.cag] = c; });
     A.cases.forEach(function (c) { if (c.cag && cags[c.cag] && kin_(c, cags[c.cag])) mine[c.id] = c; });
     var other = A.films.filter(function (x) { return x.id !== id && x.m.hits.some(function (c) { return mine[c.id]; }); }).sort(function (a, b) { return a.day - b.day; });
-    return { film: Object.assign(view_(f), { list: runList_(f) }), other: other.map(view_) };
+    var v = view_(f);
+    return { film: Object.assign(v, { list: runList_(f), old: typeof OLD === "object" && !v.hits.length && v.st !== "none" ? OLD.ofFilm(v) : [] }), other: other.map(view_) };
   }
   /* 14.24: what Patient.gs looks up in, small enough to be kept ready: every case, and every film with the cases it belongs to.
      A film without a sure case keeps what the matching needs, for a report that is not saved yet */
@@ -651,7 +654,7 @@ var FILMS = (function () {
   function bare_(id) { var R = one_(id_(id)); if (R.at < 0) throw new Error("this film is not in the list"); return runList_({ runs: runs_(R.v[R.at]) }); }
   function loaded_(ids) { var o = {}; rows_().v.forEach(function (r) { var id = String(r[0]); if (ids[id]) { var L = runs_(r); o[id] = { n: L.length, here: L.filter(function (x) { return x.f; }).length, bad: L.filter(function (x) { return !x.f && x.e; }).length }; } }); return o; }
   function nudge_() { props_().setProperty("FILM_ASKED", String(Date.now())); }
-  return { _bare: bare_, _loaded: loaded_, _nudge: nudge_, _ask: ask_, _state: state_, _run: run_, handle: handle, person: person, index: index, near: near, pick: pick, typed: typed_, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
+  return { _save: sideBySide_, _link: link_, _bump: bump_, _bare: bare_, _loaded: loaded_, _nudge: nudge_, _ask: ask_, _state: state_, _run: run_, handle: handle, person: person, index: index, near: near, pick: pick, typed: typed_, _alike: function (a, b) { return alike_(words_(a), words_(b)); }, _number: number_, _person: person_ };
 })();
 function filmRoute_(e) { return !!(e && e.parameter && e.parameter.app === "films"); }
 function filmHandle_(e) { return FILMS.handle(e); }
