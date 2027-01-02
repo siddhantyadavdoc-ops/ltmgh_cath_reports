@@ -43,6 +43,19 @@ function wordLabel_(acc, req, left, at) {
   return true;
 }
 
+/* 14.35: a report that was opened (or kept on a phone) before a Word file corrected the case does not know that correction.
+   Saving it would put the old values back, as happened on 2 Jan 2027: it is refused before anything is written. */
+function wordRounds_(json) { try { var o = JSON.parse(json); return o && o._word && Array.isArray(o._word.log) ? o._word.log.length : 0; } catch (e) { return 0; } }
+function wordKeep_(a, b, json) {
+  var mine = wordRounds_(json);
+  [a, b].forEach(function (x) {
+    if (!x) return;
+    var c = headersOf(x.sheet).indexOf(CASE_JSON_COL); if (c < 0) return;
+    var old = String(x.sheet.getRange(x.row, c + 1).getValue() || ""); if (old.indexOf('"_word"') < 0) return;
+    if (wordRounds_(old) > mine) throw new Error("NOT SAVED: this case was corrected from a Word file after this copy was opened. Close it, open the case again from the registry and make your change there.");
+  });
+}
+
 /* ---------- the files the typing PCs send ---------- */
 var WORDF_TAB = "Word files", WORDF_FOLDER = "Corrected Word files", WORDF_MAX = 12000000;
 var WORDF_HEAD = ["Received", "File", "PC", "Saved in Word", "Saved by", "Status", "Case", "Result", "Handled by", "Drive file", "SHA-1", "Taken at"];
